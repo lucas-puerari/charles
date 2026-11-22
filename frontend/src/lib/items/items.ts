@@ -1,0 +1,371 @@
+// How attention items are labeled, ordered and grouped, and the session each one can start.
+
+import type { ItemAction, ItemOut, PromptOut, Repo, RunIn } from "@/lib/api";
+
+/** The provider an item comes from, as named in Settings ("GitLab", "Notion"). */
+export function sourceLabel(item: ItemOut): string {
+  return item.source_name || item.source;
+}
+
+/** Home tabs, one per kind of work; each shows its items in the usual sections. */
+export const INBOX_TABS = [
+  { key: "tasks", label: "Tasks" },
+  { key: "code", label: "Code" },
+  { key: "mentions", label: "Mentions" },
+] as const;
+
+export type InboxTab = (typeof INBOX_TABS)[number]["key"];
+
+/** The tab an item belongs to: comments for you, tasks, and everything else (code) under Code. */
+export function tabOf(item: ItemOut): InboxTab {
+  return item.tab;
+}
+
+/** Assigned issues do not belong in the inbox's Code tab; mentions on issues still do. */
+export function isInboxItem(item: ItemOut): boolean {
+  return item.kind !== "issue_assigned";
+}
+
+export function isBot(item: ItemOut): boolean {
+  return item.payload.bot === true;
+}
+
+/** When the source last changed the item (falls back to when Charles first saw it). */
+export function itemTime(item: ItemOut): string {
+  return typeof item.payload.updated_at === "string" ? item.payload.updated_at : item.first_seen_at;
+}
+
+/** Short reference shown in lists: "!2352" for a GitLab MR, "#12" for a pull request or issue, a task's ID. */
+export function shortRef(item: ItemOut): string | null {
+  return item.short_ref;
+}
+
+export function byUrgency(a: ItemOut, b: ItemOut): number {
+  const u = a.urgency - b.urgency;
+  return u !== 0 ? u : itemTime(a).localeCompare(itemTime(b)); // oldest first within the same urgency
+}
+
+function hasActiveRun(item: ItemOut): boolean {
+  return item.run?.status === "queued" || item.run?.status === "running";
+}
+
+/** Rows of a list: one per merge or pull request, and the open items each row stands for (``members``, lead first). */
+export interface Grouped {
+  leads: ItemOut[];
+  members: Map<number, ItemOut[]>;
+}
+
+/**
+ * One row per merge or pull request. A code host gives one item per problem (failing CI, threads, conflicts), so
+ * the same request would show up several times: its items share a ``group_key``. The row is led by the item a session is working on, else the most
+ * urgent one; it is unread when any of its items is. Everything else stays one row per item.
+ */
+export function groupByMr(items: ItemOut[]): Grouped {
+  const groups = new Map<string, [ItemOut, ...ItemOut[]]>();
+  for (const i of items) {
+    const key = i.group_key ? `group:${i.group_key}` : `id:${i.id}`;
+    const group = groups.get(key);
+    if (group) group.push(i);
+    else groups.set(key, [i]);
+  }
+  const leads: ItemOut[] = [];
+  const members = new Map<number, ItemOut[]>();
+  for (const group of groups.values()) {
+    const unread = group.some((i) => i.unread);
+    const [top, ...rest] = group.sort((a, b) => Number(hasActiveRun(b)) - Number(hasActiveRun(a)) || byUrgency(a, b));
+    const lead = { ...top, unread };
+    leads.push(lead);
+    members.set(lead.id, [lead, ...rest]);
+  }
+  return { leads, members };
+}
+
+/** What kind of work an item asks of you; tasks by their status. */
+export type WorkKey = "author" | "reviewer" | "bots" | "reply" | "doing" | "in_review" | "up_next";
+
+function taskStatus(item: ItemOut): string {
+  return typeof item.payload.status === "string" ? item.payload.status.toLowerCase() : "";
+}
+
+export function workGroup(item: ItemOut): WorkKey {
+  if (isBot(item)) return "bots";
+  if (item.work === "author" || item.work === "reviewer" || item.work === "reply") return item.work;
+  if (item.work === "task") {
+    const status = taskStatus(item);
+    if (status.includes("progress") || status.includes("blocked") || status === "doing") return "doing";
+    if (status.includes("review")) return "in_review";
+  }
+  return "up_next";
+}
+
+/** Inbox sections, in the order you work through them: triage first, then delegated, tasks and snoozed. */
+export const SECTIONS = [
+  { key: "author", label: "As author", hint: "Your merge and pull requests: fix CI, threads or conflicts, or merge", collapsed: false },
+  { key: "reviewer", label: "As reviewer", hint: "Merge and pull requests by others waiting for your review", collapsed: false },
+  { key: "bots", label: "Opened by bots", hint: "Dependency updates: merge when green, rebase or retry otherwise", collapsed: false },
+  { key: "reply", label: "Waiting for your answer", hint: "Comments that mention you or answer you", collapsed: false },
+  { key: "sessions", label: "With sessions", hint: "A session is on it; it comes back here when it ends", collapsed: false },
+  { key: "tasks", label: "Tasks", hint: "Your tasks: in progress, in review, up next", collapsed: false },
+  { key: "snoozed", label: "Snoozed", hint: "Back at the time you chose", collapsed: true },
+] as const;
+
+/** A fixed section, or one per task status in place of "tasks" ("task:In progress"). */
+export type SectionKey = (typeof SECTIONS)[number]["key"] | `task:${string}`;
+
+export interface Section {
+  key: SectionKey;
+  label: string;
+  hint: string;
+  items: ItemOut[];
+}
+
+type TaskWork = Extract<WorkKey, "doing" | "in_review" | "up_next">;
+
+const TASK_ORDER: Record<TaskWork, number> = { doing: 0, in_review: 1, up_next: 2 };
+
+function isTaskWork(work: WorkKey): work is TaskWork {
+  return work in TASK_ORDER;
+}
+
+/** What proposals point to: "group/project!7" of a merge request, a task's ref; else null. */
+export function refOf(item: ItemOut): string | null {
+  return typeof item.payload.ref === "string" ? item.payload.ref : null;
+}
+
+/** Where an open item goes: a running session takes it out of the triage sections. */
+export function sectionOf(item: ItemOut): SectionKey {
+  if (item.run && (item.run.status === "queued" || item.run.status === "running")) return "sessions";
+  const work = workGroup(item);
+  return isTaskWork(work) ? "tasks" : work;
+}
+
+const TASK_HINT: Record<TaskWork, string> = {
+  doing: "Tasks you are working on",
+  in_review: "Tasks waiting for a review",
+  up_next: "Tasks still to start",
+};
+
+/** The status of a task as written at its source ("No status" when empty); other assigned work by its kind. */
+export function taskStatusLabel(item: ItemOut): string {
+  if (item.work !== "task") return item.kind_label;
+  return typeof item.payload.status === "string" && item.payload.status.trim() ? item.payload.status.trim() : "No status";
+}
+
+const PRIORITY_RANK: Record<string, number> = { urgent: 0, critical: 0, high: 1, medium: 2, low: 3 };
+
+/** Notion priority of a task as written there, or null. */
+export function priorityOf(item: ItemOut): string | null {
+  return typeof item.payload.priority === "string" && item.payload.priority.trim() ? item.payload.priority.trim() : null;
+}
+
+/** Highest first; an unknown or missing priority goes last. */
+export function priorityRank(item: ItemOut): number {
+  return PRIORITY_RANK[priorityOf(item)?.toLowerCase() ?? ""] ?? 9;
+}
+
+/** Notion epic of a task, or null. */
+export function epicOf(item: ItemOut): string | null {
+  return typeof item.payload.epic === "string" && item.payload.epic ? item.payload.epic : null;
+}
+
+/** Due date of a task (YYYY-MM-DD or an ISO time), or null. */
+export function dueOf(item: ItemOut): string | null {
+  return typeof item.payload.due === "string" && item.payload.due ? item.payload.due : null;
+}
+
+/** One section per task status: in progress first, then in review, then the rest; inside, highest priority first, then newest edit. */
+function taskSections(tasks: ItemOut[]): Section[] {
+  const byStatus = new Map<string, [ItemOut, ...ItemOut[]]>();
+  for (const t of tasks) {
+    const label = taskStatusLabel(t);
+    const list = byStatus.get(label);
+    if (list) list.push(t);
+    else byStatus.set(label, [t]);
+  }
+  return [...byStatus.entries()]
+    .map(([label, list]) => {
+      // Only items that sectionOf puts under "tasks" get here, so their work is a task status.
+      const group = workGroup(list[0]) as TaskWork;
+      list.sort((a, b) => priorityRank(a) - priorityRank(b) || itemTime(b).localeCompare(itemTime(a)));
+      return { key: `task:${label}` as const, label, hint: TASK_HINT[group], items: list, order: TASK_ORDER[group] };
+    })
+    .sort((a, b) => a.order - b.order || a.label.localeCompare(b.label))
+    .map(({ order: _order, ...section }) => section);
+}
+
+/** Non-empty sections in order. Triage: most urgent, then longest waiting. Tasks: one section per status. */
+export function buildSections(items: ItemOut[], snoozed: ItemOut[]): Section[] {
+  return SECTIONS.flatMap((s): Section[] => {
+    if (s.key === "tasks") return taskSections(items.filter((i) => sectionOf(i) === "tasks"));
+    const mine = s.key === "snoozed" ? [...snoozed] : items.filter((i) => sectionOf(i) === s.key);
+    if (s.key !== "snoozed") mine.sort(byUrgency);
+    return [{ key: s.key, label: s.label, hint: s.hint, items: mine }];
+  }).filter((s) => s.items.length > 0);
+}
+
+/** Second line of a row: the kind of work, or the status of a task. */
+export function kindLabel(item: ItemOut): string {
+  if (item.work === "task" && typeof item.payload.status === "string") return item.payload.status;
+  return item.kind_label;
+}
+
+/** Writes to the item's provider that it can offer; the backend says which apply to its current state. */
+export type WriteAction = ItemAction;
+/** The writes that are one confirmed click (no status to pick, no text to write). */
+export type ConfirmAction = Exclude<WriteAction, "reply" | "set_status">;
+const CONFIRM_ACTIONS: readonly string[] = ["approve", "merge", "rebase", "retry_pipeline"];
+export type Primary = Exclude<WriteAction, "set_status"> | "start_session" | "none";
+
+/**
+ * The one action of the Action column, the step that moves the item forward:
+ * - a merge when it is possible (your approved MR, a green dependency update);
+ * - someone else's MR: review it (a session); Approve stays in the menu, after you have read it;
+ * - a dependency update that is not green: rebase it, or retry its failed pipeline, else wait for CI;
+ * - your MR behind its target: rebase; otherwise a session that does the work (fix, resolve, address);
+ * - Notion: reply to a comment; a task's status has its own column, so its next step is a session.
+ */
+export function primaryAction(item: ItemOut): Primary {
+  const { actions } = item;
+  if (actions.includes("merge")) return "merge";
+  if (item.kind === "review_requested") {
+    if (!isBot(item)) return "start_session";
+    if (actions.includes("rebase")) return "rebase";
+    if (actions.includes("retry_pipeline")) return "retry_pipeline";
+    return "none";
+  }
+  if (item.kind === "merge_conflict" && actions.includes("rebase")) return "rebase";
+  if (actions.includes("reply")) return "reply";
+  if (actions.includes("approve")) return "approve";
+  return "start_session";
+}
+
+/** The write actions of an item other than its primary one: they go in the row menu and the details panel. */
+export function secondaryActions(item: ItemOut): ConfirmAction[] {
+  const primary = primaryAction(item);
+  return item.actions.filter((a): a is ConfirmAction => a !== primary && CONFIRM_ACTIONS.includes(a));
+}
+
+/** What a session started from this item does, as a button label. */
+export function sessionLabel(item: ItemOut): string {
+  if (isBot(item)) return "Start session"; // a dependency update is merged or rebased, not reviewed
+  return item.session_label || "Start session";
+}
+
+/** Head pipeline (or checks page) of a merge or pull request, when known. */
+export function pipelineUrl(item: ItemOut): string | null {
+  return typeof item.payload.pipeline_url === "string" ? item.payload.pipeline_url : null;
+}
+
+/** Changed files of a merge request ("1000+" comes as 1000), or null. */
+export function filesOf(item: ItemOut): number | null {
+  return typeof item.payload.files === "number" ? item.payload.files : null;
+}
+
+/** Rebase state of a merge or pull request, including projects where a merge commit is allowed despite being behind. */
+export function rebaseNeeded(item: ItemOut): { needed: boolean; behind: number | null } | null {
+  const p = item.payload;
+  if (!("merge_status" in p) && !("behind" in p)) return null;
+  const behind = typeof p.behind === "number" && Number.isInteger(p.behind) ? p.behind : null;
+  return { needed: p.merge_status === "need_rebase" || (behind !== null && behind > 0), behind };
+}
+
+/** Where the MR branch stands against its target: conflicts first, then how far behind; null when unknown. */
+export function branchState(item: ItemOut): { label: string; detail: string; warn: boolean } | null {
+  const target = typeof item.payload.target_branch === "string" ? item.payload.target_branch : "the target";
+  const rebase = rebaseNeeded(item);
+  const behind = rebase?.behind ?? null;
+  const commits = behind !== null ? `${behind} commit${behind === 1 ? "" : "s"} behind ${target}` : null;
+  if (item.payload.conflicts === true) {
+    return { label: "Conflicts", detail: `Conflicts with ${target}${commits ? `; ${commits}` : ""}`, warn: true };
+  }
+  if (!rebase) return null;
+  if (!rebase.needed) return { label: "Up to date", detail: `Up to date with ${target}`, warn: false };
+  return { label: behind !== null ? `${behind} behind` : "Rebase", detail: `Rebase needed${commits ? `: ${commits}` : ""}`, warn: true };
+}
+
+/** "Draft" from the code host's flag or the title prefix, and the title without it. */
+export function draftOf(item: ItemOut): { draft: boolean; title: string } {
+  const match = /^(draft:|\[draft\]|\(draft\))\s*/i.exec(item.title);
+  return { draft: item.payload.draft === true || match !== null, title: match ? item.title.slice(match[0].length) : item.title };
+}
+
+export function labelsOf(item: ItemOut): string[] {
+  return Array.isArray(item.payload.labels) ? item.payload.labels.filter((l): l is string => typeof l === "string") : [];
+}
+
+const TASK_ID = /\b[A-Z][A-Z0-9]+-\d+\b/g;
+
+/** Task IDs written in a title, e.g. "feat: x (MRCV2-2223)". */
+export function taskIdsIn(text: string): string[] {
+  return [...new Set(text.match(TASK_ID) ?? [])];
+}
+
+/**
+ * Items linked through a task ID, at no API cost: for a task, the merge requests that name it in their title;
+ * for a merge request, the tasks it names.
+ */
+export function linkedItems(item: ItemOut, all: ItemOut[]): ItemOut[] {
+  if (item.work === "task") {
+    const id = typeof item.payload.task_id === "string" ? item.payload.task_id : null;
+    return id ? all.filter((o) => o.work !== "task" && o.source !== item.source && taskIdsIn(o.title).includes(id)) : [];
+  }
+  const ids = taskIdsIn(item.title);
+  return ids.length ? all.filter((o) => o.work === "task" && ids.includes(String(o.payload.task_id))) : [];
+}
+
+/** Placeholders a session prompt can use, filled from the item it starts from. */
+export const PROMPT_FIELDS = ["url", "title", "ref", "page", "project", "task_id"] as const;
+
+/** Instructions when no prompt is set for the item's kind. */
+const FALLBACK_PROMPT = "{{title}}\n\n{{url}}";
+
+/** A session prompt with the item's fields in place of ``{{url}}``, ``{{title}}`` and the others. */
+export function fillPrompt(template: string, item: ItemOut): string {
+  const values: Record<(typeof PROMPT_FIELDS)[number], string> = {
+    url: item.url ?? "",
+    title: item.title,
+    ref: typeof item.payload.ref === "string" ? item.payload.ref : "",
+    page: typeof item.payload.page === "string" ? item.payload.page : "",
+    project: item.project ?? "",
+    // A task's ID ("MRCV2-2191"), else the first one a merge request names in its title.
+    task_id: typeof item.payload.task_id === "string" ? item.payload.task_id : (taskIdsIn(item.title)[0] ?? ""),
+  };
+  return template.replace(/\{\{\s*(\w+)\s*\}\}/g, (all, key: string) => (key in values ? values[key as keyof typeof values] : all)).trim();
+}
+
+/** The prompt that sessions from this kind of item start from, if one is set. */
+export function promptFor(item: ItemOut, prompts: PromptOut[]): PromptOut | undefined {
+  return prompts.find((p) => p.use_for === item.kind);
+}
+
+/** Workspace repository of the item: same remote first (main clone before worktrees), else same folder name. */
+export function guessProject(item: ItemOut, repos: Repo[]): string {
+  const project = item.project?.toLowerCase();
+  if (!project) return "";
+  const byRemote = repos.find((r) => r.remote?.toLowerCase() === project);
+  if (byRemote) return byRemote.path;
+  const name = project.split("/").pop();
+  return repos.find((r) => !r.worktree && r.name.toLowerCase() === name)?.path ?? "";
+}
+
+/** A session draft for the item: its kind's prompt filled in (Prompts), the repository it belongs to. */
+export function runFromItem(item: ItemOut, repos: Repo[], prompts: PromptOut[] = []): RunIn {
+  const prompt = fillPrompt(promptFor(item, prompts)?.body ?? FALLBACK_PROMPT, item);
+  const ref = typeof item.payload.ref === "string" && item.tab === "code" ? `${item.payload.ref} ` : "";
+  return {
+    title: `${item.kind_label}: ${ref}${item.title}`.slice(0, 300),
+    prompt,
+    project_dir: guessProject(item, repos),
+    cli: "claude",
+    source_item_id: item.id,
+  };
+}
+
+/** Function of a provider, as named in Settings and in the inbox. */
+export const FUNCTION_LABEL: Record<string, string> = { code_host: "Code", tasks: "Tasks", docs: "Documentation" };
+
+/** "Code · GitLab", "Code · GitHub", "Tasks · Notion", "Documentation · Notion". */
+export function providerTitle(p: { name: string; category: string }): string {
+  const fn = FUNCTION_LABEL[p.category];
+  return fn ? `${fn} · ${p.name}` : p.name;
+}

@@ -1,0 +1,382 @@
+"use client";
+
+import ArrowDropDown from "@mui/icons-material/ArrowDropDown";
+import MoreHoriz from "@mui/icons-material/MoreHoriz";
+import Alert from "@mui/material/Alert";
+import Button from "@mui/material/Button";
+import Chip from "@mui/material/Chip";
+import Dialog from "@mui/material/Dialog";
+import DialogActions from "@mui/material/DialogActions";
+import DialogContent from "@mui/material/DialogContent";
+import DialogContentText from "@mui/material/DialogContentText";
+import DialogTitle from "@mui/material/DialogTitle";
+import Divider from "@mui/material/Divider";
+import IconButton from "@mui/material/IconButton";
+import ListItemText from "@mui/material/ListItemText";
+import Menu from "@mui/material/Menu";
+import MenuItem from "@mui/material/MenuItem";
+import TextField from "@mui/material/TextField";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import NextLink from "next/link";
+import { useState, type MouseEvent, type ReactNode } from "react";
+
+import { api, type ItemOut } from "@/lib/api";
+import { sessionsUrl } from "@/lib/urls";
+import {
+  isBot,
+  pipelineUrl,
+  primaryAction,
+  secondaryActions,
+  sessionLabel,
+  shortRef,
+  sourceLabel,
+  workGroup,
+  type ConfirmAction,
+  type WriteAction,
+} from "@/lib/items";
+
+interface Pending { action: WriteAction; body: { status?: string; text?: string }; title: string; text: string }
+
+const RUN_LABEL = { queued: "Session starting", running: "Session working", done: "Session finished", failed: "Session failed" };
+
+/** The statuses the item's provider lets it move to (a task database's status options). */
+function useStatusOptions(item: ItemOut, enabled: boolean): string[] {
+  const statuses = useQuery({
+    queryKey: ["statuses", item.source],
+    queryFn: () => api.itemStatuses(item.id),
+    enabled,
+    staleTime: 5 * 60_000,
+  });
+  return statuses.data ?? [];
+}
+
+const stop = (e: MouseEvent) => e.stopPropagation();
+
+const STATUS_COLOR: Record<string, "info" | "warning"> = { doing: "info", in_review: "warning" };
+
+/** Button label of each confirmed write. */
+export const ACTION_LABEL: Record<ConfirmAction, string> = {
+  approve: "Approve",
+  merge: "Merge",
+  rebase: "Rebase",
+  retry_pipeline: "Retry pipeline",
+};
+
+/** The confirmation of a write: what will happen, as you, and whether Charles can undo it. */
+function confirmation(item: ItemOut, action: ConfirmAction): Pending {
+  const where = `${sourceLabel(item)}${shortRef(item) ? ` ${shortRef(item)}` : ""}`;
+  const target = typeof item.payload.target_branch === "string" ? item.payload.target_branch : "its target branch";
+  const text = {
+    approve: `Approve ${where} "${item.title}" as you?`,
+    merge:
+      item.kind === "review_requested" && isBot(item)
+        ? `Approve (if your approval is still needed) and merge ${where} "${item.title}" now, as you? This cannot be undone from Charles.`
+        : `Merge ${where} "${item.title}" now? This cannot be undone from Charles.`,
+    rebase: `Rebase ${where} "${item.title}" onto ${target}? ${sourceLabel(item)} updates the branch and starts a new pipeline.`,
+    retry_pipeline: `Retry the failed jobs of the pipeline of ${where} "${item.title}"?`,
+  }[action];
+  return { action, body: {}, title: ACTION_LABEL[action], text };
+}
+
+/**
+ * Every write on an item, behind a confirmation: ``ask`` opens the confirm dialog of an action, ``reply`` the
+ * reply box, ``pickStatus`` the status menu. Render ``dialogs`` once where the hook is used.
+ */
+function useItemActions(item: ItemOut) {
+  const queryClient = useQueryClient();
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [reply, setReply] = useState<string | null>(null);
+  const [menu, setMenu] = useState<HTMLElement | null>(null);
+  const statuses = useStatusOptions(item, menu !== null);
+  const current = typeof item.payload.status === "string" ? item.payload.status : null;
+  const draft = reply ?? "";
+  const run = useMutation({
+    mutationFn: (p: { action: WriteAction; body: Pending["body"] }) => api.itemAction(item.id, p.action, p.body),
+    onSuccess: () => {
+      setPending(null);
+      setReply(null);
+      void queryClient.invalidateQueries({ queryKey: ["inbox"] });
+    },
+  });
+  const close = () => {
+    setPending(null);
+    run.reset();
+  };
+
+  const dialogs: ReactNode = (
+    <span onClick={stop} onKeyDown={(e) => e.stopPropagation()}>
+      <Menu anchorEl={menu} open={menu !== null} onClose={() => setMenu(null)}>
+        {statuses.map((s) => (
+          <MenuItem
+            key={s}
+            selected={s === current}
+            disabled={s === current}
+            onClick={() => {
+              setMenu(null);
+              setPending({
+                action: "set_status",
+                body: { status: s },
+                title: "Change status",
+                text: `Move "${item.title}" from ${current ?? "its status"} to ${s} in ${sourceLabel(item)}?`,
+              });
+            }}
+          >
+            {s}
+          </MenuItem>
+        ))}
+        {statuses.length === 0 && <MenuItem disabled>Loading statuses…</MenuItem>}
+      </Menu>
+
+      <Dialog open={pending !== null} onClose={close}>
+        <DialogTitle>{pending?.title}</DialogTitle>
+        <DialogContent>
+          <DialogContentText>{pending?.text}</DialogContentText>
+          {run.error && (
+            <Alert severity="error" sx={{ mt: 2 }}>
+              {run.error.message}
+            </Alert>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={close}>Cancel</Button>
+          <Button
+            variant="contained"
+            color={pending?.action === "merge" ? "success" : "primary"}
+            disabled={run.isPending}
+            onClick={() => pending && run.mutate({ action: pending.action, body: pending.body })}
+          >
+            {pending?.title}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={reply !== null} onClose={() => setReply(null)} fullWidth maxWidth="sm">
+        <DialogTitle>Reply on Notion</DialogTitle>
+        <DialogContent>
+          <DialogContentText sx={{ mb: 2 }}>{item.title}</DialogContentText>
+          <TextField
+            autoFocus
+            fullWidth
+            multiline
+            minRows={3}
+            label="Your reply"
+            value={draft}
+            onChange={(e) => setReply(e.target.value)}
+          />
+          {run.error && (
+            <Alert severity="error" sx={{ mt: 2 }}>
+              {run.error.message}
+            </Alert>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setReply(null)}>Cancel</Button>
+          <Button
+            variant="contained"
+            disabled={!draft.trim() || run.isPending}
+            onClick={() => run.mutate({ action: "reply", body: { text: draft } })}
+          >
+            Send reply
+          </Button>
+        </DialogActions>
+      </Dialog>
+    </span>
+  );
+
+  return {
+    current,
+    dialogs,
+    ask: (action: ConfirmAction) => setPending(confirmation(item, action)),
+    reply: () => setReply(""),
+    pickStatus: (anchor: HTMLElement) => setMenu(anchor),
+  };
+}
+
+/**
+ * The one action of the Action column (see ``primaryAction``). Every write to GitLab or Notion is confirmed first.
+ * Outlined in a row, where every row has one; ``emphasis`` (the details panel) fills it, the next step among several.
+ * Never green: in Mono, color marks state, not actions.
+ */
+export function PrimaryAction({
+  item,
+  onStartSession,
+  emphasis = false,
+}: {
+  item: ItemOut;
+  onStartSession: (item: ItemOut) => void;
+  emphasis?: boolean;
+}) {
+  const primary = primaryAction(item);
+  const act = useItemActions(item);
+
+  if (primary === "none") return null;
+  // While a session works on it the row shows that; once it ended (done or failed) you can start another.
+  if (primary === "start_session" && item.run && (item.run.status === "queued" || item.run.status === "running")) {
+    return (
+      <Chip
+        size="small"
+        color="info"
+        label={RUN_LABEL[item.run.status]}
+        component={NextLink}
+        href="/sessions"
+        clickable
+        onClick={stop}
+      />
+    );
+  }
+
+  const [label, onClick] =
+    primary === "start_session"
+      ? [sessionLabel(item), () => onStartSession(item)]
+      : primary === "reply"
+        ? ["Reply", act.reply]
+        : [ACTION_LABEL[primary], () => act.ask(primary)];
+  const control = (
+    <Button
+      size="small"
+      variant={emphasis ? "contained" : "outlined"}
+      onClick={onClick}
+      // Sentence case: a column of uppercase buttons shouts, and "Resolve conflicts" must fit the column.
+      sx={{ whiteSpace: "nowrap", textTransform: "none" }}
+    >
+      {label}
+    </Button>
+  );
+  return (
+    <span onClick={stop} onKeyDown={(e) => e.stopPropagation()}>
+      {control}
+      {act.dialogs}
+    </span>
+  );
+}
+
+/** A task's status as a compact chip; a click lists the statuses its provider offers, a pick asks to confirm. */
+export function StatusPicker({ item }: { item: ItemOut }) {
+  const act = useItemActions(item);
+  if (!item.actions.includes("set_status")) return null;
+  return (
+    <span onClick={stop} onKeyDown={(e) => e.stopPropagation()}>
+      <Chip
+        size="small"
+        variant="outlined"
+        color={STATUS_COLOR[workGroup(item)] ?? "default"}
+        label={act.current ?? "No status"}
+        icon={<ArrowDropDown />}
+        onClick={(e) => act.pickStatus(e.currentTarget)}
+        sx={{ flexDirection: "row-reverse", "& .MuiChip-icon": { ml: -0.5, mr: 0.25 } }}
+      />
+      {act.dialogs}
+    </span>
+  );
+}
+
+/** The other actions of an item, as buttons: the details panel shows every action. */
+export function SecondaryButtons({ item, onStartSession }: { item: ItemOut; onStartSession: (item: ItemOut) => void }) {
+  const act = useItemActions(item);
+  const primary = primaryAction(item);
+  return (
+    <>
+      {primary !== "start_session" && (
+        <Button size="small" variant="outlined" onClick={() => onStartSession(item)}>
+          {sessionLabel(item)}
+        </Button>
+      )}
+      {secondaryActions(item).map((a) => (
+        <Button key={a} size="small" variant="outlined" onClick={() => act.ask(a)}>
+          {ACTION_LABEL[a]}
+        </Button>
+      ))}
+      {act.dialogs}
+    </>
+  );
+}
+
+/** "Start a session: Review"; a label that already says session stays as it is. */
+function sessionMenuLabel(item: ItemOut): string {
+  const label = sessionLabel(item);
+  return /session/i.test(label) ? label : `Start a session: ${label}`;
+}
+
+export interface RowHandlers {
+  onStartSession: (item: ItemOut) => void;
+  onSnooze: (item: ItemOut, anchor: HTMLElement) => void;
+  onDone: (item: ItemOut) => void;
+  onToggleRead: (item: ItemOut) => void;
+}
+
+/**
+ * ⋯ menu of a row: links, the actions that are not the primary one, then snooze, read state and done.
+ * ``also``: the other open items of the same merge request, each with its own session (e.g. resolve conflicts
+ * on a row whose button fixes the pipeline).
+ */
+export function RowMenu({ item, also = [], onStartSession, onSnooze, onDone, onToggleRead }: { item: ItemOut; also?: ItemOut[] } & RowHandlers) {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const act = useItemActions(item);
+  const close = () => setAnchor(null);
+  const source = sourceLabel(item);
+  const pipeline = pipelineUrl(item);
+  const others = secondaryActions(item);
+  const then = (fn: () => void) => () => {
+    close();
+    fn();
+  };
+
+  return (
+    <span onClick={stop} onKeyDown={(e) => e.stopPropagation()}>
+      <IconButton size="small" aria-label="More actions" onClick={(e) => setAnchor(e.currentTarget)}>
+        <MoreHoriz fontSize="small" />
+      </IconButton>
+      <Menu anchorEl={anchor} open={anchor !== null} onClose={close}>
+        {item.url && (
+          <MenuItem component="a" href={item.url} target="_blank" rel="noopener noreferrer" onClick={close}>
+            <ListItemText>Open in {source}</ListItemText>
+          </MenuItem>
+        )}
+        {item.run && (
+          <MenuItem component={NextLink} href={sessionsUrl(item.run.session_id)} onClick={close}>
+            <ListItemText>Open last session ({RUN_LABEL[item.run.status].replace("Session ", "")})</ListItemText>
+          </MenuItem>
+        )}
+        {pipeline && (
+          <MenuItem component="a" href={pipeline} target="_blank" rel="noopener noreferrer" onClick={close}>
+            <ListItemText>Open pipeline</ListItemText>
+          </MenuItem>
+        )}
+        {primaryAction(item) !== "start_session" && (
+          <MenuItem onClick={then(() => onStartSession(item))}>
+            <ListItemText>{sessionMenuLabel(item)}</ListItemText>
+          </MenuItem>
+        )}
+        {also.map((o) => (
+          <MenuItem key={o.id} onClick={then(() => onStartSession(o))}>
+            <ListItemText>{sessionMenuLabel(o)}</ListItemText>
+          </MenuItem>
+        ))}
+        {others.map((a) => (
+          <MenuItem key={a} onClick={then(() => act.ask(a))}>
+            <ListItemText>{ACTION_LABEL[a]}…</ListItemText>
+          </MenuItem>
+        ))}
+        <Divider />
+        {item.state !== "snoozed" && (
+          <MenuItem
+            onClick={() => {
+              const at = anchor;
+              close();
+              if (at) onSnooze(item, at);
+            }}
+          >
+            <ListItemText>Snooze…</ListItemText>
+          </MenuItem>
+        )}
+        <MenuItem onClick={then(() => onToggleRead(item))}>
+          <ListItemText>{item.unread ? "Mark as read" : "Mark as unread"}</ListItemText>
+        </MenuItem>
+        <MenuItem onClick={then(() => onDone(item))}>
+          <ListItemText>Done</ListItemText>
+        </MenuItem>
+      </Menu>
+      {act.dialogs}
+    </span>
+  );
+}

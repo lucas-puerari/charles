@@ -1,0 +1,88 @@
+"""Sessions repository and views on the real schema."""
+
+from datetime import UTC
+from datetime import date
+from datetime import datetime
+
+from sqlalchemy import select
+
+from charles.modules.sessions import views
+from charles.modules.sessions.domain.model import AgentSession
+from charles.modules.sessions.domain.model import SessionUsageDaily
+from charles.modules.sessions.domain.model import Usage
+from charles.modules.sessions.service.unit_of_work import SessionsUnitOfWork
+from tests.conftest import add_session
+
+DAY = date.today()  # ruff: ignore[call-date-today] - insights count local days back from today
+
+
+def test_get_or_create_usage_and_cursor(database):
+    uow = SessionsUnitOfWork(database.session_factory)
+    with uow:
+        repo = uow.repository
+        created = repo.get_or_create("claude", "s1")
+        assert created.id is not None
+        assert repo.get_or_create("claude", "s1") is created
+        repo.book_usage(created, DAY, Usage(requests=1, cost=0.5))
+        repo.session.flush()
+        repo.book_usage(created, DAY, Usage(requests=2))
+        repo.cursor("claude", "/a.jsonl").advance(offset=3, size=3, mtime=1.0, state={"k": 1})
+        assert repo.cursor("claude", "/a.jsonl").offset == 3
+        uow.commit()
+    with database.session() as session:
+        (daily,) = session.scalars(select(SessionUsageDaily)).all()
+        assert (daily.requests, daily.cost) == (3, 0.5)
+        cursor = views.get_cursor(session, "claude", "/a.jsonl")
+        assert (cursor.offset, cursor.state) == (3, {"k": 1})
+        assert views.get_cursor(session, "claude", "/missing").offset == 0
+    with uow:
+        session_row = uow.repository.get_by_id(created.id)
+        assert session_row is not None
+        assert session_row.events == []  # reset on load
+        uow.repository.clear_usage(session_row)
+        uow.commit()
+    with database.session() as session:
+        assert session.scalars(select(SessionUsageDaily)).all() == []
+
+
+def test_get_all_online_and_delete(database):
+    add_session(database, cli="pi", external_id="a", online=True, pid=1)
+    add_session(database, cli="pi", external_id="b")
+    add_session(database, cli="claude", external_id="c", online=True)
+    uow = SessionsUnitOfWork(database.session_factory)
+    with uow:
+        assert [s.external_id for s in uow.repository.get_all()] == ["a", "b", "c"]
+        assert [s.external_id for s in uow.repository.online("pi")] == ["a"]
+        uow.repository.delete(uow.repository.get_all()[1])
+        uow.repository.add(AgentSession(cli="pi", external_id="d"))
+        uow.commit()
+    with uow:
+        assert [s.external_id for s in uow.repository.get_all()] == ["a", "c", "d"]
+
+
+def test_lookups_and_inbox(database):
+    now = datetime.now(UTC)
+    add_session(database, external_id="waiting", online=True, status="waiting", last_event_at=now)
+    add_session(database, external_id="error", online=True, status="error", last_event_at=now)
+    add_session(database, external_id="offline", status="waiting")
+    with database.session() as session:
+        assert views.find_session(session, 999) is None
+        assert views.get_session(session, 999) is None
+        (listing,) = views.inbox_sessions(session)
+        assert (listing.session.external_id, listing.trigger, listing.source, listing.schedule_id) == (
+            "waiting",
+            "manual",
+            "external",
+            None,
+        )
+
+
+def test_insights_name_the_unknown_project(database):
+    sid = add_session(database, cli="claude", external_id="x", online=True)
+    with database.session() as session:
+        session.add(SessionUsageDaily(session_id=sid, day=DAY, usage=Usage(requests=1, cache_read=0)))
+    with database.session() as session:
+        report = views.insights(session, 7)
+    assert report.online == 1
+    assert [r.key for r in report.by_project] == ["(unknown)"]
+    assert report.top_sessions[0].share == 0.0

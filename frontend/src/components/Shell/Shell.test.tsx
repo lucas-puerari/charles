@@ -1,0 +1,161 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
+
+import { Providers } from "@/components/Providers";
+import { Shell, isActive } from "@/components/Shell";
+import { mockFetch, requestUrl } from "@/test-utils/fetch";
+import { proposal } from "@/test-utils/proposals";
+
+const nav = vi.hoisted(() => ({ pathname: "/sessions/" }));
+vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname }));
+
+describe("Shell", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    nav.pathname = "/sessions/";
+  });
+
+  it("shows a sidebar with the active section, its title and counts", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = requestUrl(input);
+      const body = url.startsWith("/api/inbox")
+        ? { items: [{ id: 1, kind: "review_requested", work: "reviewer", payload: {} }, { id: 2, kind: "checks_failed", work: "author", payload: {} }, { id: 5, kind: "review_requested", work: "reviewer", payload: { bot: true } }, { id: 7, kind: "notion_task", work: "task", payload: {} }], sessions: [{ id: 3, status: "idle" }, { id: 6, status: "running" }] }
+        : { items: [{ activity: "online" }, { activity: "online" }, { activity: "online" }, { activity: "online" }, { activity: "offline" }], total: 5 };
+      return new Response(JSON.stringify(body), { status: 200 });
+    });
+    render(
+      <Providers>
+        <Shell>
+          <p>content</p>
+        </Shell>
+      </Providers>,
+    );
+    expect(screen.getByText("content")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Sessions" })).toBeInTheDocument();
+    const main = screen.getAllByRole("navigation", { name: "Main" })[0]!;
+    expect(within(main).getByRole("link", { name: /Sessions/ })).toHaveAttribute("aria-current", "page");
+    expect(within(main).getByRole("link", { name: /Home/ })).not.toHaveAttribute("aria-current");
+    const settings = within(main).getByRole("list", { name: "Setup" });
+    expect(within(settings).getAllByRole("link").map((l) => l.textContent)).toEqual(["Schedules", "Agents", "Prompts", "Settings"]);
+    // inbox: 3 triage items (bots included, the task is not) + 1 session waiting (the working one is not counted) = 4; running sessions = 4
+    await waitFor(() => expect(within(main).getAllByText("4")).toHaveLength(2));
+    expect(screen.queryByRole("button", { name: "New task" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+    const mobile = screen.getAllByRole("navigation", { name: "Main" });
+    fireEvent.click(within(mobile.at(-1)!).getByRole("link", { name: /Settings/ }));
+  });
+
+  it("counts open decisions once per item and falls back to the app name off the menu", async () => {
+    nav.pathname = "/unknown";
+    mockFetch((url) => {
+      if (url.startsWith("/api/inbox"))
+        return { items: [{ id: 1, kind: "review_requested", payload: { ref: "g/app!60" } }], sessions: [] };
+      if (url.startsWith("/api/proposals"))
+        return [
+          proposal({ id: 1 }), // on the item already counted: adds nothing
+          proposal({ id: 2, ref: "g/app!61" }), // a new decision: counts
+          proposal({ id: 3, ref: "g/app!62", status: "answered" }), // already answered: does not count
+        ];
+      return { items: [], total: 0 };
+    });
+    render(
+      <Providers>
+        <Shell>
+          <p>content</p>
+        </Shell>
+      </Providers>,
+    );
+    expect(screen.getByRole("heading", { level: 1, name: "Charles" })).toBeInTheDocument();
+    const main = screen.getAllByRole("navigation", { name: "Main" })[0]!;
+    // 1 triage item + 1 open decision on another item = 2.
+    await waitFor(() => expect(within(main).getByRole("link", { name: /Home/ })).toHaveTextContent("2"));
+    expect(within(main).getByRole("link", { name: /Home/ })).not.toHaveAttribute("aria-current");
+  });
+
+  it("closes the mobile menu with Escape", async () => {
+    mockFetch(() => ({ items: [], sessions: [], total: 0 }));
+    render(
+      <Providers>
+        <Shell>
+          <p>content</p>
+        </Shell>
+      </Providers>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+    // The open menu is modal: the page behind it is hidden from assistive tech.
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Open menu" })).toBeNull());
+    fireEvent.keyDown(screen.getByRole("navigation", { name: "Main" }), { key: "Escape" });
+    expect(await screen.findByRole("button", { name: "Open menu" })).toBeInTheDocument();
+  });
+
+  it("collapses the desktop sidebar to icons and remembers it", async () => {
+    localStorage.clear();
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
+      new Response(JSON.stringify(requestUrl(input).startsWith("/api/inbox") ? { items: [], sessions: [] } : { items: [], total: 0 }), { status: 200 }),
+    );
+    const view = () => (
+      <Providers>
+        <Shell>
+          <p>content</p>
+        </Shell>
+      </Providers>
+    );
+    const { unmount } = render(view());
+    const desktop = () => {
+      const navs = screen.getAllByRole("navigation", { name: "Main" });
+      return navs.at(-1)!;
+    };
+    expect(within(desktop()).getByText("Agents")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Collapse menu" }));
+    // Labels only fade out, so nothing moves while the column narrows; the links keep their names.
+    expect(within(desktop()).getByRole("link", { name: "Agents" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Expand menu" })).toHaveAttribute("aria-expanded", "false");
+
+    unmount();
+    render(view());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Expand menu" })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Expand menu" }));
+    expect(within(desktop()).getByText("Agents")).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem("charles.sidebar") ?? "{}")).toEqual({ collapsed: false });
+  });
+
+  it("shows the provider status on Home and announces one item that needs you", async () => {
+    nav.pathname = "/";
+    mockFetch((url) => {
+      if (url.startsWith("/api/inbox")) return { items: [{ id: 1, kind: "review_requested", work: "reviewer", payload: {} }], sessions: [] };
+      if (url === "/api/providers") return [{ key: "code", label: "Code", providers: [{ kind: "gitlab", name: "GitLab", brand: "gitlab", category: "code_host", active: true, poll_seconds: 60, last_sync_at: null, last_error: null }] }];
+      return url.startsWith("/api/proposals") ? [] : { items: [], total: 0 };
+    });
+    render(
+      <Providers>
+        <Shell>
+          <p>content</p>
+        </Shell>
+      </Providers>,
+    );
+    expect(await screen.findByText("1 item needs you")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /^Code · GitLab/ })).toBeInTheDocument();
+  });
+
+  it("renders the sidebar expanded on the server, where there is no saved choice", () => {
+    localStorage.setItem("charles.sidebar", JSON.stringify({ collapsed: true }));
+    const html = renderToString(
+      <Providers>
+        <Shell>
+          <p>content</p>
+        </Shell>
+      </Providers>,
+    );
+    expect(html).toContain("Collapse menu"); // not "Expand menu": the server never reads the browser's choice
+    localStorage.clear();
+  });
+
+  it("matches routes", () => {
+    expect(isActive("/", "/")).toBe(true);
+    expect(isActive("/sessions", "/")).toBe(false);
+    expect(isActive("/settings/", "/settings")).toBe(true);
+    expect(isActive("/sessions/x", "/sessions")).toBe(true);
+    expect(isActive("/", "/sessions")).toBe(false);
+  });
+});

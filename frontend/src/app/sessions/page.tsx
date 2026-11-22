@@ -1,0 +1,79 @@
+"use client";
+
+import Alert from "@mui/material/Alert";
+import Stack from "@mui/material/Stack";
+import { useQuery } from "@tanstack/react-query";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense } from "react";
+
+import { Section } from "@/ui-kit";
+import { ConversationDrawer } from "@/components/Conversation";
+import { SessionsTable } from "@/components/SessionsTable";
+import { api } from "@/lib/api";
+import { sessionsUrl } from "@/lib/urls";
+
+// The most the API returns in one page; the Recent table searches and filters within them.
+const HISTORY = 200;
+
+function SessionsPage() {
+  const router = useRouter();
+  const params = useSearchParams();
+  const openId = Number(params.get("session")) || null;
+  // ?schedule=ID (the Runs link of a schedule) starts the history filtered to that schedule's runs.
+  const scheduleId = params.get("schedule");
+  const { data, error } = useQuery({
+    queryKey: ["sessions", "recent"],
+    queryFn: () => api.sessions({ limit: HISTORY }),
+  });
+  const schedules = useQuery({
+    queryKey: ["schedules"],
+    queryFn: api.schedules,
+  });
+  const sessions = data?.items ?? [];
+  const running = sessions.filter((s) => s.activity !== "offline");
+  const recent = sessions.filter((s) => s.activity === "offline");
+  const open = sessions.find((s) => s.id === openId) ?? null;
+  // The open conversation lives in the URL, so it can be linked and survives a reload.
+  const show = (id: number | null) => router.replace(sessionsUrl(id));
+
+  return (
+    <Stack spacing={3}>
+      {error && <Alert severity="error">{error.message}</Alert>}
+      <Section title="Running now" count={running.length}>
+        <SessionsTable
+          sessions={running}
+          empty="No session is running. Sessions you start in a terminal or from a task appear here."
+          onOpen={(s) => show(s.id)}
+          openId={openId}
+        />
+      </Section>
+      <Section title="Recent sessions">
+        <SessionsTable
+          key={scheduleId ?? "all"}
+          sessions={recent}
+          empty="No past sessions yet."
+          searchable
+          schedules={schedules.data}
+          initialFilters={scheduleId ? { schedule: scheduleId } : undefined}
+          onOpen={(s) => show(s.id)}
+          openId={openId}
+        />
+      </Section>
+      {open && (
+        <ConversationDrawer
+          key={open.id}
+          session={open}
+          onClose={() => show(null)}
+        />
+      )}
+    </Stack>
+  );
+}
+
+export default function Page() {
+  return (
+    <Suspense>
+      <SessionsPage />
+    </Suspense>
+  );
+}

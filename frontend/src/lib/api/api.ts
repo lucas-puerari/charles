@@ -1,0 +1,490 @@
+// Thin client for the platform API. Same origin: the HttpOnly cookie set when the
+// page is served authenticates every call.
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code?: string,
+  ) {
+    super(message);
+  }
+}
+
+export interface SessionOut {
+  id: number;
+  cli: string;
+  external_id: string;
+  project_dir: string | null;
+  title: string | null;
+  model: string | null;
+  status: string;
+  online: boolean;
+  origin: string;
+  started_at: string | null;
+  last_event_at: string | null;
+  turns: number;
+  requests: number;
+  tokens_in: number;
+  tokens_out: number;
+  cache_read: number;
+  cache_write: number;
+  cost: number;
+  resume_command: string | null;
+  /** ``online`` while the session's CLI process runs. */
+  activity: "online" | "offline";
+  /** Runs in Charles' terminal: the console can answer it and end it. Otherwise it is read-only here. */
+  controllable: boolean;
+  /** ``manual``: a person started it; ``automatic``: a schedule or a script did. */
+  trigger: "manual" | "automatic";
+  /** ``internal``: Charles started it (inbox, schedule); ``external``: a terminal or a tool outside Charles. */
+  source: "internal" | "external";
+  /** The schedule whose run started the session, if any. */
+  schedule_id: number | null;
+  /** Only when it has no title: the first prompt typed in it, read from the CLI's files (never stored). */
+  first_prompt?: string | null;
+}
+
+/** One step of a conversation, read on demand from the CLI's own files (Charles stores none of it). */
+export interface ConversationEntry {
+  kind: "user" | "assistant" | "thinking" | "tool_call" | "tool_result" | "system";
+  ts: string | null;
+  text: string;
+  tool: string | null;
+  is_error: boolean;
+  truncated: boolean;
+}
+
+export interface ConversationPage {
+  items: ConversationEntry[];
+  total: number;
+  /** false when the transcript cannot be read (moved, deleted, unknown CLI): ``reason`` says why. */
+  available: boolean;
+  reason: string | null;
+}
+
+export interface SessionPage {
+  items: SessionOut[];
+  total: number;
+}
+
+export interface CliStatus {
+  installed: boolean;
+  path: string | null;
+  version: string | null;
+  authenticated: boolean;
+  account: string | null;
+  error: string | null;
+  hosts: string[];
+  checked_at: string | null;
+}
+
+export interface ProviderOut {
+  kind: string;
+  name: string;
+  category: string;
+  cli: string;
+  description: string;
+  install_hint: string;
+  login_hint: string;
+  cli_status: CliStatus;
+  config: Record<string, unknown>;
+  config_problem: string | null;
+  enabled: boolean;
+  active: boolean;
+  poll_seconds: number;
+  last_sync_at: string | null;
+  last_error: string | null;
+  open_items: number;
+  rate_limit: string | null;
+  rate_used: number;
+  rate_env: string;
+  brand: string;
+  /** What it reads (a host, a database, a page), once chosen or learned at login. */
+  workspace: string | null;
+}
+
+/** What a session in Charles' terminal shows now, with the numbered options on it (read now, never stored). */
+export interface SessionScreen {
+  text: string;
+  options: { number: number; label: string; detail: string | null }[];
+}
+
+/** tmux on this machine, which Charles needs: runs and ``charles run`` sessions live in it. */
+export interface TerminalStatus {
+  installed: boolean;
+  path: string | null;
+  version: string | null;
+  min_version: string;
+  supported: boolean;
+  ready: boolean;
+  terminals: number;
+}
+
+export interface AgentCliStatus {
+  cli: string;
+  /** Turned on in Charles: off, its sessions are never read and it is never started (nor probed). */
+  enabled: boolean;
+  installed: boolean;
+  configured: boolean;
+  path: string | null;
+}
+
+export interface ProviderCategory {
+  key: string;
+  label: string;
+  providers: ProviderOut[];
+}
+
+export interface ProviderPatch {
+  enabled?: boolean;
+  config?: Record<string, unknown>;
+  poll_seconds?: number;
+}
+
+export interface NotionProperty {
+  name: string;
+  type: "status" | "select" | "people";
+  options: string[];
+}
+
+/** Writes the backend offers for an item in its current state (``AttentionItem.actions`` in ``charles.modules.inbox``). */
+export type ItemAction = "approve" | "merge" | "rebase" | "retry_pipeline" | "reply" | "set_status";
+
+export interface ItemOut {
+  id: number;
+  source: string;
+  kind: string;
+  title: string;
+  url: string | null;
+  project: string | null;
+  state: string;
+  snooze_until: string | null;
+  payload: Record<string, unknown>;
+  first_seen_at: string;
+  updated_at: string;
+  run: RunOut | null;
+  actions: ItemAction[];
+  unread: boolean;
+  /** How the item reads, from the provider catalog and its adapter: the console never names a provider. */
+  source_name: string;
+  brand: string | null;
+  kind_label: string;
+  session_label: string;
+  /** Lower is more urgent. */
+  urgency: number;
+  /** What it asks of you: fix or merge your own work, review, answer, work on a task, or other assigned work. */
+  work: ItemWork;
+  tab: "code" | "tasks" | "mentions";
+  blocking: boolean;
+  /** "!12", "#7", "MRCV2-3" */
+  short_ref: string | null;
+  /** The items of one merge or pull request share it (one row); null: a row of its own. */
+  group_key: string | null;
+}
+
+export type ItemWork = "author" | "reviewer" | "reply" | "task" | "assigned";
+
+/** A kind of inbox item, as the providers report it. */
+export interface ItemKindOut {
+  key: string;
+  label: string;
+  session_label: string;
+}
+
+/** A line of a proposal's chat: what the user answered, or the final message of the agent's session. */
+export interface ProposalMessage {
+  /** "charles": Charles closed it (its item left the inbox). */
+  role: "agent" | "user" | "charles";
+  text: string;
+  at: string;
+  option?: number | null;
+  run_id?: number;
+}
+
+/** An option of a proposal: a short label, and what choosing it means. */
+export interface ProposalOption {
+  label: string;
+  detail: string | null;
+}
+
+/**
+ * A decision an agent left to the user, with options (``recommended`` from 1) and the chat about it.
+ * ``gitlab``: a merge request thread (``url`` is the thread). ``run``: anything else a Charles run needs decided;
+ * ``ref`` is the inbox item it works on, or ``run-<id>`` with none, and ``url`` an optional link.
+ */
+export interface ProposalOut {
+  id: number;
+  /** The provider whose thread it is about ("gitlab", "github"), or "run". */
+  kind: string;
+  /** Name and brand of that provider, or of the inbox item's; null for a run's own decision. */
+  source_name: string | null;
+  brand: string | null;
+  ref: string;
+  project: string;
+  url: string | null;
+  title: string;
+  reason: string;
+  options: ProposalOption[];
+  recommended: number | null;
+  /** Source and kind of the inbox item it belongs to, open or not; null for a run with no item. */
+  source: string | null;
+  item_kind: string | null;
+  status: "open" | "answered" | "resolved";
+  messages: ProposalMessage[];
+  run: RunOut | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** How agents refer to you, and the language of the replies they leave in Charles. */
+export interface Profile {
+  name: string;
+  language: string;
+}
+
+export interface RunOut {
+  id: number;
+  cli: string | null;
+  status: "queued" | "running" | "done" | "failed";
+  session_id: number | null;
+  agent_id: number | null;
+  prompt_id: number | null;
+  prompt_version: number | null;
+  created_at: string;
+  finished_at: string | null;
+  result: string | null;
+}
+
+export interface RunIn {
+  title: string;
+  prompt: string;
+  project_dir: string;
+  cli: string;
+  source_item_id?: number | null;
+  agent_id?: number | null;
+}
+
+/** A named prompt; agents point to one, so editing it changes all of them. */
+export interface PromptIn {
+  name: string;
+  body: string;
+  /** Inbox item kind whose sessions start from this prompt, or null. */
+  use_for?: string | null;
+}
+
+export interface PromptOut extends PromptIn {
+  id: number;
+  use_for: string | null;
+  used_by: string[];
+  version: number;
+  created_at: string;
+  updated_at: string;
+}
+
+/** One saved version of a prompt; ``reason`` says which version a restore brought back. */
+export interface RevisionOut {
+  version: number;
+  name: string;
+  body: string;
+  reason: string | null;
+  created_at: string;
+}
+
+/** The longest prompt the API accepts. */
+export const PROMPT_MAX = 20000;
+
+/** An agent: a prompt for a CLI, not bound to a repository. */
+export interface AgentIn {
+  name: string;
+  cli: string;
+  prompt_id: number;
+  /** null: the CLI's default model. */
+  model: string | null;
+  /** Reasoning effort level; null: the CLI's default. */
+  effort: string | null;
+  /** Permission rules its runs use without asking, e.g. "Bash(git:*)" (claude only). */
+  allowed_tools: string[];
+}
+
+/** The effort levels a CLI takes, lowest first; ``custom``: other (provider-specific) words work too. */
+export interface EffortOut {
+  cli: string;
+  levels: string[];
+  custom: boolean;
+}
+
+/** A model an agent CLI can run, as listed by that CLI (or seen in past sessions). */
+export interface ModelOut {
+  id: string;
+  label: string;
+  provider: string | null;
+}
+
+export interface AgentOut extends AgentIn {
+  id: number;
+  prompt_name: string;
+  created_at: string;
+  updated_at: string;
+}
+
+/** An agent run every N minutes or daily at a local time, across the repositories of the workspace. */
+export interface ScheduleIn {
+  agent_id: number;
+  every_minutes: number | null;
+  daily_at: string | null;
+  enabled: boolean;
+}
+
+export interface ScheduleOut extends ScheduleIn {
+  id: number;
+  agent_name: string;
+  next_run_at: string | null;
+  created_at: string;
+  updated_at: string;
+  last_run: RunOut | null;
+  runs: number;
+  failed_runs: number;
+}
+
+export interface InboxOut {
+  items: ItemOut[];
+  snoozed: ItemOut[];
+  sessions: SessionOut[];
+}
+
+export interface Repo {
+  path: string;
+  name: string;
+  remote: string | null;
+  worktree: boolean;
+}
+
+export interface WorkspaceOut {
+  folders: string[];
+  repos: Repo[];
+}
+
+export interface BrowseOut {
+  path: string;
+  parent: string | null;
+  dirs: string[];
+  is_repo: boolean;
+}
+
+export async function getJson<T>(path: string, fetcher: typeof fetch = fetch): Promise<T> {
+  return requestJson<T>("GET", path, undefined, fetcher);
+}
+
+let sessionRequest: Promise<unknown> | null = null;
+
+/** Dev server only: get the platform's session cookie through the /charles-session proxy (once). */
+export function ensureDevSession(fetcher: typeof fetch = fetch): Promise<unknown> {
+  sessionRequest ??= fetcher("/charles-session", { credentials: "same-origin" })
+    .then((res) => {
+      if (!res.ok) throw new Error(`Could not establish the local session (${res.status})`);
+      return res;
+    })
+    .catch((error: unknown) => {
+      sessionRequest = null; // A failed bootstrap must be retried when the backend becomes available.
+      throw error;
+    });
+  return sessionRequest;
+}
+
+export async function requestJson<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  fetcher: typeof fetch = fetch,
+): Promise<T> {
+  const send = () =>
+    fetcher(path, {
+      method,
+      credentials: "same-origin",
+      headers: { Accept: "application/json", ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  let res = await send();
+  if (res.status === 401 && process.env.NODE_ENV === "development") {
+    sessionRequest = null; // The backend may have restarted with a different token.
+    await ensureDevSession(fetcher);
+    res = await send();
+  }
+  if (!res.ok) {
+    let detail = res.statusText;
+    let code: string | undefined;
+    try {
+      const body = (await res.json()) as { detail?: unknown; code?: unknown };
+      if (typeof body.detail === "string") detail = body.detail;
+      if (typeof body.code === "string") code = body.code;
+    } catch {
+      // non-JSON error body: keep the status text
+    }
+    throw new ApiError(detail, res.status, code);
+  }
+  if (res.status === 204) return undefined as T;
+  return (await res.json()) as T;
+}
+
+export const api = {
+  sessions: (params: { online?: boolean; limit?: number } = {}, fetcher: typeof fetch = fetch) => {
+    const q = new URLSearchParams({ limit: String(params.limit ?? 100) });
+    if (params.online !== undefined) q.set("online", String(params.online));
+    return getJson<SessionPage>(`/api/sessions?${q}`, fetcher);
+  },
+  conversation: (id: number, offset = 0, limit = 200) =>
+    getJson<ConversationPage>(`/api/sessions/${id}/conversation?offset=${offset}&limit=${limit}`),
+  sendSessionInput: (id: number, body: { choice?: number; text?: string }) =>
+    requestJson<undefined>("POST", `/api/sessions/${id}/input`, body),
+  closeSession: (id: number) => requestJson<undefined>("POST", `/api/sessions/${id}/close`),
+  sessionScreen: (id: number) => getJson<SessionScreen>(`/api/sessions/${id}/screen`),
+  terminalStatus: () => getJson<TerminalStatus>("/api/terminal"),
+  inbox: () => getJson<InboxOut>("/api/inbox"),
+  itemDone: (id: number) => requestJson<ItemOut>("POST", `/api/inbox/${id}/done`),
+  itemSnooze: (id: number, until: Date) =>
+    requestJson<ItemOut>("POST", `/api/inbox/${id}/snooze`, { until: until.toISOString() }),
+  itemUnsnooze: (id: number) => requestJson<ItemOut>("POST", `/api/inbox/${id}/unsnooze`),
+  itemsSeen: (ids: number[], seen = true) => requestJson<undefined>("POST", "/api/inbox/seen", { ids, seen }),
+  itemAction: (id: number, action: string, body: { status?: string; text?: string } = {}) =>
+    requestJson<ItemOut>("POST", `/api/inbox/${id}/actions/${action}`, body),
+  proposals: () => getJson<ProposalOut[]>("/api/proposals"),
+  answerProposal: (id: number, body: { option?: number; text?: string }) =>
+    requestJson<ProposalOut>("POST", `/api/proposals/${id}/answer`, body),
+  dismissProposal: (id: number) => requestJson<ProposalOut>("POST", `/api/proposals/${id}/resolve`, { by: "user" }),
+  profile: () => getJson<Profile>("/api/profile"),
+  setProfile: (body: Profile) => requestJson<Profile>("PUT", "/api/profile", body),
+  providers: () => getJson<ProviderCategory[]>("/api/providers"),
+  updateProvider: (kind: string, body: ProviderPatch) => requestJson<ProviderOut>("PATCH", `/api/providers/${kind}`, body),
+  checkProvider: (kind: string) => requestJson<ProviderOut>("POST", `/api/providers/${kind}/check`),
+  syncProvider: (kind: string) => requestJson<ProviderOut>("POST", `/api/providers/${kind}/sync`),
+  notionSources: () => getJson<{ id: string; title: string }[]>("/api/providers/notion/sources"),
+  notionPages: (q: string) => getJson<{ id: string; title: string; url: string }[]>(`/api/providers/notion/pages?q=${encodeURIComponent(q)}`),
+  itemStatuses: (id: number) => getJson<string[]>(`/api/inbox/${id}/statuses`),
+  itemKinds: () => getJson<ItemKindOut[]>("/api/providers/item-kinds"),
+  notionSource: (id: string) => getJson<NotionProperty[]>(`/api/providers/notion/sources/${id}`),
+  startRun: (body: RunIn) => requestJson<RunOut>("POST", "/api/runs", body),
+  runClis: () => getJson<string[]>("/api/runs/clis"),
+  runCliStatus: () => getJson<AgentCliStatus[]>("/api/runs/cli-status"),
+  setCliEnabled: (cli: string, enabled: boolean) =>
+    requestJson<AgentCliStatus[]>("PUT", `/api/runs/clis/${encodeURIComponent(cli)}`, { enabled }),
+  runEfforts: () => getJson<EffortOut[]>("/api/runs/efforts"),
+  runModels: (cli: string) => getJson<ModelOut[]>(`/api/runs/models?cli=${encodeURIComponent(cli)}`),
+  prompts: () => getJson<PromptOut[]>("/api/prompts"),
+  createPrompt: (body: PromptIn) => requestJson<PromptOut>("POST", "/api/prompts", body),
+  updatePrompt: (id: number, body: PromptIn) => requestJson<PromptOut>("PUT", `/api/prompts/${id}`, body),
+  promptRevisions: (id: number) => getJson<RevisionOut[]>(`/api/prompts/${id}/revisions`),
+  restorePrompt: (id: number, version: number) => requestJson<PromptOut>("POST", `/api/prompts/${id}/revisions/${version}/restore`),
+  deletePrompt: (id: number) => requestJson<undefined>("DELETE", `/api/prompts/${id}`),
+  agents: () => getJson<AgentOut[]>("/api/agents"),
+  createAgent: (body: AgentIn) => requestJson<AgentOut>("POST", "/api/agents", body),
+  updateAgent: (id: number, body: AgentIn) => requestJson<AgentOut>("PUT", `/api/agents/${id}`, body),
+  deleteAgent: (id: number) => requestJson<undefined>("DELETE", `/api/agents/${id}`),
+  schedules: () => getJson<ScheduleOut[]>("/api/schedules"),
+  createSchedule: (body: ScheduleIn) => requestJson<ScheduleOut>("POST", "/api/schedules", body),
+  updateSchedule: (id: number, body: ScheduleIn) => requestJson<ScheduleOut>("PUT", `/api/schedules/${id}`, body),
+  deleteSchedule: (id: number) => requestJson<undefined>("DELETE", `/api/schedules/${id}`),
+  workspace: () => getJson<WorkspaceOut>("/api/workspace"),
+  setWorkspace: (folders: string[]) => requestJson<WorkspaceOut>("PUT", "/api/workspace", { folders }),
+  browse: (path: string) => getJson<BrowseOut>(`/api/workspace/browse?path=${encodeURIComponent(path)}`),
+};

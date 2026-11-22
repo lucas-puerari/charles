@@ -1,0 +1,218 @@
+"use client";
+
+import Chip from "@mui/material/Chip";
+import Stack from "@mui/material/Stack";
+import Switch from "@mui/material/Switch";
+import Typography from "@mui/material/Typography";
+import NextLink from "next/link";
+
+import { useMemo } from "react";
+
+import { DataTable, LinkChip, type Column } from "@/ui-kit";
+import { RowActions } from "@/ui-kit";
+import type { RunOut, ScheduleOut } from "@/lib/api";
+import { relativeTime, untilTime } from "@/lib/format";
+import { optionsFrom, type FilterDef } from "@/lib/query";
+import { timingLabel } from "@/lib/schedule";
+import { sessionsUrl } from "@/lib/urls";
+
+const RUN: Record<
+  RunOut["status"],
+  { label: string; color: "default" | "info" | "success" | "error" }
+> = {
+  queued: { label: "Starting", color: "default" },
+  running: { label: "Working", color: "info" },
+  done: { label: "Done", color: "success" },
+  failed: { label: "Failed", color: "error" },
+};
+
+const lastRunAt = (run: RunOut | null) =>
+  run ? (run.finished_at ?? run.created_at) : null;
+
+export function SchedulesTable({
+  schedules,
+  now,
+  onEdit,
+  onDelete,
+  onToggle,
+  toggling = null,
+}: {
+  schedules: ScheduleOut[];
+  now?: Date;
+  onEdit: (s: ScheduleOut) => void;
+  onDelete: (s: ScheduleOut) => void;
+  /** Turn a schedule on or off from its row. */
+  onToggle: (s: ScheduleOut, enabled: boolean) => void;
+  /** The schedule being switched, whose switch waits for the save. */
+  toggling?: number | null;
+}) {
+  const columns: Column<ScheduleOut>[] = [
+    {
+      key: "agent",
+      header: "Agent",
+      sortValue: (s) => s.agent_name,
+      render: (s) => (
+        <LinkChip
+          href={`/agents?agent=${s.agent_id}`}
+          label={`Open agent ${s.agent_name}`}
+        >
+          {s.agent_name}
+        </LinkChip>
+      ),
+    },
+    {
+      key: "state",
+      header: "State",
+      nowrap: true,
+      sortValue: (s) => (s.enabled ? 0 : 1),
+      // The row opens the schedule: the switch only switches.
+      render: (s) => (
+        <Switch
+          size="small"
+          checked={s.enabled}
+          disabled={toggling === s.id}
+          onClick={(e) => e.stopPropagation()}
+          onChange={(e) => onToggle(s, e.target.checked)}
+          slotProps={{ input: { "aria-label": `Schedule of ${s.agent_name} active` } }}
+        />
+      ),
+    },
+    {
+      key: "when",
+      header: "When",
+      nowrap: true,
+      sortValue: (s) => s.every_minutes ?? (s.daily_at ? 24 * 60 : null),
+      render: (s) => timingLabel(s),
+    },
+    {
+      key: "next",
+      header: "Next run",
+      nowrap: true,
+      hideBelow: "sm",
+      sortValue: (s) => (s.enabled ? s.next_run_at : null),
+      render: (s) => (
+        <span title={s.next_run_at ?? undefined}>
+          {s.enabled ? untilTime(s.next_run_at, now) : "-"}
+        </span>
+      ),
+    },
+    {
+      key: "runs",
+      header: "Runs",
+      nowrap: true,
+      align: "right",
+      sortValue: (s) => s.runs,
+      render: (s) =>
+        s.runs ? (
+          <Stack
+            direction="row"
+            spacing={1}
+            alignItems="center"
+            justifyContent="flex-end"
+          >
+            <LinkChip
+              href={`/sessions?schedule=${s.id}`}
+              label={`${s.runs} runs: see their sessions`}
+            >
+              {s.runs}
+            </LinkChip>
+          </Stack>
+        ) : (
+          <Typography variant="body2" color="text.secondary">
+            0
+          </Typography>
+        ),
+    },
+    {
+      key: "result",
+      header: "Last result",
+      nowrap: true,
+      sortValue: (s) => s.last_run?.status,
+      // With a session, the result opens it: a failed run is one click from why it failed.
+      render: (s) =>
+        s.last_run?.session_id ? (
+          <Chip
+            size="small"
+            color={RUN[s.last_run.status].color}
+            label={`${RUN[s.last_run.status].label} ↗`}
+            component={NextLink}
+            href={sessionsUrl(s.last_run.session_id)}
+            clickable
+            aria-label={`Last run ${RUN[s.last_run.status].label.toLowerCase()}: open its session`}
+            onClick={(e) => e.stopPropagation()}
+          />
+        ) : s.last_run ? (
+          <Chip
+            size="small"
+            color={RUN[s.last_run.status].color}
+            label={RUN[s.last_run.status].label}
+          />
+        ) : (
+          <Typography variant="body2" color="text.secondary">
+            Not run yet
+          </Typography>
+        ),
+    },
+    {
+      key: "last",
+      header: "Last run",
+      nowrap: true,
+      hideBelow: "sm",
+      sortValue: (s) => lastRunAt(s.last_run),
+      render: (s) => {
+        const at = lastRunAt(s.last_run);
+        return (
+          <span title={at ? new Date(at).toLocaleString() : undefined}>
+            {relativeTime(at, now)}
+          </span>
+        );
+      },
+    },
+  ];
+  const filters = useMemo<FilterDef<ScheduleOut>[]>(
+    () => [
+      {
+        key: "agent",
+        label: "Agent",
+        options: optionsFrom(schedules, (s) => s.agent_name),
+        match: (s, v) => s.agent_name === v,
+      },
+      {
+        key: "state",
+        label: "State",
+        options: [
+          { value: "active", label: "Active" },
+          { value: "paused", label: "Paused" },
+          { value: "failed", label: "Last run failed" },
+        ],
+        match: (s, v) =>
+          v === "failed"
+            ? s.last_run?.status === "failed"
+            : s.enabled === (v === "active"),
+      },
+    ],
+    [schedules],
+  );
+
+  return (
+    <DataTable
+      label="Schedules"
+      rows={schedules}
+      columns={columns}
+      rowKey={(s) => s.id}
+      searchText={(s) => `${s.agent_name} ${timingLabel(s)}`}
+      searchPlaceholder="Search schedules"
+      filters={filters}
+      initialSort={{ key: "next", dir: "asc" }}
+      empty="Nothing scheduled."
+      onRowClick={onEdit}
+      rowActions={(s) => (
+        <RowActions
+          what={`schedule of ${s.agent_name}`}
+          onEdit={() => onEdit(s)}
+          onDelete={() => onDelete(s)}
+        />
+      )}
+    />
+  );
+}

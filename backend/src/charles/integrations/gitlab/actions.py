@@ -1,0 +1,76 @@
+"""Fast actions on a merge request through ``glab``, as you: approve, merge, rebase, retry the pipeline.
+
+Every one writes to GitLab, so the UI asks for confirmation first. ``ref`` is ``group/project!iid``.
+"""
+
+from urllib.parse import quote
+
+from charles.core.exceptions import DomainValidationError
+from charles.integrations import runner
+
+
+def _split(ref: str, sep: str) -> tuple[str, str]:
+    path, _, number = ref.rpartition(sep)
+    if not path or not number.isdigit():
+        raise DomainValidationError(f"Unexpected reference {ref!r}")
+    return path, number
+
+
+def _target(host: str, ref: str) -> tuple[list[str], str, str]:
+    """The ``glab api`` argv prefix, the URL-encoded project and the merge request's API path."""
+    project, iid = _split(ref, "!")
+    encoded = quote(project, safe="")
+    return ["glab", "api", "--hostname", host], encoded, f"projects/{encoded}/merge_requests/{iid}"
+
+
+def _approve(glab: list[str], base: str, *, required: bool) -> None:
+    """Approve unless already done.
+
+    GitLab answers a second approval, or one you may not give, with 401: check first, so the action is
+    idempotent and a refusal says why instead of looking like a login problem.
+    ``required``: refusing is an error (an approval); otherwise (a merge) it is skipped.
+    """
+    approvals = runner.run_json([*glab, f"{base}/approvals"])
+    if approvals.get("user_has_approved"):
+        return
+    if approvals.get("user_can_approve") is False:
+        if required:
+            raise DomainValidationError(
+                "GitLab does not let you approve this merge request (yours, or not an eligible approver)"
+            )
+        return
+    runner.run([*glab, "-X", "POST", f"{base}/approve"])
+
+
+def approve(host: str, ref: str) -> None:
+    """Approve the merge request (nothing to do when you already have).
+
+    A ``ref`` that is not a merge request, or an approval GitLab does not let you give, is a ``DomainValidationError``.
+    """
+    glab, _, base = _target(host, ref)
+    _approve(glab, base, required=True)
+
+
+def merge(host: str, ref: str, *, approve_first: bool) -> None:
+    """Merge (``approve_first``: approve first when you may, e.g. a green dependency update you review).
+
+    The scheduled Reviewer merges dependency updates too: one already merged is not an error.
+    """
+    glab, _, base = _target(host, ref)
+    if approve_first:
+        _approve(glab, base, required=False)
+    if runner.run_json([*glab, base]).get("state") == "merged":
+        return
+    runner.run([*glab, "-X", "PUT", f"{base}/merge"])
+
+
+def rebase(host: str, ref: str) -> None:
+    """Rebase the source branch onto the target."""
+    glab, _, base = _target(host, ref)
+    runner.run([*glab, "-X", "PUT", f"{base}/rebase"])
+
+
+def retry_pipeline(host: str, ref: str, pipeline_id: int) -> None:
+    """Run the failed jobs of the pipeline again."""
+    glab, encoded, _ = _target(host, ref)
+    runner.run([*glab, "-X", "POST", f"projects/{encoded}/pipelines/{pipeline_id}/retry"])

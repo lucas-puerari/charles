@@ -1,0 +1,440 @@
+"use client";
+
+import ChatBubbleOutline from "@mui/icons-material/ChatBubbleOutline";
+import Check from "@mui/icons-material/Check";
+import Box from "@mui/material/Box";
+import Link from "@mui/material/Link";
+import Button from "@mui/material/Button";
+import Checkbox from "@mui/material/Checkbox";
+import Stack from "@mui/material/Stack";
+import TableCell from "@mui/material/TableCell";
+import TableRow from "@mui/material/TableRow";
+import Tooltip from "@mui/material/Tooltip";
+import Typography from "@mui/material/Typography";
+import type { MouseEvent, ReactNode } from "react";
+
+import type { ItemOut } from "@/lib/api";
+import { relativeTime } from "@/lib/format";
+import {
+  branchState,
+  draftOf,
+  epicOf,
+  filesOf,
+  isBot,
+  itemTime,
+  pipelineUrl,
+  priorityOf,
+  priorityRank,
+  shortRef,
+  sourceLabel,
+  type InboxTab,
+} from "@/lib/items";
+
+import { BrandIcon } from "@/components/BrandIcon";
+import { PrimaryAction, RowMenu, StatusPicker, type RowHandlers } from "@/components/FastActions";
+
+export const HIDE_MD = { display: { xs: "none", md: "table-cell" } };
+/**
+ * Columns after the title have fixed widths: all sections share one table, so widths taken from the content
+ * would change whenever a section is collapsed or expanded.
+ */
+export const fixed = (px: number) => ({ width: px, minWidth: px, maxWidth: px });
+/** Tighter side padding on the fixed columns: the room goes to the title, the one column that truncates. */
+const COLUMN_PX = 1;
+export const HIDE_SM = { display: { xs: "none", sm: "table-cell" } };
+
+const stop = (e: MouseEvent) => e.stopPropagation();
+
+export const CI: Record<string, { label: string; color: string; mark: string }> = {
+  success: { label: "Passed", color: "success.main", mark: "✓" },
+  failed: { label: "Failed", color: "error.main", mark: "✗" },
+  running: { label: "Running", color: "info.main", mark: "●" },
+  canceled: { label: "Canceled", color: "text.secondary", mark: "–" },
+  skipped: { label: "Skipped", color: "text.secondary", mark: "–" },
+  manual: { label: "Manual", color: "text.secondary", mark: "▸" },
+};
+
+export function ciOf(item: ItemOut) {
+  return typeof item.payload.ci === "string" ? CI[item.payload.ci] : undefined;
+}
+
+export function threadsOf(item: ItemOut): number | null {
+  return typeof item.payload.threads === "number" ? item.payload.threads : null;
+}
+
+export function pageOf(item: ItemOut): string | null {
+  return typeof item.payload.page === "string" ? item.payload.page : null;
+}
+
+/** Comments show the comment itself; the page is shown next to it. */
+export function displayTitle(item: ItemOut): string {
+  const p = pageOf(item);
+  return item.work === "reply" && p && item.title.startsWith(`${p}: `) ? item.title.slice(p.length + 2) : item.title;
+}
+
+export function authorOf(item: ItemOut): string | null {
+  if (isBot(item)) return "Dependency bot";
+  if (item.work === "author") return "You";
+  return typeof item.payload.author === "string" ? item.payload.author : null;
+}
+
+/** Pipeline status of a merge request, a link to the pipeline when known; "-" without one. */
+export function Pipeline({ item }: { item: ItemOut }) {
+  const ci = ciOf(item);
+  const url = pipelineUrl(item);
+  if (!ci) return <Muted>-</Muted>;
+  return (
+    <Tooltip title={url ? "Open the pipeline" : `CI ${ci.label.toLowerCase()}`}>
+      <Typography
+        variant="body2"
+        component={url ? "a" : "span"}
+        href={url ?? undefined}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={stop}
+        sx={{ color: ci.color, fontWeight: 500, textDecoration: "none", "&:hover": url ? { textDecoration: "underline" } : {} }}
+      >
+        {ci.mark} {ci.label}
+      </Typography>
+    </Tooltip>
+  );
+}
+
+/** Unresolved review threads of a merge request; "-" when none. */
+export function Threads({ item }: { item: ItemOut }) {
+  const threads = threadsOf(item);
+  if (!threads) return <Muted>-</Muted>;
+  return (
+    <Tooltip title={`${threads} unresolved thread${threads > 1 ? "s" : ""}`}>
+      <Stack direction="row" spacing={0.4} alignItems="center" sx={{ color: "warning.main" }}>
+        <ChatBubbleOutline sx={{ fontSize: 15 }} />
+        <Typography variant="body2" fontWeight={600}>
+          {threads}
+        </Typography>
+      </Stack>
+    </Tooltip>
+  );
+}
+
+/**
+ * Approval state of a merge or pull request; issues and missing data have no approval status.
+ * Approved means someone approved and no required approval is left. The host's flag alone is not enough: GitLab
+ * without approval rules reports `approved: true` and `approvals_left: 0` on an MR nobody has approved.
+ */
+export function Approvals({ item }: { item: ItemOut }) {
+  const p = item.payload;
+  if (!item.group_key ||
+      (p.approved !== true && typeof p.approvals_left !== "number")) return <Muted>-</Muted>;
+  const required = typeof p.approvals_required === "number" ? p.approvals_required : null;
+  const left = typeof p.approvals_left === "number" ? p.approvals_left : 0;
+  const names = Array.isArray(p.approved_by) ? p.approved_by.filter((name): name is string => typeof name === "string") : [];
+  const done = names.length > 0 && left === 0;
+  if (!done && left === 0) return <Tooltip title="No approvals yet"><span><Muted>None</Muted></span></Tooltip>;
+  const label = done ? (required !== null && required > 0 ? `${required}/${required}` : "Approved") : `${left} left`;
+  return (
+    <Tooltip title={names.length ? `Approved by: ${names.join(", ")}` : "No approvals yet"}>
+      <Stack direction="row" spacing={0.4} alignItems="center" sx={{ color: done ? "success.main" : "text.primary" }}>
+        {done && <Check sx={{ fontSize: 15 }} />}
+        <Typography variant="body2" fontWeight={done ? 600 : 400} noWrap>{label}</Typography>
+      </Stack>
+    </Tooltip>
+  );
+}
+
+/** Where the MR branch stands: conflicts, how far behind its target, or up to date; the detail on hover. */
+export function BranchState({ item }: { item: ItemOut }) {
+  const state = branchState(item);
+  if (!state) return <Muted>-</Muted>;
+  return (
+    <Tooltip title={state.detail}>
+      <Typography variant="body2" noWrap color={state.warn ? "warning.main" : "text.secondary"} fontWeight={state.warn ? 500 : 400}>
+        {state.label}
+      </Typography>
+    </Tooltip>
+  );
+}
+
+/** The project of a merge request without its group ("frontend"); the full path on hover. */
+function Project({ item }: { item: ItemOut }) {
+  return <Muted title={item.project ?? undefined}>{item.project?.split("/").pop() ?? "-"}</Muted>;
+}
+
+/** Links to the linked items: the merge requests of a task, the task of a merge request. */
+function Linked({ items }: { items: ItemOut[] }) {
+  const label = (o: ItemOut) => shortRef(o) ?? o.title;
+  // One link per merge request or task, even when it is open for several reasons.
+  const unique = [...new Map(items.map((o) => [`${o.project ?? ""}${label(o)}`, o])).values()];
+  if (!unique.length) return null;
+  return (
+    <>
+      {unique.map((o) => (
+        <span key={o.id}>
+          {" · "}
+          <Tooltip title={o.title}>
+            <Link href={o.url ?? undefined} target="_blank" rel="noopener noreferrer" onClick={stop} underline="hover" color="inherit" sx={{ fontWeight: 600 }}>
+              {label(o)}
+            </Link>
+          </Tooltip>
+        </span>
+      ))}
+    </>
+  );
+}
+
+const PRIORITY_COLOR = ["error.main", "error.main", "warning.main", "text.secondary"];
+
+function Priority({ item }: { item: ItemOut }) {
+  const label = priorityOf(item);
+  if (!label) return <Muted>-</Muted>;
+  return (
+    <Typography variant="body2" sx={{ color: PRIORITY_COLOR[priorityRank(item)] ?? "text.secondary", fontWeight: 500, whiteSpace: "nowrap" }}>
+      {label}
+    </Typography>
+  );
+}
+
+/** A small grey label before a title ("Bot", "Draft"). */
+function Tag({ children }: { children: ReactNode }) {
+  return (
+    <Box component="span" sx={{ mr: 0.75, px: 0.75, borderRadius: 1, fontSize: 11, fontWeight: 600, bgcolor: "action.selected", color: "text.secondary" }}>
+      {children}
+    </Box>
+  );
+}
+
+function Muted({ children, title }: { children: ReactNode; title?: string }) {
+  return (
+    <Typography variant="body2" color="text.secondary" noWrap title={title}>
+      {children}
+    </Typography>
+  );
+}
+
+const WHY: Record<string, string> = {
+  mentioned: "Mentions you",
+  addressed: "Addressed to you",
+  replied: "Answer to you",
+  your_task: "On your task",
+};
+
+/** Why a comment thread waits for you, from the strongest reason. */
+export function whyLabel(item: ItemOut): string | null {
+  return typeof item.payload.why === "string" ? (WHY[item.payload.why] ?? null) : null;
+}
+
+function snoozedUntil(item: ItemOut): string {
+  return item.snooze_until
+    ? new Date(item.snooze_until).toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" })
+    : "-";
+}
+
+/** A column of a tab after the title: header, fixed width, the screens it shows on, and the cell. */
+export interface InboxColumn {
+  key: string;
+  header: string;
+  width: number;
+  hide?: { display: Record<string, string> };
+  render: (item: ItemOut, ctx: { onStartSession: (item: ItemOut) => void }) => ReactNode;
+}
+
+/**
+ * The columns of each tab. Every tab reads the same way: the title (who and when below it), what the item is
+ * about, its state, then one action. Only what helps decide what to do next is a column; the rest is in the
+ * details panel.
+ * - Tasks: how important (priority), which area (epic), how big (estimate), where it stands (status, blocked).
+ * - Code: which project, how big (changed files), its pipeline, open review threads, approvals, branch state
+ *   (conflicts, behind its target). One row per merge request, whatever the number of open problems.
+ * - Mentions (comments for you in Notion docs and tasks, GitLab MRs and issues): where, thread length, why you.
+ */
+export const TAB_COLUMNS: Record<InboxTab, InboxColumn[]> = {
+  tasks: [
+    { key: "priority", header: "Priority", width: 90, hide: HIDE_SM, render: (i) => <Priority item={i} /> },
+    { key: "epic", header: "Epic", width: 150, hide: HIDE_MD, render: (i) => <Muted title={epicOf(i) ?? undefined}>{epicOf(i) ?? "-"}</Muted> },
+    {
+      key: "estimate",
+      header: "Estimate",
+      width: 80,
+      hide: HIDE_MD,
+      render: (i) => <Muted>{typeof i.payload.estimate_h === "number" ? `${i.payload.estimate_h} h` : "-"}</Muted>,
+    },
+    {
+      key: "status",
+      header: "Status",
+      width: 200,
+      render: (i) => (
+        <Stack direction="row" spacing={1} alignItems="center">
+          <StatusPicker item={i} />
+          {i.payload.blocked === true && (
+            <Tooltip title="A task it depends on is not done yet">
+              <Typography variant="body2" color="error.main" fontWeight={500}>
+                Blocked
+              </Typography>
+            </Tooltip>
+          )}
+        </Stack>
+      ),
+    },
+  ],
+  code: [
+    { key: "project", header: "Project", width: 130, hide: HIDE_MD, render: (i) => <Project item={i} /> },
+    {
+      key: "size",
+      header: "Size",
+      width: 80,
+      hide: HIDE_MD,
+      render: (i) => {
+        const files = filesOf(i);
+        return <Muted>{files === null ? "-" : `${files >= 1000 ? "1000+" : files} file${files === 1 ? "" : "s"}`}</Muted>;
+      },
+    },
+    { key: "ci", header: "CI/CD", width: 110, hide: HIDE_SM, render: (i) => <Pipeline item={i} /> },
+    { key: "threads", header: "Threads", width: 80, hide: HIDE_SM, render: (i) => <Threads item={i} /> },
+    { key: "approvals", header: "Approvals", width: 80, hide: HIDE_SM, render: (i) => <Approvals item={i} /> },
+    { key: "branch", header: "Branch", width: 110, hide: HIDE_MD, render: (i) => <BranchState item={i} /> },
+  ],
+  mentions: [
+    { key: "where", header: "Where", width: 220, hide: HIDE_MD, render: (i) => <Muted title={pageOf(i) ?? undefined}>{pageOf(i) ?? "-"}</Muted> },
+    {
+      key: "thread",
+      header: "Thread",
+      width: 100,
+      hide: HIDE_MD,
+      render: (i) => <Muted>{typeof i.payload.comments === "number" ? `${i.payload.comments} message${i.payload.comments === 1 ? "" : "s"}` : "-"}</Muted>,
+    },
+    { key: "why", header: "Why you", width: 140, hide: HIDE_SM, render: (i) => <Muted>{whyLabel(i) ?? "-"}</Muted> },
+  ],
+};
+
+/** Fixed widths shared by header and rows, so nothing moves when every section is collapsed and only the header is left. */
+export const ACTION_WIDTH = 150;
+export const CHECK_WIDTH = 48;
+export const ICON_WIDTH = 28;
+export const MENU_WIDTH = 48;
+/** Cells before the tab's columns (checkbox, source, title) and after them (action, menu). */
+export const FIXED_CELLS = 5;
+
+/** The header row of a tab: the same cells as its rows. */
+export function InboxHead({ tab }: { tab: InboxTab }) {
+  const head = { py: 0.75, color: "text.secondary", fontSize: 12, fontWeight: 600, whiteSpace: "nowrap" as const };
+  return (
+    <TableRow>
+      <TableCell padding="checkbox" sx={fixed(CHECK_WIDTH)} />
+      <TableCell sx={{ ...fixed(ICON_WIDTH), px: 0 }} />
+      {/* The title takes whatever the fixed columns leave. */}
+      <TableCell sx={{ ...head, width: "100%" }}>{TAB_HEAD[tab]}</TableCell>
+      {TAB_COLUMNS[tab].map((c) => (
+        <TableCell key={c.key} sx={{ ...head, ...c.hide, ...fixed(c.width), px: COLUMN_PX }}>
+          {c.header}
+        </TableCell>
+      ))}
+      {/* No header over the action: the button says what it does. */}
+      <TableCell sx={fixed(ACTION_WIDTH)} />
+      <TableCell sx={{ ...fixed(MENU_WIDTH), pl: 0 }} />
+    </TableRow>
+  );
+}
+
+const TAB_HEAD: Record<InboxTab, string> = { tasks: "Task", code: "Merge request", mentions: "Comment" };
+
+export interface RowProps extends RowHandlers {
+  item: ItemOut;
+  tab: InboxTab;
+  active: boolean;
+  checked: boolean;
+  onOpen: (item: ItemOut) => void;
+  onCheck: (item: ItemOut) => void;
+  onUnsnooze: (item: ItemOut) => void;
+  /** Items linked through a task ID (see ``linkedItems``). */
+  linked?: ItemOut[];
+  /** The other open items of the same merge request (see ``groupByMr``): their sessions are in the menu. */
+  also?: ItemOut[];
+  /** Proposals of this merge request waiting for your answer: the row's action opens them. */
+  decisions?: number;
+}
+
+/** One inbox row: the title with who and when below it, the tab's columns, the next step and the menu. */
+export function InboxRow({ item, tab, active, checked, onOpen, onCheck, onUnsnooze, linked = [], also = [], decisions = 0, ...handlers }: RowProps) {
+  const ref = shortRef(item);
+  const { draft, title } = item.tab === "code" ? draftOf(item) : { draft: false, title: displayTitle(item) };
+  const snoozed = item.state === "snoozed";
+  const author = authorOf(item);
+  return (
+    <TableRow
+      id={`item-${item.id}`}
+      hover
+      selected={active}
+      aria-label={`Open ${title}`}
+      onClick={() => onOpen(item)}
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
+        e.preventDefault();
+        onOpen(item);
+      }}
+      sx={{ cursor: "pointer", "& td": { py: 0.5 }, "&:focus-visible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: -2 } }}
+    >
+      <TableCell padding="checkbox" onClick={stop} sx={fixed(CHECK_WIDTH)}>
+        <Checkbox size="small" checked={checked} onChange={() => onCheck(item)} slotProps={{ input: { "aria-label": `Select ${title}` } }} />
+      </TableCell>
+      <TableCell sx={{ ...fixed(ICON_WIDTH), px: 0 }}>
+        <Tooltip title={sourceLabel(item)}>
+          <Box sx={{ display: "flex", color: "text.secondary" }}>
+            <BrandIcon kind={item.brand} size={16} />
+          </Box>
+        </Tooltip>
+      </TableCell>
+      {/* The title takes whatever the fixed columns leave. */}
+      <TableCell sx={{ maxWidth: 0, width: "100%" }}>
+        <Typography variant="body2" noWrap title={title} fontWeight={item.unread ? 700 : 400}>
+          {item.unread && (
+            <Box component="span" aria-label="Unread" sx={{ display: "inline-block", width: 7, height: 7, borderRadius: "50%", bgcolor: "info.main", mr: 0.75, verticalAlign: "middle" }} />
+          )}
+          {ref && (
+            <Box component="span" sx={{ color: "text.secondary", mr: 0.75, fontVariantNumeric: "tabular-nums", fontWeight: 400 }}>
+              {ref}
+            </Box>
+          )}
+          {isBot(item) && <Tag>Bot</Tag>}
+          {draft && <Tag>Draft</Tag>}
+          {title}
+        </Typography>
+        {/* Who and when (a snoozed item: when it comes back); a task also its sprint and merge requests. */}
+        <Typography variant="caption" color="text.secondary" noWrap component="div">
+          {/* "You" would repeat the section ("As author") on every row. */}
+          {author && author !== "You" && `${author} · `}
+          <Tooltip title={snoozed ? "Back then" : new Date(itemTime(item)).toLocaleString()}>
+            <span>{snoozed ? `Back ${snoozedUntil(item)}` : relativeTime(itemTime(item))}</span>
+          </Tooltip>
+          {item.payload.sprint_active === true && " · Current sprint"}
+          {item.work === "task" && <Linked items={linked} />}
+        </Typography>
+      </TableCell>
+      {TAB_COLUMNS[tab].map((c) => (
+        <TableCell key={c.key} sx={{ ...c.hide, ...fixed(c.width), px: COLUMN_PX, whiteSpace: "nowrap", overflow: "hidden" }}>
+          {c.render(item, { onStartSession: handlers.onStartSession })}
+        </TableCell>
+      ))}
+      <TableCell align="right" sx={{ ...fixed(ACTION_WIDTH), whiteSpace: "nowrap" }}>
+        {snoozed ? (
+          <span onClick={stop}>
+            <Button size="small" variant="outlined" onClick={() => onUnsnooze(item)}>
+              Unsnooze
+            </Button>
+          </span>
+        ) : decisions > 0 ? (
+          <span onClick={stop}>
+            {/* An agent left a choice to you: the panel shows the options and the chat. */}
+            <Button size="small" variant="contained" color="warning" onClick={() => onOpen(item)} sx={{ whiteSpace: "nowrap", textTransform: "none" }}>
+              {decisions > 1 ? `Decide (${decisions})` : "Decide"}
+            </Button>
+          </span>
+        ) : (
+          <PrimaryAction item={item} onStartSession={handlers.onStartSession} />
+        )}
+      </TableCell>
+      <TableCell sx={{ ...fixed(MENU_WIDTH), pl: 0 }}>
+        <RowMenu item={item} also={also} {...handlers} />
+      </TableCell>
+    </TableRow>
+  );
+}

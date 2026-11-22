@@ -1,0 +1,68 @@
+// Number and time formatting shared by the console.
+
+const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
+const full = new Intl.NumberFormat("en");
+
+export function formatCompact(n: number): string {
+  return compact.format(n);
+}
+
+export function formatFull(n: number): string {
+  return full.format(n);
+}
+
+export function formatShare(share: number): string {
+  return `${(share * 100).toFixed(1)}%`;
+}
+
+export function formatCost(usd: number): string {
+  return usd > 0 ? `$${usd.toFixed(2)}` : "-";
+}
+
+export function relativeTime(iso: string | null, now: Date = new Date()): string {
+  if (!iso) return "-";
+  const diff = Math.max(0, now.getTime() - new Date(iso).getTime()) / 1000;
+  if (diff < 60) return "now";
+  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
+  return `${Math.floor(diff / 86400)}d ago`;
+}
+
+/**
+ * What to call a session: its title; else the first prompt typed in it (``fallback``, to show muted: it is
+ * what you asked, not a title); else "Untitled session".
+ */
+export function sessionName(s: { title: string | null; first_prompt?: string | null }): { text: string; fallback: boolean } {
+  if (s.title) return { text: s.title, fallback: false };
+  if (s.first_prompt) return { text: s.first_prompt, fallback: true };
+  return { text: "Untitled session", fallback: true };
+}
+
+export function shortPath(path: string | null): string {
+  if (!path) return "-";
+  const parts = path.split("/").filter(Boolean);
+  return parts.slice(-2).join("/") || path;
+}
+
+const FAMILY = /^claude-(opus|sonnet|haiku|fable)-(\d+)(?:[-.](\d+))?.*$/;
+
+/** Readable model name: "claude-opus-5-5" -> "Opus 5.5", "github-copilot/claude-sonnet-5.5" -> "Sonnet 5.5". */
+export function modelName(model: string | null): string {
+  if (!model) return "-";
+  const name = model.slice(model.lastIndexOf("/") + 1);
+  return name.replace(
+    FAMILY,
+    (_all, family: string, major: string, minor: string | undefined) =>
+      `${family.charAt(0).toUpperCase()}${family.slice(1)} ${major}${minor ? `.${minor}` : ""}`,
+  );
+}
+
+/** Time until a future moment: "in 5m", "in 2h", "in 3d"; "due" once it has passed. */
+export function untilTime(iso: string | null, now: Date = new Date()): string {
+  if (!iso) return "-";
+  const diff = (new Date(iso).getTime() - now.getTime()) / 1000;
+  if (diff <= 0) return "due";
+  if (diff < 3600) return `in ${Math.max(1, Math.round(diff / 60))}m`;
+  if (diff < 86400) return `in ${Math.round(diff / 3600)}h`;
+  return `in ${Math.round(diff / 86400)}d`;
+}

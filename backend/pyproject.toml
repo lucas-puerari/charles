@@ -1,0 +1,144 @@
+[project]
+name = "charles"
+version = "0.1.0"
+description = "Local console to coordinate AI coding agents, GitHub and Notion in one place"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "alembic>=1.17.2",
+    "fastapi>=0.128.0",
+    "pydantic-settings>=2.12.0",
+    "sqlalchemy>=2.0.45",
+    "uvicorn>=0.40.0",
+]
+
+[project.scripts]
+charles = "charles.interfaces.cli.main:main"
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28.1",
+    "import-linter>=2.17",
+    "mypy>=1.15",
+    "pytest>=9.0.2",
+    "pytest-cov>=7.0.0",
+    "ruff>=0.14.10",
+]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/charles"]
+artifacts = ["src/charles/static/**"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+preview = true
+select = ["ALL"]
+ignore = [
+    "CPY001",  # Missing copyright notice
+    "D203",    # Blank line before class docstring
+    "D213",    # Multi-line summary on second line
+    "COM812",  # Conflicts with formatter
+    "TRY003",  # Long messages outside exception class
+    "EM101",   # String literal in exception
+    "EM102",   # f-string in exception
+    "TRY300",  # Return in try
+    "PLR0917", # Too many positional arguments
+    "DOC201",  # Return documented in docstring
+    "DOC501",  # Raised exception documented in docstring
+    "PLR6301", # Method could be static (protocol implementations)
+    "PERF401", # list.extend over explicit loops that build domain objects
+    "S608",    # false positives on f-strings that are not SQL
+]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 15
+
+[tool.ruff.lint.pylint]
+max-branches = 15
+max-returns = 10
+
+[tool.ruff.lint.isort]
+force-single-line = true
+force-sort-within-sections = true
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = [
+    "ANN001", "ANN201", "ANN202", "D100", "D101", "D102", "D103", "D104",
+    "PLR2004", "S101", "SLF001", "PLC0415", "PLR6301", "ARG001", "ARG002", "S108", "PLR0913",
+    "FBT001", "DOC402", "D107", "PLC2701", "DTZ001", "S105", "S106", "S107", "S607", "PLC1901", "E501", "PT028", "ANN002", "ANN003", "ANN204", "S404", "S603", "PLR0914", "PLR0915", "D105",
+    "C901", "PLR0911", "PLR0912", "FBT002", "ARG005", "RUF069", "E731",
+]
+"src/charles/interfaces/cli/main.py" = ["T201"]
+"src/charles/database/migrations/**/*.py" = ["D103", "INP001"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+mypy_path = "src"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.coverage.run]
+source = ["charles"]
+branch = true
+omit = ["*/database/migrations/*", "*/charles/__main__.py"]
+
+[tool.coverage.report]
+show_missing = true
+fail_under = 100
+exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError"]
+
+[tool.pyright]
+# Editors resolve imports from the project venv (uv sync creates it).
+venvPath = "."
+venv = ".venv"
+
+# Layer rules (lint-imports). See .doc/backend/architecture.md.
+[tool.importlinter]
+root_package = "charles"
+
+[[tool.importlinter.contracts]]
+name = "Core depends on nothing else in Charles"
+type = "forbidden"
+source_modules = ["charles.core"]
+forbidden_modules = [
+    "charles.modules", "charles.integrations", "charles.app", "charles.interfaces",
+    "charles.database",
+]
+
+[[tool.importlinter.contracts]]
+name = "The domain does not reach the outside"
+type = "forbidden"
+source_modules = ["charles.modules.*.domain"]
+forbidden_modules = ["charles.integrations", "charles.app", "charles.interfaces", "charles.database"]
+
+[[tool.importlinter.contracts]]
+name = "Modules never import the composition root or the interfaces"
+type = "forbidden"
+source_modules = ["charles.modules"]
+forbidden_modules = ["charles.app", "charles.interfaces"]
+
+[[tool.importlinter.contracts]]
+name = "Integrations never import a module"
+type = "forbidden"
+source_modules = ["charles.integrations"]
+forbidden_modules = ["charles.modules", "charles.app", "charles.interfaces", "charles.database"]
+
+[[tool.importlinter.contracts]]
+name = "Modules import each other only for their events"
+type = "independence"
+modules = ["charles.modules.*"]
+ignore_imports = ["charles.modules.** -> charles.modules.*.domain.events"]

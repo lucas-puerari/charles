@@ -1,0 +1,104 @@
+"""The git worktree a run works in: created before it starts, removed after it ends when nothing would be lost."""
+
+import logging
+from pathlib import Path
+import re
+import subprocess  # ruff: ignore[suspicious-subprocess-import]
+
+from charles.core.exceptions import InvalidOperationError
+
+log = logging.getLogger(__name__)
+
+# Per-repository folder for Charles's files (run worktrees). Ignore it in the global gitignore (`.charles/`).
+CHARLES_DIR = ".charles"
+
+
+def _git(*args: str, cwd: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, timeout=60, check=False)  # ruff: ignore[subprocess-without-shell-equals-true, start-process-with-partial-path]
+
+
+def _failed(exc: subprocess.TimeoutExpired | OSError) -> str:
+    """What a hung git call (``git <command> timed out``) or one that cannot run (not on PATH, permissions) becomes."""
+    if isinstance(exc, subprocess.TimeoutExpired):
+        return f"git {exc.cmd[1]} timed out"
+    return f"git could not run ({exc})"
+
+
+def run_branch(run_id: int) -> str:
+    """The branch a run's worktree starts on."""
+    return f"charles/run-{run_id}"
+
+
+def prepare_workdir(run_id: int, project_dir: str, worktree_path: str | None) -> str:
+    """Dedicated worktree for git projects, in ``<repo>/.charles/worktrees/``; the project dir otherwise.
+
+    A run that resumes a session comes with the folder that session lives in (``worktree_path``), and runs there.
+
+    Raises:
+        InvalidOperationError: ``git worktree add`` failed, or git timed out (never taken for "not a git project").
+    """
+    if worktree_path and Path(worktree_path).is_dir():
+        return worktree_path
+    try:
+        return _prepare(run_id, project_dir)
+    except subprocess.TimeoutExpired as exc:
+        raise InvalidOperationError(_failed(exc)) from exc
+
+
+def _prepare(run_id: int, project_dir: str) -> str:
+    top = _git("rev-parse", "--show-toplevel", cwd=project_dir)
+    if top.returncode != 0:
+        return project_dir
+    root = Path(top.stdout.strip())
+    worktree = root / CHARLES_DIR / "worktrees" / f"run-{run_id}"
+    if not worktree.exists():
+        added = _git("worktree", "add", str(worktree), "-b", run_branch(run_id), cwd=str(root))
+        if added.returncode != 0:
+            raise InvalidOperationError(f"git worktree add failed: {added.stderr.strip()[:300]}")
+    return str(worktree)
+
+
+def _contained_elsewhere(rev: str, own: str, cwd: str) -> bool:
+    """Is ``rev`` reachable from a ref other than ``own`` (a local or remote branch, a tag)?"""
+    refs = _git("for-each-ref", "--contains", rev, "--format=%(refname)", cwd=cwd)
+    return refs.returncode == 0 and any(r and r != own for r in refs.stdout.splitlines())
+
+
+def remove_worktree(run_id: int, workdir: str, project_dir: str) -> str | None:
+    """Remove a finished run's worktree when nothing would be lost; a note for the run's result.
+
+    Kept when it has uncommitted or untracked changes, or commits no branch holds (a detached HEAD).
+    The run's own branch goes too when another ref holds its commits (pushed, or never moved);
+    otherwise it stays, so unpushed commits survive the worktree. Never raises: when git times out or cannot run,
+    what is left stays.
+    """
+    if workdir == project_dir or not Path(workdir).exists():
+        return None  # not a git project, or already gone
+    # A run that resumed a session works in the worktree of the run that started it: that run owns the branch.
+    owner = re.fullmatch(r"run-(\d+)", Path(workdir).name)
+    branch = run_branch(int(owner.group(1)) if owner else run_id)
+    try:
+        return _remove(workdir, project_dir, branch)
+    except (subprocess.TimeoutExpired, OSError) as exc:
+        log.warning("cleaning up %s: %s", workdir, _failed(exc))
+        if Path(workdir).exists():
+            return f"Worktree kept at {workdir}: {_failed(exc)}."
+        return f"Worktree removed; branch {branch} kept: {_failed(exc)}."
+
+
+def _remove(workdir: str, project_dir: str, branch: str) -> str:
+    own = f"refs/heads/{branch}"
+    status = _git("status", "--porcelain", cwd=workdir)
+    if status.returncode != 0 or status.stdout.strip():
+        return f"Worktree kept at {workdir}: uncommitted changes."
+    on_own = _git("merge-base", "--is-ancestor", "HEAD", own, cwd=workdir).returncode == 0
+    if not on_own and not _contained_elsewhere("HEAD", own, workdir):
+        return f"Worktree kept at {workdir}: commits not on any branch."
+    removed = _git("worktree", "remove", workdir, cwd=project_dir)
+    if removed.returncode != 0:
+        log.warning("git worktree remove %s failed: %s", workdir, removed.stderr.strip())
+        return f"Worktree kept at {workdir}: {removed.stderr.strip()[:200]}"
+    if _contained_elsewhere(own, own, project_dir):
+        _git("branch", "-D", branch, cwd=project_dir)
+        return "Worktree removed."
+    return f"Worktree removed; branch {branch} kept: its commits are not pushed."

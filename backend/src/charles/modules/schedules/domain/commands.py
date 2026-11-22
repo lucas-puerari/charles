@@ -1,0 +1,53 @@
+"""Schedules commands. ``agent_exists``: whether the agent is there, read by the caller."""
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import datetime
+
+from charles.core.module.domain.commands import Command
+from charles.modules.schedules.domain.model import AgentRun
+
+
+@dataclass(frozen=True)
+class CreateSchedule(Command):
+    """Create a schedule: every ``every_minutes`` or daily at ``daily_at`` (exactly one); returns its id."""
+
+    agent_id: int
+    agent_exists: bool
+    every_minutes: int | None = None
+    daily_at: str | None = None
+    enabled: bool = True
+
+
+@dataclass(frozen=True)
+class UpdateSchedule(Command):
+    """Replace a schedule's definition; its timing restarts from now."""
+
+    schedule_id: int
+    agent_id: int
+    agent_exists: bool
+    every_minutes: int | None = None
+    daily_at: str | None = None
+    enabled: bool = True
+
+
+@dataclass(frozen=True)
+class DeleteSchedule(Command):
+    """Delete a schedule; its past runs stay, unlinked."""
+
+    schedule_id: int
+
+
+@dataclass(frozen=True)
+class RunDueSchedules(Command):
+    """Fire every enabled schedule due at ``at``; returns how many were due.
+
+    What firing reads outside the module comes with it: ``busy`` (schedules with a run queued or running),
+    ``agents`` (what a run of each agent starts from), the workspace folders and the project documentation.
+    """
+
+    at: datetime
+    busy: frozenset[int]
+    agents: Mapping[int, AgentRun]
+    workspace_folders: tuple[str, ...]
+    docs_page: tuple[str, str, str] | None

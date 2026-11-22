@@ -1,0 +1,101 @@
+"""The argv of each agent CLI Charles starts (in tmux, by the runner) and its flags.
+
+Placeholders are whole argv elements or substrings; never a shell. The tables below are read at call time,
+so tests may add a CLI to them.
+"""
+
+import os
+from pathlib import Path
+import subprocess  # ruff: ignore[suspicious-subprocess-import]
+
+PROMPT, SESSION_ID, RUN_ID = "<prompt>", "<session_id>", "<run_id>"
+
+# Invocation per CLI: the CLI's own TUI in a terminal Charles can type into (``charles.integrations.terminal``),
+# given the prompt as its first message. opencode's TUI takes the prompt as a flag value: written as one
+# ``--prompt=<prompt>`` argument, a prompt that starts with ``-`` is still read as the value.
+# claude runs in auto mode: its classifier approves safe actions itself; an agent's allowed tools
+# (``--allowedTools``) are approved on top of it, without the classifier.
+RUN_TEMPLATES: dict[str, list[str]] = {
+    "claude": ["claude", "--permission-mode", "auto", "--session-id", SESSION_ID, "--", PROMPT],
+    "opencode": ["opencode", f"--prompt={PROMPT}"],
+    "pi": ["pi", "--session-id", SESSION_ID, "--", PROMPT],
+}
+# Continuation of an existing CLI session (same id, same folder): a run that acts on the user's answer to a
+# proposal. CLIs without one start a new session that gets the proposal as context. pi continues the session with
+# that id in the same folder. opencode could (``-s <id>``), but Charles does not learn the id of its sessions.
+RESUME_TEMPLATES: dict[str, list[str]] = {
+    "claude": ["claude", "--permission-mode", "auto", "--resume", SESSION_ID, "--", PROMPT],
+    "pi": ["pi", "--session-id", SESSION_ID, "--", PROMPT],
+}
+# Tells the agent which run it is, so ``charles propose`` can link a proposal to the session to resume.
+RUN_ENV = "CHARLES_RUN_ID"
+# Flag that picks the model, followed by the model id as its own argument. No model: the CLI's default.
+MODEL_FLAG: dict[str, str] = {"claude": "--model", "opencode": "-m", "pi": "--model"}
+# Flag that sets the reasoning effort. No effort: the CLI's default.
+EFFORT_FLAG: dict[str, str] = {"claude": "--effort", "opencode": "--variant", "pi": "--thinking"}
+# Flag that pre-approves tools, so a run does not stop to ask for them. Only claude has permission prompts;
+# pi and opencode runs do not stop for them.
+ALLOWED_TOOLS_FLAG: dict[str, str] = {"claude": "--allowedTools"}
+# Charles' own CLI, which every run may call to leave a decision to the user (``charles propose``): approved on top
+# of any rules, so an agent with its own rules, or a scheduled run, can still propose instead of guessing.
+CHARLES_TOOLS: tuple[str, ...] = ("Bash(charles propose:*)", "Bash(charles proposal:*)")
+
+
+def build_argv(
+    template: list[str], prompt: str, session_id: str, run_id: int, model_args: list[str] | None = None
+) -> list[str]:
+    """Fill a template, placing extra flags before ``--`` so the prompt cannot be parsed as an option.
+
+    The prompt goes in last, so a prompt that mentions a placeholder is never filled itself.
+    """
+    argv = [
+        part.replace(SESSION_ID, session_id).replace(RUN_ID, str(run_id)).replace(PROMPT, prompt) for part in template
+    ]
+    if "--" in template:
+        end_of_options = template.index("--")
+        return [*argv[:end_of_options], *(model_args or []), *argv[end_of_options:]]
+    return [*argv, *(model_args or [])]
+
+
+def model_args(cli: str | None, model: str | None) -> list[str]:
+    """``[flag, model]`` for the CLI, or nothing without a model (or a flag for that CLI)."""
+    flag = MODEL_FLAG.get(cli or "")
+    return [flag, model] if flag and model else []
+
+
+def effort_args(cli: str | None, effort: str | None) -> list[str]:
+    """``[flag, level]`` for the CLI, or nothing without an effort (or a flag for that CLI)."""
+    flag = EFFORT_FLAG.get(cli or "")
+    return [flag, effort] if flag and effort else []
+
+
+def allowed_tools_args(cli: str | None, tools: list[str] | None) -> list[str]:
+    """``[flag, "rule,rule"]`` for a CLI with permission prompts (its rules and Charles' own), else nothing."""
+    flag = ALLOWED_TOOLS_FLAG.get(cli or "")
+    return [flag, ",".join(dict.fromkeys([*(tools or []), *CHARLES_TOOLS]))] if flag else []
+
+
+def still_running(pid: int, cli: str | None) -> bool:
+    """Is ``pid`` alive and still a process of ``cli`` (a pid is reused once its process ends)?
+
+    That CLI's binary names its first or second argument (``node /usr/local/bin/pi``; native claude runs from
+    ``.../claude/versions/<version>``). When Charles cannot tell (no ``ps``, a CLI it does not know), it counts as
+    running: the caller then leaves it, and its folder, alone.
+    """
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        pass  # alive, owned by someone else: ``ps`` tells what it is
+    template = RUN_TEMPLATES.get(cli or "")
+    if template is None:
+        return True
+    try:
+        out = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
+            ["/bin/ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True, timeout=3, check=False
+        )
+    except (OSError, subprocess.SubprocessError):
+        return True
+    binary = Path(template[0]).name
+    return any(binary in Path(arg).parts for arg in out.stdout.split()[:2])

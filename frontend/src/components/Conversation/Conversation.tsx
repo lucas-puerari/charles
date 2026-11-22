@@ -1,0 +1,969 @@
+"use client";
+
+import BuildOutlined from "@mui/icons-material/BuildOutlined";
+import PersonOutline from "@mui/icons-material/PersonOutline";
+import SettingsOutlined from "@mui/icons-material/SettingsOutlined";
+import SmartToyOutlined from "@mui/icons-material/SmartToyOutlined";
+import SubdirectoryArrowRight from "@mui/icons-material/SubdirectoryArrowRight";
+import KeyboardDoubleArrowDown from "@mui/icons-material/KeyboardDoubleArrowDown";
+import PsychologyOutlined from "@mui/icons-material/PsychologyOutlined";
+import TerminalOutlined from "@mui/icons-material/TerminalOutlined";
+import Alert from "@mui/material/Alert";
+import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
+import Chip from "@mui/material/Chip";
+import { keyframes } from "@emotion/react";
+import FormControlLabel from "@mui/material/FormControlLabel";
+import Stack from "@mui/material/Stack";
+import Switch from "@mui/material/Switch";
+import IconButton from "@mui/material/IconButton";
+import Tooltip from "@mui/material/Tooltip";
+import Typography from "@mui/material/Typography";
+import type { Theme } from "@mui/material/styles";
+import { useInfiniteQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+
+import {
+  CardSection,
+  CopyButton,
+  FactList,
+  MarkdownView,
+  SearchField,
+  SidePanel,
+} from "@/ui-kit";
+import { api, type ConversationEntry, type ConversationPage, type SessionOut } from "@/lib/api";
+import {
+  formatCost,
+  formatFull,
+  modelName,
+  relativeTime,
+  sessionName,
+  shortPath,
+} from "@/lib/format";
+import { matchesSearch } from "@/lib/query";
+import {
+  EndSessionButton,
+  ReadOnlyChip,
+  ReadOnlyNotice,
+  ScreenPrompt,
+  SessionComposer,
+} from "@/components/SessionControls";
+
+export const PAGE = 200;
+
+const MONO = "ui-monospace, SFMono-Regular, Menlo, monospace";
+
+export function TriggerChip({ trigger }: Pick<SessionOut, "trigger">) {
+  return (
+    <Chip
+      size="small"
+      variant="outlined"
+      label={trigger === "automatic" ? "Automatic" : "Manual"}
+      color={trigger === "automatic" ? "secondary" : "default"}
+    />
+  );
+}
+
+export function SourceChip({ source }: Pick<SessionOut, "source">) {
+  return (
+    <Chip
+      size="small"
+      variant="outlined"
+      label={source === "internal" ? "Internal" : "External"}
+      color={source === "internal" ? "primary" : "default"}
+    />
+  );
+}
+
+/** "Manual · External": who started a session, and from where. */
+export function TriggerChips({
+  session,
+}: {
+  session: Pick<SessionOut, "trigger" | "source">;
+}) {
+  return (
+    <Stack direction="row" spacing={0.5}>
+      <TriggerChip trigger={session.trigger} />
+      <SourceChip source={session.source} />
+    </Stack>
+  );
+}
+
+function time(ts: string): string {
+  return new Date(ts).toLocaleString(undefined, {
+    dateStyle: "short",
+    timeStyle: "medium",
+  });
+}
+
+type Tone =
+  "primary" | "success" | "secondary" | "warning" | "info" | "error" | "grey";
+
+/** Who said it, how it looks: every kind of entry has its own label, icon and colour. */
+const KIND: Record<
+  ConversationEntry["kind"],
+  { label: string; tone: Tone; icon: ReactNode }
+> = {
+  user: {
+    label: "User",
+    tone: "primary",
+    icon: <PersonOutline sx={{ fontSize: 16 }} />,
+  },
+  assistant: {
+    label: "Agent",
+    tone: "success",
+    icon: <SmartToyOutlined sx={{ fontSize: 16 }} />,
+  },
+  thinking: {
+    label: "Thinking",
+    tone: "secondary",
+    icon: <PsychologyOutlined sx={{ fontSize: 16 }} />,
+  },
+  tool_call: {
+    label: "Tool call",
+    tone: "warning",
+    icon: <BuildOutlined sx={{ fontSize: 16 }} />,
+  },
+  tool_result: {
+    label: "Result",
+    tone: "info",
+    icon: <SubdirectoryArrowRight sx={{ fontSize: 16 }} />,
+  },
+  system: {
+    label: "System",
+    tone: "grey",
+    icon: <SettingsOutlined sx={{ fontSize: 16 }} />,
+  },
+};
+
+/** Tint and label colour of a tone, from the theme's colour channels (light and dark). */
+function toneSx(tone: Tone) {
+  if (tone === "grey")
+    return { border: "divider", bg: "action.hover", text: "text.secondary" };
+  return {
+    border: `${tone}.main`,
+    bg: (t: Theme) =>
+      `rgba(${t.vars?.palette[tone].mainChannel ?? "0 0 0"} / 0.08)`,
+    text: `${tone}.main`,
+  };
+}
+
+/** Long text shows its start; the rest opens on request (prompts can be pages long). */
+const CLIP_LINES = 14;
+const CLIP_CHARS = 1400;
+
+function Clipped({ text, children }: { text: string; children: ReactNode }) {
+  const long = text.split("\n").length > CLIP_LINES || text.length > CLIP_CHARS;
+  const [open, setOpen] = useState(false);
+  if (!long) return <>{children}</>;
+  return (
+    <>
+      <Box
+        sx={
+          open
+            ? undefined
+            : {
+                maxHeight: 280,
+                overflow: "hidden",
+                maskImage: "linear-gradient(to bottom, black 70%, transparent)",
+              }
+        }
+      >
+        {children}
+      </Box>
+      <Button
+        size="small"
+        onClick={() => setOpen((o) => !o)}
+        sx={{ mt: 0.5, px: 0.5, minWidth: 0 }}
+      >
+        {open ? "Show less" : `Show all (${text.split("\n").length} lines)`}
+      </Button>
+    </>
+  );
+}
+
+/** Text up to the first line break. */
+const firstLine = (text: string): string => text.split("\n", 1).join("");
+
+/** The command or file a tool call is about, and the full input formatted for reading. */
+export function toolSummary(entry: Pick<ConversationEntry, "tool" | "text">): {
+  title: string;
+  detail: string;
+} {
+  try {
+    const input: unknown = JSON.parse(entry.text);
+    if (input && typeof input === "object" && !Array.isArray(input)) {
+      const fields = input as Record<string, unknown>;
+      const pick = [
+        "description",
+        "command",
+        "file_path",
+        "path",
+        "pattern",
+        "url",
+        "query",
+        "prompt",
+      ]
+        .map((k) => fields[k])
+        .find((v): v is string => typeof v === "string" && v.trim() !== "");
+      const title =
+        pick ??
+        Object.values(fields).find((v): v is string => typeof v === "string") ??
+        "";
+      const detail =
+        typeof fields.command === "string"
+          ? fields.command
+          : JSON.stringify(input, null, 2);
+      return { title: firstLine(title), detail };
+    }
+  } catch {
+    // Not JSON: show it as it is.
+  }
+  return { title: firstLine(entry.text), detail: entry.text };
+}
+
+function Pre({ text }: { text: string }) {
+  return (
+    <Box
+      component="pre"
+      sx={{
+        m: 0,
+        whiteSpace: "pre-wrap",
+        overflowWrap: "anywhere",
+        fontFamily: MONO,
+        fontSize: 12,
+        maxHeight: 360,
+        overflow: "auto",
+      }}
+    >
+      {text}
+    </Box>
+  );
+}
+
+const entryChrome = {
+  border: 1,
+  borderColor: "divider",
+  borderRadius: 1.5,
+  overflow: "hidden",
+} as const;
+
+function EntryFrame({ header, children, bgcolor }: { header: ReactNode; children: ReactNode; bgcolor: string | ((t: Theme) => string) }) {
+  return (
+    <Box sx={{ ...entryChrome, bgcolor }}>
+      <Box sx={{ px: 1.5, pt: 0.75 }}>{header}</Box>
+      <Box sx={{ px: 1.5, pt: 0.5, pb: 1.25 }}>{children}</Box>
+    </Box>
+  );
+}
+
+const sweep = keyframes`
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
+`;
+
+/** Soft bars inside the same frame and spacing as a real conversation entry. */
+function EntryPlaceholder({ lines }: { lines: number[] }) {
+  const bar = (width: number, height = 10) => (
+    <Box sx={{ width: `${width}%`, height, borderRadius: 0.5, bgcolor: "divider", overflow: "hidden", position: "relative",
+      "&::after": {
+        content: '""', position: "absolute", inset: 0,
+        background: (t: Theme) => `linear-gradient(90deg, transparent, ${t.vars?.palette.action.hover}, transparent)`,
+        animation: `${sweep} 1.6s ease-in-out infinite`,
+        "@media (prefers-reduced-motion: reduce)": { animation: "none" },
+      },
+    }} />
+  );
+  return (
+    <Box data-testid="entry-placeholder" aria-hidden="true">
+      <EntryFrame bgcolor="background.paper" header={
+        <Stack direction="row" alignItems="center" sx={{ minHeight: 20 }}>
+          {bar(10)}
+          <Box sx={{ ml: "auto", width: "14%" }}>{bar(100, 9)}</Box>
+        </Stack>
+      }>
+        <Stack spacing={0.75} sx={{ py: 0.5 }}>
+          {lines.map((width, i) => <Box key={i}>{bar(width)}</Box>)}
+        </Stack>
+      </EntryFrame>
+    </Box>
+  );
+}
+
+/** A tinted box with a header (icon, who, extra, time): every entry looks like one, coloured by who said it. */
+function EntryBox({
+  entry,
+  label,
+  extra,
+  collapsible,
+  children,
+}: {
+  entry: ConversationEntry;
+  label?: string;
+  extra?: ReactNode;
+  collapsible?: boolean;
+  children: ReactNode;
+}) {
+  // The server may send a kind this console does not know yet.
+  const kind = Object.hasOwn(KIND, entry.kind) ? KIND[entry.kind] : KIND.system;
+  const tone = toneSx(entry.is_error ? "error" : kind.tone);
+  const header = (
+    <Stack
+      direction="row"
+      spacing={0.75}
+      alignItems="center"
+      sx={{ minWidth: 0, color: tone.text }}
+    >
+      {kind.icon}
+      <Typography variant="caption" fontWeight={700} sx={{ flexShrink: 0 }}>
+        {label ?? kind.label}
+      </Typography>
+      {extra && (
+        <Typography
+          variant="caption"
+          color="text.secondary"
+          noWrap
+          sx={{ minWidth: 0, flex: 1, fontFamily: MONO }}
+        >
+          {extra}
+        </Typography>
+      )}
+      {entry.ts && (
+        <Typography
+          variant="caption"
+          color="text.secondary"
+          sx={{ ml: "auto !important", flexShrink: 0 }}
+        >
+          {time(entry.ts)}
+        </Typography>
+      )}
+    </Stack>
+  );
+  const box = { ...entryChrome, bgcolor: tone.bg };
+  const cut = entry.truncated && (
+    <Typography
+      variant="caption"
+      color="text.secondary"
+      display="block"
+      sx={{ mt: 0.5 }}
+    >
+      Truncated: the rest is in the transcript.
+    </Typography>
+  );
+  if (collapsible) {
+    return (
+      <Box
+        component="details"
+        sx={{
+          ...box,
+          "& > summary": {
+            cursor: "pointer",
+            listStyle: "none",
+            px: 1.5,
+            py: 0.75,
+          },
+          "& > summary::-webkit-details-marker": { display: "none" },
+        }}
+      >
+        <summary>{header}</summary>
+        <Box sx={{ px: 1.5, pb: 1.25 }}>
+          {children}
+          {cut}
+        </Box>
+      </Box>
+    );
+  }
+  return <EntryFrame header={header} bgcolor={tone.bg}>{children}{cut}</EntryFrame>;
+}
+
+const tagText = (text: string, tag: string): string | null =>
+  new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`).exec(text)?.[1]?.trim() ?? null;
+
+/**
+ * A slash command the CLI recorded as markup (`<command-name>/clear</command-name><command-args>…`), as
+ * "/clear …"; ``null`` for any other message.
+ */
+export function slashCommand(text: string): string | null {
+  const name = tagText(text, "command-name");
+  if (!name) return null;
+  const args = tagText(text, "command-args");
+  const command = name.startsWith("/") ? name : `/${name}`;
+  return args ? `${command} ${args}` : command;
+}
+
+/** One entry of the conversation, boxed and coloured by who said it. */
+export function EntryView({ entry }: { entry: ConversationEntry }) {
+  switch (entry.kind) {
+    case "user": {
+      const command = slashCommand(entry.text);
+      if (command) {
+        return (
+          <EntryBox entry={entry}>
+            <Chip size="small" variant="outlined" label={command} sx={{ maxWidth: "100%" }} />
+          </EntryBox>
+        );
+      }
+      return (
+        <EntryBox entry={entry}>
+          <Clipped text={entry.text}>
+            <MarkdownView source={entry.text} />
+          </Clipped>
+        </EntryBox>
+      );
+    }
+    case "assistant":
+      return (
+        <EntryBox entry={entry}>
+          <Clipped text={entry.text}>
+            <MarkdownView source={entry.text} />
+          </Clipped>
+        </EntryBox>
+      );
+    case "thinking":
+      return (
+        <EntryBox entry={entry} collapsible>
+          <Box sx={{ color: "text.secondary", fontStyle: "italic" }}>
+            <MarkdownView source={entry.text} />
+          </Box>
+        </EntryBox>
+      );
+    case "tool_call": {
+      const { title, detail } = toolSummary(entry);
+      return (
+        <EntryBox
+          entry={entry}
+          label={entry.tool ?? "Tool"}
+          extra={title}
+          collapsible
+        >
+          <Pre text={detail} />
+        </EntryBox>
+      );
+    }
+    case "tool_result":
+      return (
+        <EntryBox
+          entry={entry}
+          label={`${entry.is_error ? "Error from" : "Result of"} ${entry.tool ?? "tool"}`}
+          extra={entry.text.split("\n")[0]}
+          collapsible
+        >
+          <Pre text={entry.text} />
+        </EntryBox>
+      );
+    default:
+      return (
+        <EntryBox entry={entry} collapsible>
+          <Pre text={entry.text} />
+        </EntryBox>
+      );
+  }
+}
+
+/**
+ * Tool calls of the current turn still without a result: what a waiting session is stopped on.
+ * Results carry no call id, so each one settles the oldest open call of the same tool.
+ */
+export function pendingCalls(entries: ConversationEntry[]): ConversationEntry[] {
+  const open: ConversationEntry[] = [];
+  const turnStart = entries.findLastIndex((e) => e.kind === "user") + 1;
+  for (const e of entries.slice(turnStart)) {
+    if (e.kind === "tool_call") open.push(e);
+    if (e.kind === "tool_result") {
+      const at = open.findIndex((c) => c.tool === e.tool);
+      if (at >= 0) open.splice(at, 1);
+    }
+  }
+  return open;
+}
+
+interface PendingQuestion { header: string | null; question: string; multi: boolean; options: { label: string; description: string | null }[] }
+
+/** The questions of a question tool (Claude's AskUserQuestion, OpenCode's question), or null for any other call. */
+export function questionsOf(entry: Pick<ConversationEntry, "text">): PendingQuestion[] | null {
+  let input: unknown;
+  try {
+    input = JSON.parse(entry.text);
+  } catch {
+    return null;
+  }
+  const list = (input as { questions?: unknown } | null)?.questions;
+  if (!Array.isArray(list) || list.length === 0) return null;
+  const str = (v: unknown) => (typeof v === "string" && v.trim() ? v : null);
+  return list.flatMap((q): PendingQuestion[] => {
+    if (!q || typeof q !== "object") return [];
+    const f = q as Record<string, unknown>;
+    const question = str(f.question);
+    if (!question) return [];
+    const options = (Array.isArray(f.options) ? f.options : []).flatMap((o) => {
+      const label = typeof o === "string" ? str(o) : str((o as Record<string, unknown> | null)?.label);
+      return label ? [{ label, description: typeof o === "object" ? str((o as Record<string, unknown>).description) : null }] : [];
+    });
+    return [{ header: str(f.header), question, multi: f.multiSelect === true || f.multiple === true, options }];
+  });
+}
+
+/** What a waiting session asks: its questions with their options, or the tool it wants permission for. */
+function PendingCallCard({ calls, resumeCommand }: { calls: ConversationEntry[]; resumeCommand: string | null }) {
+  const asked = calls.map((c) => ({ call: c, questions: questionsOf(c) }));
+  const tone = toneSx("warning");
+  return (
+    <Box role="region" aria-label="Waiting for your answer" sx={{ ...entryChrome, borderColor: tone.border, bgcolor: tone.bg }}>
+      <Stack spacing={1.5} sx={{ px: 1.5, py: 1.25 }}>
+        <Typography variant="caption" fontWeight={700} sx={{ color: tone.text }}>
+          Waiting for your answer
+        </Typography>
+        {asked.map(({ call, questions }, i) =>
+          questions ? (
+            questions.map((q, j) => (
+              <Box key={`${i}-${j}`}>
+                {q.header && <Chip size="small" variant="outlined" label={q.header} sx={{ mb: 0.5 }} />}
+                <Typography variant="body2" fontWeight={700}>
+                  {q.question}
+                </Typography>
+                {q.multi && (
+                  <Typography variant="caption" color="text.secondary">
+                    You can pick more than one.
+                  </Typography>
+                )}
+                <Box component="ol" sx={{ m: 0, mt: 0.5, pl: 3 }}>
+                  {q.options.map((o) => (
+                    <Box component="li" key={o.label} sx={{ mb: 0.25 }}>
+                      <Typography variant="body2" component="span" fontWeight={600}>
+                        {o.label}
+                      </Typography>
+                      {o.description && (
+                        <Typography variant="body2" component="span" color="text.secondary">
+                          {`: ${o.description}`}
+                        </Typography>
+                      )}
+                    </Box>
+                  ))}
+                </Box>
+              </Box>
+            ))
+          ) : (
+            <Box key={i}>
+              <Typography variant="body2" fontWeight={700}>
+                Permission requested: {call.tool ?? "a tool"}
+              </Typography>
+              <Pre text={toolSummary(call).detail} />
+            </Box>
+          ),
+        )}
+        <Stack direction="row" spacing={1} alignItems="center">
+          <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>
+            Answer in the terminal where the session runs{resumeCommand ? ", or resume it there" : ""}.
+          </Typography>
+          {resumeCommand && <CopyButton text={resumeCommand} label="Copy resume command" />}
+        </Stack>
+      </Stack>
+    </Box>
+  );
+}
+
+/** Entries shown with the current switches and search. */
+export function visibleEntries(
+  entries: ConversationEntry[],
+  opts: { thinking: boolean; tools: boolean; search: string },
+) {
+  return entries.filter(
+    (e) =>
+      (opts.thinking || e.kind !== "thinking") &&
+      (opts.tools || (e.kind !== "tool_call" && e.kind !== "tool_result")) &&
+      (!opts.search.trim() ||
+        matchesSearch(`${e.tool ?? ""} ${e.text}`, opts.search)),
+  );
+}
+
+const ACTIVITY = {
+  online: { label: "Online", color: "success" },
+  offline: { label: "Offline", color: "default" },
+} as const;
+
+const when = (iso: string | null) =>
+  iso ? `${relativeTime(iso)} · ${new Date(iso).toLocaleString()}` : "-";
+
+/** Everything Charles knows about the session: where, when, usage and how to resume it. */
+function SessionFacts({ session }: { session: SessionOut }) {
+  return (
+    <>
+      <CardSection title="Session">
+        <FactList
+          facts={[
+            { label: "Project", value: session.project_dir ?? "-" },
+            { label: "CLI", value: session.cli },
+            { label: "Model", value: modelName(session.model) },
+            { label: "Status", value: session.status },
+            { label: "Started", value: when(session.started_at) },
+            { label: "Last activity", value: when(session.last_event_at) },
+            {
+              label: "CLI session id",
+              value: (
+                <Stack direction="row" spacing={0.5} alignItems="center">
+                  <Box component="code" sx={{ fontFamily: MONO, fontSize: 12 }}>
+                    {session.external_id}
+                  </Box>
+                  <CopyButton
+                    text={session.external_id}
+                    label="Copy session id"
+                  />
+                </Stack>
+              ),
+            },
+          ]}
+        />
+      </CardSection>
+      <CardSection title="Usage">
+        <FactList
+          facts={[
+            { label: "Turns", value: formatFull(session.turns) },
+            { label: "Requests", value: formatFull(session.requests) },
+            { label: "Tokens in", value: formatFull(session.tokens_in) },
+            { label: "Tokens out", value: formatFull(session.tokens_out) },
+            { label: "Cache read", value: formatFull(session.cache_read) },
+            { label: "Cache write", value: formatFull(session.cache_write) },
+            { label: "Cost", value: formatCost(session.cost) },
+          ]}
+        />
+      </CardSection>
+      {session.resume_command && (
+        <CardSection title="Resume">
+          <Stack direction="row" spacing={1} alignItems="center">
+            <Box
+              component="code"
+              sx={{
+                flex: 1,
+                minWidth: 0,
+                fontFamily: MONO,
+                fontSize: 12,
+                p: 1,
+                bgcolor: "action.hover",
+                borderRadius: 1,
+                overflowWrap: "anywhere",
+              }}
+            >
+              {session.resume_command}
+            </Box>
+            <CopyButton
+              text={session.resume_command}
+              label="Copy resume command"
+            />
+          </Stack>
+        </CardSection>
+      )}
+    </>
+  );
+}
+
+/**
+ * A session in the side panel: its history as a conversation (prompts, answers in markdown, thinking and
+ * tool calls collapsed), read on demand from the CLI's transcript page by page and never stored, and its details.
+ */
+export function ConversationDrawer({
+  session,
+  onClose,
+}: {
+  session: SessionOut;
+  onClose: () => void;
+}) {
+  const [tab, setTab] = useState("conversation");
+  const body = useRef<HTMLDivElement>(null);
+  const sentinel = useRef<HTMLDivElement>(null);
+  const queryClient = useQueryClient();
+  const [visible, setVisible] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const [newCount, setNewCount] = useState(0);
+  const follow = useRef(false);
+  const [thinking, setThinking] = useState(false);
+  // Only prompts and answers by default: tool calls and thinking are a switch away.
+  const [tools, setTools] = useState(false);
+  const [search, setSearch] = useState("");
+  const queryKey = useMemo(() => ["conversation", session.id] as const, [session.id]);
+  const pages = useInfiniteQuery({
+    queryKey,
+    queryFn: ({ pageParam }) => api.conversation(session.id, pageParam, PAGE),
+    initialPageParam: 0,
+    getNextPageParam: (last, all) => {
+      const loaded = all.reduce((n, p) => n + p.items.length, 0);
+      return last.available && loaded < last.total && last.items.length > 0
+        ? loaded
+        : undefined;
+    },
+    // The transcript path may not have been discovered yet when the panel first opens.
+    refetchInterval: (query) => query.state.data?.pages[0]?.available === false && !closing ? 5000 : false,
+  });
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = pages;
+  const entries = useMemo(
+    () => pages.data?.pages.flatMap((p) => p.items) ?? [],
+    [pages.data],
+  );
+  const first = pages.data?.pages[0];
+  const shown = visibleEntries(entries, { thinking, tools, search });
+  // Only once the whole history is loaded: an older page's last call may have its result on the next one.
+  const pending = session.status === "waiting" && first?.available && !hasNextPage ? pendingCalls(entries) : [];
+  const activity = ACTIVITY[session.activity];
+  const talking = tab === "conversation";
+  const loaded = entries.length;
+
+  const scrollToBottom = () => {
+    body.current?.scrollTo({ top: body.current.scrollHeight, behavior: "smooth" });
+    setNewCount(0);
+  };
+
+  useLayoutEffect(() => {
+    if (follow.current) {
+      follow.current = false;
+      body.current?.scrollTo({ top: body.current.scrollHeight });
+    }
+  }, [loaded]);
+
+  useEffect(() => {
+    if (!talking || closing || !first?.available || !body.current || !sentinel.current ||
+        typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver((entries) => setVisible(entries.some((e) => e.isIntersecting)), {
+      root: body.current,
+      rootMargin: "200px",
+    });
+    observer.observe(sentinel.current);
+    return () => {
+      observer.disconnect();
+      setVisible(false);
+    };
+  }, [talking, closing, first?.available, session.id]);
+
+  useEffect(() => {
+    if (!talking || closing || !first?.available || !hasNextPage || isFetchingNextPage ||
+        (typeof IntersectionObserver !== "undefined" && !visible)) return;
+    void fetchNextPage();
+  }, [visible, talking, closing, first?.available, hasNextPage, isFetchingNextPage, fetchNextPage]);
+
+  useEffect(() => {
+    if (!talking || closing || !first?.available) return;
+    if (hasNextPage) return; // The sentinel loads the rest of the history first.
+    const stop = new AbortController();
+    // A function, not a flag: TypeScript would keep a checked flag narrowed across the await below.
+    const stopped = () => stop.signal.aborted;
+    let inFlight = false;
+    const checkTail = async () => {
+      if (inFlight || stopped()) return;
+      const current = queryClient.getQueryData<InfiniteData<ConversationPage, number>>(queryKey);
+      const previous = current?.pages.at(-1);
+      if (!current || !previous?.available) return;
+      inFlight = true;
+      const loaded = current.pages.reduce((n, p) => n + p.items.length, 0);
+      // OpenCode updates tool parts in place (running -> completed) without adding rows.
+      // Re-read its last page rather than only requesting rows after the current tail.
+      // Each page starts where the ones before it end, so the last one starts at what precedes it.
+      const offset = session.cli === "opencode" ? loaded - previous.items.length : loaded;
+      try {
+        const tail = await api.conversation(session.id, offset, PAGE);
+        if (stopped() || !tail.available) return;
+        const changed = session.cli === "opencode"
+          ? previous.total !== tail.total || JSON.stringify(previous.items) !== JSON.stringify(tail.items)
+          : tail.items.length > 0;
+        if (!changed) return;
+        const el = body.current;
+        const pinned = !!el && el.scrollHeight - el.scrollTop - el.clientHeight <= 48;
+        const delta = session.cli === "opencode" ? Math.max(0, tail.items.length - previous.items.length) : tail.items.length;
+        follow.current = pinned && delta > 0;
+        if (!pinned && delta) setNewCount((n) => n + delta);
+        queryClient.setQueryData<InfiniteData<ConversationPage, number>>(queryKey, (old) => {
+          if (!old) return old;
+          return session.cli === "opencode"
+            ? { ...old, pages: [...old.pages.slice(0, -1), tail] }
+            : { pages: [...old.pages, tail], pageParams: [...old.pageParams, offset] };
+        });
+      } catch {
+        // The next poll can retry a transient read failure.
+      } finally {
+        inFlight = false;
+      }
+    };
+    // Activity in the session list can be stale; keep checking while the conversation is open,
+    // even when scrolled away from the end or the CLI has just gone offline.
+    const timer = setInterval(() => void checkTail(), 5000);
+    return () => {
+      stop.abort();
+      clearInterval(timer);
+    };
+  }, [talking, closing, first?.available, hasNextPage, queryClient, queryKey, session.id, session.cli]);
+
+  return (
+    <SidePanel
+      size="lg"
+      label="Session"
+      closeLabel="Close conversation"
+      onClose={onClose}
+      onClosing={() => setClosing(true)}
+      icon={<TerminalOutlined fontSize="small" />}
+      overline={`${session.cli} · ${modelName(session.model)} · ${shortPath(session.project_dir)}`}
+      title={sessionName(session).text}
+      chips={
+        <>
+          <Chip
+            size="small"
+            label={activity.label}
+            color={activity.color}
+            variant={session.activity === "online" ? "filled" : "outlined"}
+          />
+          <ReadOnlyChip session={session} />
+          <TriggerChips session={session} />
+          <Chip
+            size="small"
+            variant="outlined"
+            label={[
+              `${formatFull(session.turns)} ${session.turns === 1 ? "turn" : "turns"}`,
+              session.cost > 0 ? formatCost(session.cost) : null,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          />
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            sx={{ alignSelf: "center" }}
+          >
+            {relativeTime(session.last_event_at)}
+          </Typography>
+        </>
+      }
+      headerActions={
+        <>
+          <EndSessionButton session={session} />
+          {session.resume_command && (
+            <CopyButton
+              text={session.resume_command}
+              label="Copy resume command"
+            />
+          )}
+        </>
+      }
+      tabs={[
+        { value: "conversation", label: "Conversation" },
+        { value: "details", label: "Details" },
+      ]}
+      tab={tab}
+      onTab={setTab}
+      toolbar={
+        talking && (
+          <>
+            <Box sx={{ flex: "0 1 340px", minWidth: 220 }}>
+              <SearchField
+                value={search}
+                onChange={setSearch}
+                placeholder="Search the conversation"
+                label="Search the conversation"
+                fullWidth
+              />
+            </Box>
+            <Stack direction="row" spacing={0.5} sx={{ ml: "auto" }}>
+              <FormControlLabel
+                control={
+                  <Switch
+                    size="small"
+                    checked={tools}
+                    onChange={(e) => setTools(e.target.checked)}
+                  />
+                }
+                label="Tools"
+              />
+              <FormControlLabel
+                control={
+                  <Switch
+                    size="small"
+                    checked={thinking}
+                    onChange={(e) => setThinking(e.target.checked)}
+                  />
+                }
+                label="Thinking"
+              />
+            </Stack>
+          </>
+        )
+      }
+      footer={
+        talking &&
+        first?.available && (
+          <Stack direction="row" alignItems="center" spacing={1}>
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              sx={{ flex: 1 }}
+            >
+              {shown.length === entries.length
+                ? `${entries.length}`
+                : `${shown.length} of ${entries.length}`}
+              {entries.length < first.total ? ` (${first.total} in all)` : ""}{" "}
+              entries
+            </Typography>
+            {newCount > 0 && (
+              <Chip size="small" color="info" label={`${newCount} new`} onClick={scrollToBottom} />
+            )}
+            <Tooltip title="Scroll to the last loaded message">
+              <IconButton
+                size="small"
+                aria-label="Scroll to the last loaded message"
+                onClick={scrollToBottom}
+              >
+                <KeyboardDoubleArrowDown />
+              </IconButton>
+            </Tooltip>
+          </Stack>
+        )
+      }
+      bodyRef={body}
+      bodyRole={talking ? "log" : undefined}
+      bodyLabel={talking ? "Conversation" : undefined}
+    >
+      {talking ? (
+        <Stack spacing={1.5}>
+          {pages.isLoading && (
+            <Stack role="status" aria-label="Loading the conversation" spacing={1.5}>
+              <EntryPlaceholder lines={[84, 56]} />
+              <EntryPlaceholder lines={[92, 74, 48]} />
+              <EntryPlaceholder lines={[62]} />
+            </Stack>
+          )}
+          {pages.error && <Alert severity="error">{pages.error.message}</Alert>}
+          {first && !first.available && (
+            <Alert severity="info">
+              The conversation cannot be read: {first.reason}
+            </Alert>
+          )}
+          {first?.available && entries.length === 0 && (
+            <Typography variant="body2" color="text.secondary">
+              No messages yet.
+            </Typography>
+          )}
+          {shown.map((entry, i) => (
+            <EntryView key={`${entry.ts ?? ""}-${i}`} entry={entry} />
+          ))}
+          {first?.available &&
+            entries.length > 0 &&
+            search.trim() &&
+            shown.length === 0 && (
+              <Typography variant="body2" color="text.secondary">
+                Nothing matches in the loaded part.
+              </Typography>
+            )}
+          {session.controllable ? (
+            <ScreenPrompt session={session} />
+          ) : (
+            pending.length > 0 && <PendingCallCard calls={pending} resumeCommand={session.resume_command} />
+          )}
+          {session.activity === "online" && <ReadOnlyNotice session={session} />}
+          <SessionComposer session={session} />
+          {first?.available && <Box ref={sentinel} data-testid="conversation-sentinel" aria-hidden="true" sx={{ height: 1 }} />}
+          {pages.isFetchingNextPage && (
+            <Box role="status" aria-label="Loading more messages">
+              <EntryPlaceholder lines={[72, 44]} />
+            </Box>
+          )}
+        </Stack>
+      ) : (
+        <SessionFacts session={session} />
+      )}
+    </SidePanel>
+  );
+}

@@ -1,0 +1,1 @@
+"""Insights REST API."""
