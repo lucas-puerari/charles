@@ -54,9 +54,9 @@ make build     # build the console served by Charles
 make serve     # http://127.0.0.1:7777
 ```
 
-Open the console, go to **Settings**, enable your providers and select their workspace entry points. **Settings, System** shows whether Charles' terminal is ready (`tmux` 3.2 or later); **Settings, CLIs** turns each agent CLI on or off (one turned off is never read nor started). Under **Prompts** and **Agents**, create an agent to use from the inbox or on a schedule. For frontend development, run `make dev` in another terminal after `make serve` (console at `http://127.0.0.1:3000`). Run `make check` for lint and tests; `make help` lists the other targets.
+Open the console, go to **Settings**, enable your providers and select their workspace entry points. **Settings, System** shows whether Charles' terminal is ready (`tmux` 3.2 or later); **Settings, CLIs** turns each agent CLI on or off (one turned off is never read nor started). Under **Prompts** and **Agents**, create an agent to use from the inbox or on a schedule. For frontend development, run `make dev` in another terminal after `make serve` (console at `http://127.0.0.1:3000`). Run `make check` for lint and tests; `make` lists the other commands.
 
-`make install` (or `make hooks` alone) points git at `.githooks/`: before each commit the pre-commit hook runs `make backend-check` and/or `make frontend-check` for the sides the commit touches. Both are strict: ruff `ALL`, mypy strict, typescript-eslint `strictTypeChecked`, and 100% statement, branch, function and line coverage. `git commit --no-verify` skips it once.
+`make install` points git at `.githooks/`: before each commit the pre-commit hook runs `make backend-check` and/or `make frontend-check` for the sides the commit touches. Both are strict: ruff `ALL`, mypy strict, typescript-eslint `strictTypeChecked`, and 100% statement, branch, function and line coverage. `git commit --no-verify` skips it once.
 
 ## How Charles works
 

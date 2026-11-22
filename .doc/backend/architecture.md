@@ -3,7 +3,7 @@
 The backend follows the layout and patterns of `lcs-template` (see its `.doc/backend/patterns.md` and
 `adding-bounded-context.md`), with three deliberate differences:
 
-- **Package root is `charles`**, not `src`, so the `charles` command, `uv build` and the static UI copy keep working.
+- **Package root is `charles`**, not `src`, so the `charles` command and the static UI copy keep working.
 - **Synchronous**: Charles runs on SQLite from request handlers and worker threads, so the message bus, units of work
   and repositories are plain `def`, not `async def`.
 - **Same schema as before the move**: integer primary keys assigned by SQLite, no status lookup table, no archive
@@ -149,4 +149,4 @@ Tests mirror the sources:
 - `tests/modules/<ctx>/`: domain (`domain/test_model.py`), handlers with `tests.utils.fakes.FakeUnitOfWork` (`service/`), and the repository and views on SQLite (`test_repository.py`);
 - `tests/interfaces/rest/<ctx>/test_api.py` for the HTTP behavior.
 
-`make backend-test` (and so `make check`) requires 100% coverage.
+`make backend-check` (and so `make check`) requires 100% coverage.
