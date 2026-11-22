@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs `make <side>-check` (lint + tests at 100% coverage) for each side the commit touches.
-# Installed by `make hooks` (part of `make install`). Skip once with `git commit --no-verify`.
+# Installed by `make install`. Skip once with `git commit --no-verify`.
 #
 # It checks the working tree, not only the staged content: commit what you tested.
 set -euo pipefail
