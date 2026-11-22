@@ -1,0 +1,185 @@
+import sqlite3
+
+from sqlalchemy import select
+
+from charles.app.bootstrap import bootstrap
+from charles.modules.sessions.domain.model import AgentSession
+from charles.modules.sessions.domain.model import SessionUsageDaily
+from charles.modules.sessions.service.ingest import opencode
+from charles.modules.sessions.service.ingest import processes
+from tests.conftest import fake_ps
+
+SCHEMA = """
+CREATE TABLE session (
+  id TEXT PRIMARY KEY, directory TEXT, title TEXT, model TEXT,
+  time_created INTEGER, time_updated INTEGER, cost REAL,
+  tokens_input INTEGER, tokens_output INTEGER, tokens_cache_read INTEGER, tokens_cache_write INTEGER
+)
+"""
+DAY_MS = 1_794_000_000_000
+
+
+def make_db(path, rows):
+    conn = sqlite3.connect(path)
+    conn.execute(SCHEMA)
+    conn.executemany("INSERT INTO session VALUES (?,?,?,?,?,?,?,?,?,?,?)", rows)
+    conn.commit()
+    conn.close()
+
+
+def update(path, sid, updated, cache_read, cost):
+    conn = sqlite3.connect(path)
+    conn.execute(
+        "UPDATE session SET time_updated=?, tokens_cache_read=?, cost=? WHERE id=?", (updated, cache_read, cost, sid)
+    )
+    conn.commit()
+    conn.close()
+
+
+def test_missing_db(database, tmp_path):
+    assert opencode.scan(database, tmp_path / "none.db", bootstrap(database)) == 0
+
+
+def test_unreadable_db_is_reported_not_raised(database, tmp_path):
+    path = tmp_path / "bad.db"
+    path.write_text("not sqlite")
+    assert opencode.scan(database, path, bootstrap(database)) == 0
+
+
+def test_ingest_and_incremental_delta(database, tmp_path):
+    path = tmp_path / "oc.db"
+    make_db(
+        path,
+        [
+            (
+                "s1",
+                "/w/a",
+                "Title A",
+                '{"id":"big-pickle","providerID":"opencode"}',
+                DAY_MS,
+                DAY_MS + 1,
+                1.5,
+                10,
+                20,
+                100,
+                5,
+            ),
+            ("s2", "/w/b", "Title B", "plain-model", DAY_MS, DAY_MS + 2, None, None, None, None, None),
+            ("s3", "/w/c", "C", '{"x":1}', DAY_MS, DAY_MS + 3, 0, 0, 0, 0, 0),
+            ("s4", "/w/d", "D", '{"id":"m"}', DAY_MS, DAY_MS + 4, 0, 0, 0, 0, 0),
+            ("s5", "/w/e", "E", None, DAY_MS, DAY_MS + 5, 0, 0, 0, 0, 0),
+        ],
+    )
+    assert opencode.scan(database, path, bootstrap(database)) == 5
+    assert opencode.scan(database, path, bootstrap(database)) == 0
+    update(path, "s1", DAY_MS + 10, 300, 2.0)
+    assert opencode.scan(database, path, bootstrap(database)) == 1
+    with database.session() as db:
+        rows = {r.external_id: r for r in db.scalars(select(AgentSession)).all()}
+        assert rows["s1"].model == "opencode/big-pickle"
+        assert rows["s2"].model == "plain-model"
+        assert rows["s3"].model is None
+        assert rows["s4"].model == "m"
+        assert rows["s5"].model is None
+        assert rows["s1"].cache_read == 300
+        assert rows["s1"].cost == 2.0
+        assert rows["s1"].project_dir == "/w/a"
+        assert rows["s1"].status == "idle"
+        daily = db.scalars(select(SessionUsageDaily).where(SessionUsageDaily.session_id == rows["s1"].id)).all()
+        assert sum(d.cache_read for d in daily) == 300
+
+
+def test_plugin_status_is_kept(database, tmp_path):
+    from tests.conftest import add_session
+
+    path = tmp_path / "oc.db"
+    make_db(path, [("s1", "/w", "t", None, DAY_MS, DAY_MS + 1, 0, 1, 1, 1, 1)])
+    add_session(database, cli="opencode", external_id="s1", status="running", pid=5)
+    opencode.scan(database, path, bootstrap(database))
+    with database.session() as db:
+        assert db.scalar(select(AgentSession)).status == "running"
+
+
+def test_batches(database, tmp_path, monkeypatch):
+    monkeypatch.setattr(opencode, "BATCH", 2)
+    path = tmp_path / "oc.db"
+    make_db(path, [(f"s{i}", "/w", "t", None, DAY_MS, DAY_MS + i, 0, 1, 1, 1, 1) for i in range(1, 6)])
+    assert opencode.scan(database, path, bootstrap(database)) == 5
+
+
+MESSAGES = "CREATE TABLE message (id TEXT, session_id TEXT, time_created INTEGER, time_updated INTEGER, data TEXT)"
+
+
+def add_messages(path, rows):
+    conn = sqlite3.connect(path)
+    conn.execute(MESSAGES)
+    conn.executemany("INSERT INTO message VALUES (?,?,?,?,?)", rows)
+    conn.commit()
+    conn.close()
+
+
+def test_message_status():
+    done = '{"role": "assistant", "finish": "stop", "time": {"completed": 1}}'
+    assert opencode.message_status(done) == "idle"
+    assert (
+        opencode.message_status('{"role": "assistant", "finish": "tool-calls", "time": {"completed": 1}}') == "running"
+    )
+    assert opencode.message_status('{"role": "assistant", "time": {"created": 1}}') == "running"  # still answering
+    assert opencode.message_status('{"role": "user"}') == "running"
+    assert opencode.message_status('{"role": "assistant", "error": {"name": "x"}}') == "error"
+    for bad in (None, "", "nope", "[1]"):
+        assert opencode.message_status(bad) is None
+
+
+def test_live_sessions_follow_running_processes(database, tmp_path, monkeypatch):
+    path = tmp_path / "oc.db"
+    make_db(
+        path,
+        [
+            ("new", "/work/proj", "t", None, DAY_MS, DAY_MS + 9, 0, 1, 1, 1, 1),
+            ("old", "/work/proj", "t", None, DAY_MS, DAY_MS + 1, 0, 1, 1, 1, 1),
+            ("idle-msg", "/other", "t", None, DAY_MS, DAY_MS + 1, 0, 1, 1, 1, 1),
+        ],
+    )
+    add_messages(
+        path,
+        [
+            ("m1", "new", 1, 1, '{"role": "user"}'),
+            ("m2", "new", 2, 2, '{"role": "assistant", "finish": "stop", "time": {"completed": 3}}'),
+        ],
+    )
+    assert opencode.scan_live(path, bootstrap(database), {51: "/work/proj", 52: "/nowhere"}) == 1
+    with database.session() as db:
+        rows = {r.external_id: (r.online, r.pid, r.status) for r in db.scalars(select(AgentSession))}
+    assert rows == {"new": (True, 51, "idle")}  # one process: only the most recently updated session there
+    assert opencode.scan_live(path, bootstrap(database), {51: "/work/proj"}) == 0
+    add_messages_more = sqlite3.connect(path)
+    add_messages_more.execute("INSERT INTO message VALUES ('m3', 'new', 4, 4, '{\"role\": \"user\"}')")
+    add_messages_more.commit()
+    add_messages_more.close()
+    assert opencode.scan_live(path, bootstrap(database), {51: "/work/proj"}) == 1  # a new prompt: working again
+    assert opencode.scan_live(path, bootstrap(database), {}) == 1  # the process ended
+    with database.session() as db:
+        assert not db.scalar(select(AgentSession)).online
+
+    monkeypatch.setattr(processes, "run", fake_ps)
+    assert opencode.scan_live(path, bootstrap(database)) == 1
+    assert (
+        opencode.scan_live(tmp_path / "missing.db", bootstrap(database), {51: "/work/proj"}) == 1
+    )  # no db: nothing online
+
+
+def test_live_scan_survives_an_unreadable_db(database, tmp_path):
+    path = tmp_path / "oc.db"
+    path.write_text("not a database")
+    assert opencode.scan_live(path, bootstrap(database), {51: "/work/proj"}) == 0
+    make_db(tmp_path / "no-messages.db", [("s", "/work/proj", "t", None, DAY_MS, DAY_MS, 0, 1, 1, 1, 1)])
+    assert (
+        opencode.scan_live(tmp_path / "no-messages.db", bootstrap(database), {51: "/work/proj"}) == 0
+    )  # no message table
+
+
+def test_process_helpers_never_raise():
+    assert processes.run(["/nonexistent/binary"]) == ""
+    assert processes.run(["/bin/echo", "ok"]).strip() == "ok"
+    assert processes.by_cwd({1: "/a", 3: "/a", 2: "/b"}) == {"/a": [3, 1], "/b": [2]}

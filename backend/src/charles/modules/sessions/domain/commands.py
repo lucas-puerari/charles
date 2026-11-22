@@ -1,0 +1,76 @@
+"""Sessions commands: what ingest learned from the agent CLIs' own files, databases and processes.
+
+Payload fields stay out of ``repr``: the bus logs a failing command, and they carry titles and paths.
+"""
+
+from dataclasses import dataclass
+from dataclasses import field
+from typing import Any
+
+from charles.core.module.domain.commands import Command
+from charles.modules.sessions.domain.model import LiveSession
+from charles.modules.sessions.domain.model import SessionDelta
+from charles.modules.sessions.domain.model import SessionTotals
+
+
+@dataclass(frozen=True)
+class ApplySessionDelta(Command):
+    """Merge one chunk of a transcript into its session and move the transcript's cursor past it.
+
+    ``restart``: the source shrank and is read again from the start, so the session's usage is reset first.
+    ``live_owns_status``: while the session's process is known, the transcript's status is ignored.
+    ``state``: the reader's new cursor state, or ``None`` to keep it.
+    """
+
+    cli: str
+    external_id: str
+    source: str
+    key: str
+    delta: SessionDelta = field(repr=False)
+    offset: int
+    size: int
+    mtime: float
+    state: dict[str, Any] | None = field(default=None, repr=False)
+    restart: bool = False
+    live_owns_status: bool = False
+
+
+@dataclass(frozen=True)
+class ApplySessionTotals(Command):
+    """Bring sessions to the running totals their CLI reports and record how far its source was read.
+
+    ``last_updated_ms`` goes into the cursor's state: the next pass reads what changed after it.
+    """
+
+    cli: str
+    source: str
+    key: str
+    sessions: tuple[SessionTotals, ...] = field(repr=False)
+    last_updated_ms: int
+
+
+@dataclass(frozen=True)
+class MarkLive(Command):
+    """The sessions of ``cli`` whose process runs now: online; every other online session of ``cli``: offline."""
+
+    cli: str
+    live: tuple[LiveSession, ...] = field(repr=False)
+
+
+@dataclass(frozen=True)
+class SendSessionInput(Command):
+    """Type into a session's terminal: ``choice``, an option of what it asks (from 1), and/or ``text``, submitted.
+
+    ``InvalidOperationError`` when the session is read-only, not running, working, or someone is typing in it.
+    """
+
+    session_id: int
+    text: str | None = field(default=None, repr=False)
+    choice: int | None = None
+
+
+@dataclass(frozen=True)
+class CloseSessionTerminal(Command):
+    """End a session that runs in Charles' terminal (its CLI exits; a run in it ends with it)."""
+
+    session_id: int

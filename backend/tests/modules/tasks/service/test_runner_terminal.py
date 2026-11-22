@@ -1,0 +1,278 @@
+"""Runs in a terminal: the CLI's TUI in tmux (faked here), ended when its turn is over, with real worktrees."""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from dataclasses import field
+import threading
+from types import SimpleNamespace
+
+import pytest
+
+from charles.app.bootstrap import bootstrap
+from charles.core import clock
+from charles.integrations.agent_cli import launcher
+from charles.integrations.terminal import tmux
+from charles.modules.tasks.domain.model import Task
+from charles.modules.tasks.service import runner as runner_module
+from charles.modules.tasks.service.runner import CLOSED
+from charles.modules.tasks.service.runner import Runner
+from charles.modules.tasks.service.runner import Turn
+from tests.utils.runs import get
+from tests.utils.runs import git_repo
+from tests.utils.runs import wait_done
+
+
+@dataclass
+class FakeTmux:
+    """Charles' tmux server: sessions started, closed, and each pane's state as a test sets it."""
+
+    started: list[tuple[str, list[str], str, dict, bool]] = field(default_factory=list)
+    closed: list[str] = field(default_factory=list)
+    panes: dict[str, tmux.Pane] = field(default_factory=dict)
+    fail: str | None = None
+
+    def start(self, name, argv, *, cwd, env=None, keep_dead=False):
+        if self.fail:
+            raise tmux.TerminalError(self.fail)
+        self.started.append((name, list(argv), cwd, dict(env or {}), keep_dead))
+        self.panes[name] = tmux.Pane(session=name, pid=900, dead=False, exit_status=None)
+        return 900
+
+    def pane(self, name):
+        return self.panes.get(name)
+
+    def close(self, name):
+        self.closed.append(name)
+        return self.panes.pop(name, None) is not None
+
+    def exit(self, name, status):
+        self.panes[name] = tmux.Pane(session=name, pid=900, dead=True, exit_status=status)
+
+
+class Probe:
+    """The run's session as the sessions module would report it, step by step: each ``turn`` call takes the next."""
+
+    def __init__(self, turns: list[Turn | None], answer: str | None = "All done.", on_end: Callable | None = None):
+        self.turns, self.answer, self.on_end = list(turns), answer, on_end
+        self.asked: list[tuple[int, int]] = []
+
+    def turn(self, run_id, pid):
+        self.asked.append((run_id, pid))
+        if len(self.turns) > 1:
+            return self.turns.pop(0)
+        if self.on_end is not None:
+            self.on_end()
+        return self.turns[0]
+
+    def last_answer(self, run_id, pid):
+        return self.answer
+
+
+@pytest.fixture
+def terminal(monkeypatch):
+    fake = FakeTmux()
+    for name in ("start", "pane", "close"):
+        monkeypatch.setattr(runner_module.tmux, name, getattr(fake, name))
+    monkeypatch.setattr(runner_module.tmux, "available", lambda: True)
+    return fake
+
+
+def runner(database, probe) -> Runner:
+    return Runner(database, lambda deps: bootstrap(database, dependencies=deps), probe=probe, poll_s=0.001)
+
+
+def add(database, project, **kw) -> int:
+    with database.session() as db:
+        t = Task(
+            title="T",
+            prompt=kw.pop("prompt", "- fix it"),
+            project_dir=str(project),
+            status=kw.pop("status", "queued"),
+            mode="auto",
+            created_at=clock.now(),
+            updated_at=clock.now(),
+            cli=kw.pop("cli", "claude"),
+            **kw,
+        )
+        db.add(t)
+        db.flush()
+        return t.id
+
+
+@pytest.fixture
+def repo(tmp_path):
+    return git_repo(tmp_path / "repo")
+
+
+def test_the_run_ends_with_its_turn(database, repo, terminal):
+    # Starts idle (no answer yet), works, stops on a question, works again, then is idle twice: over.
+    probe = Probe([
+        None,
+        Turn("idle", 0),
+        Turn("running", 1),
+        Turn("waiting", 2),
+        Turn("running", 3),
+        Turn("idle", 4),
+        Turn("idle", 4),
+    ])  # fmt: skip
+    tid = add(database, repo)
+    assert runner(database, probe).step() == 1
+    done = wait_done(database, tid)
+    assert (done.status, done.exit_code, done.pid) == ("done", 0, None)
+    assert done.result.startswith("All done.")
+    assert done.result.rstrip().endswith("Worktree removed.")
+    name, argv, cwd, env, keep_dead = terminal.started[0]
+    assert name == f"charles-run-{tid}"
+    assert argv[:5] == ["claude", "--permission-mode", "auto", "--session-id", argv[4]]
+    assert argv[-2:] == ["--", "- fix it"]  # interactive: no -p
+    assert "--allowedTools" in argv
+    assert (cwd, env, keep_dead) == (done.worktree_path, {launcher.RUN_ENV: str(tid)}, True)
+    assert terminal.closed == [name]
+    assert probe.asked[0] == (tid, 900)
+    assert done.pid is None
+    with database.session() as db:
+        assert db.get(Task, tid).session_id is not None
+
+
+def test_one_idle_check_is_not_enough(database, repo, terminal):
+    probe = Probe([Turn("running", 1), Turn("idle", 2), Turn("running", 3), Turn("idle", 4)])
+    tid = add(database, repo)
+    runner(database, probe).step()
+    assert wait_done(database, tid).status == "done"
+    assert len(probe.asked) >= 5
+
+
+def test_a_resumed_run_resumes_its_session_in_the_terminal(database, repo, terminal):
+    tid = add(database, repo, resume_external_id="sess-1")
+    runner(database, Probe([Turn("running", 5), Turn("idle", 6)])).step()
+    assert wait_done(database, tid).status == "done"
+    argv = terminal.started[0][1]
+    assert argv[:5] == ["claude", "--permission-mode", "auto", "--resume", "sess-1"]
+
+
+def test_a_cli_that_exits_by_itself(database, repo, terminal):
+    tid = add(database, repo)
+    probe = Probe([Turn("running", 1)], answer="Crashed halfway.")
+    probe.on_end = lambda: terminal.exit(f"charles-run-{tid}", 3)
+    runner(database, probe).step()
+    done = wait_done(database, tid)
+    assert (done.status, done.exit_code) == ("failed", 3)
+    assert done.result.startswith("Crashed halfway.")
+    assert terminal.closed == [f"charles-run-{tid}"]
+
+
+def test_a_cli_that_exits_cleanly_without_a_status(database, repo, terminal):
+    tid = add(database, repo)
+    probe = Probe([Turn("running", 1)])
+    probe.on_end = lambda: terminal.exit(f"charles-run-{tid}", None)
+    runner(database, probe).step()
+    assert wait_done(database, tid).status == "done"
+
+
+@pytest.mark.parametrize(("answer", "status", "result"), [("Halfway.", "done", "Halfway."), (None, "failed", CLOSED)])
+def test_a_session_closed_from_elsewhere(database, repo, terminal, answer, status, result):
+    tid = add(database, repo)
+    probe = Probe([Turn("waiting", 1)], answer=answer)
+    probe.on_end = lambda: terminal.panes.pop(f"charles-run-{tid}", None)
+    runner(database, probe).step()
+    done = wait_done(database, tid)
+    assert done.status == status
+    assert done.result.startswith(result)
+    assert terminal.closed == []
+
+
+def test_a_terminal_that_cannot_start(database, repo, terminal):
+    terminal.fail = "tmux is not installed"
+    tid = add(database, repo)
+    runner(database, Probe([None])).step()
+    failed = get(database, tid)
+    assert (failed.status, failed.result) == ("failed", "tmux is not installed")
+
+
+def test_a_cli_charles_cannot_start_in_a_terminal(database, repo, terminal, monkeypatch):
+    tid = add(database, repo, cli="nope")
+    runner(database, Probe([None])).step()
+    assert get(database, tid).result == "Charles cannot start 'nope'"
+
+
+def test_losing_track_of_the_terminal_still_ends_the_run(database, repo, terminal, monkeypatch):
+    def broken(_name):
+        raise RuntimeError("tmux vanished")
+
+    monkeypatch.setattr(runner_module.tmux, "pane", broken)
+    tid = add(database, repo)
+    runner(database, Probe([None])).step()
+    done = wait_done(database, tid)
+    assert (done.status, done.exit_code) == ("failed", 1)
+    assert done.result.startswith("Charles lost track of the run's session")
+
+
+def test_a_terminal_never_saved_as_running_is_closed(database, repo, terminal, monkeypatch):
+    def broken(self, **kw):
+        raise RuntimeError("database gone")
+
+    monkeypatch.setattr(Task, "start", broken)
+    tid = add(database, repo)
+    run = runner(database, Probe([None]))
+    with pytest.raises(RuntimeError, match="database gone"):
+        run.step()
+    assert terminal.closed == [f"charles-run-{tid}"]
+    assert run._processes == {}
+    assert get(database, tid).status == "queued"
+
+
+def test_a_terminal_whose_watcher_cannot_start_is_closed(database, repo, terminal, monkeypatch):
+    class Thread(threading.Thread):
+        def start(self):
+            raise RuntimeError("can't start new thread")
+
+    monkeypatch.setattr(runner_module.threading, "Thread", Thread)
+    tid = add(database, repo)
+    runner(database, Probe([None])).step()
+    assert terminal.closed == [f"charles-run-{tid}"]
+    assert get(database, tid).status == "failed"
+
+
+class TestAdopt:
+    def running(self, database, repo, **kw) -> Task:
+        tid = add(database, repo, status="running", **kw)
+        return get(database, tid)
+
+    def test_a_run_whose_terminal_outlived_charles_is_followed_again(self, database, repo, terminal):
+        task = self.running(database, repo, pid=900, worktree_path=str(repo))
+        terminal.panes[f"charles-run-{task.id}"] = tmux.Pane(
+            f"charles-run-{task.id}", 900, dead=False, exit_status=None
+        )
+        run = runner(database, Probe([Turn("running", 1), Turn("idle", 2)]))
+        assert run.reconcile_orphans() == 0
+        done = wait_done(database, task.id)
+        assert (done.status, done.result) == ("done", "All done.")  # the project folder itself is never removed
+
+    def test_nothing_to_follow(self, database, repo, terminal):
+        task = self.running(database, repo, pid=900, worktree_path=str(repo))
+        assert not runner(database, Probe([None])).adopt(task)  # no such tmux session
+        assert not runner(database, Probe([None])).adopt(self.running(database, repo, worktree_path=str(repo)))
+        assert not runner(database, Probe([None])).adopt(self.running(database, repo, pid=1))
+
+    def test_a_watcher_that_cannot_start(self, database, repo, terminal, monkeypatch):
+        task = self.running(database, repo, pid=900, worktree_path=str(repo))
+        terminal.panes[f"charles-run-{task.id}"] = tmux.Pane(
+            f"charles-run-{task.id}", 900, dead=False, exit_status=None
+        )
+
+        class Thread(threading.Thread):
+            def start(self):
+                raise RuntimeError("can't start new thread")
+
+        monkeypatch.setattr(runner_module.threading, "Thread", Thread)
+        assert not runner(database, Probe([None])).adopt(task)
+
+
+def test_polls_wait_between_checks(database, repo, terminal, monkeypatch):
+    sleeps = []
+    monkeypatch.setattr(runner_module, "time", SimpleNamespace(sleep=sleeps.append))
+    tid = add(database, repo)
+    runner(database, Probe([Turn("running", 1), Turn("idle", 2)])).step()
+    wait_done(database, tid)
+    assert sleeps
+    assert set(sleeps) == {0.001}

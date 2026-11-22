@@ -1,0 +1,294 @@
+"""Sessions read side: the sessions list, one session, the ingest cursors and the usage insights."""
+
+from collections.abc import Iterable
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import date
+from datetime import timedelta
+from typing import Any
+from typing import cast
+
+from sqlalchemy import ColumnElement
+from sqlalchemy import and_
+from sqlalchemy import exists
+from sqlalchemy import func
+from sqlalchemy import not_
+from sqlalchemy import or_
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from charles.database.orm.tables.session import agent_session_table
+from charles.database.orm.tables.session import session_usage_daily_table
+from charles.database.orm.tables.task import task_table
+from charles.modules.sessions.domain.model import AgentSession
+from charles.modules.sessions.domain.model import IngestCursor
+from charles.modules.sessions.domain.model import Source
+from charles.modules.sessions.domain.model import Trigger
+
+S = agent_session_table.c
+D = session_usage_daily_table.c
+TOP = 10
+INBOX_STATUSES = ("waiting", "idle", "running")
+
+# A session is internal when Charles started it: its origin says so or a task run is linked to it.
+# Internal runs are automatic when a schedule started them; external ones when their CLI ran headless
+# (the same rules as ``AgentSession.classify``, in SQL for the filters).
+_TASK = task_table.c
+_HAS_TASK = exists().where(_TASK.session_id == S.id)
+_SCHEDULED = exists().where(_TASK.session_id == S.id, _TASK.schedule_id.is_not(None))
+_INTERNAL = or_(S.origin == "charles", _HAS_TASK)
+_AUTOMATIC = or_(_SCHEDULED, and_(not_(_INTERNAL), S.headless.is_(True)))
+
+
+@dataclass(frozen=True)
+class SessionListing:
+    """A session with what its task runs say about it: who triggered it, where from, which schedule."""
+
+    session: AgentSession
+    trigger: Trigger
+    source: Source
+    schedule_id: int | None
+
+
+@dataclass(frozen=True)
+class SessionFilters:
+    """Filters of the sessions list (every one optional) and its page."""
+
+    online: bool | None = None
+    cli: str | None = None
+    status: str | None = None
+    project: str | None = None
+    trigger: Trigger | None = None
+    source: Source | None = None
+    limit: int = 50
+    offset: int = 0
+
+
+@dataclass(frozen=True)
+class UsageTotals:
+    """Usage summed over a grouping ``key``."""
+
+    key: str
+    sessions: int
+    requests: int
+    turns: int
+    tokens_in: int
+    tokens_out: int
+    cache_read: int
+    cache_write: int
+    cost: float
+
+
+@dataclass(frozen=True)
+class DayTotals(UsageTotals):
+    """Usage on one local day (``key`` is its ISO date)."""
+
+    day: date
+
+
+@dataclass(frozen=True)
+class TopSession:
+    """A session ranked by context re-read (cache read) in the period; ``share`` of the period's total."""
+
+    id: int
+    cli: str
+    title: str | None
+    project_dir: str | None
+    turns: int
+    requests: int
+    cache_read: int
+    share: float
+
+
+@dataclass(frozen=True)
+class InsightsReport:
+    """Usage over the last ``days`` days: totals, per day, per project and CLI, top sessions, sessions online."""
+
+    days: int
+    totals: UsageTotals
+    online: int
+    daily: list[DayTotals]
+    by_project: list[UsageTotals]
+    by_cli: list[UsageTotals]
+    top_sessions: list[TopSession]
+
+
+# --------------------------------------------------------------------------------------------- sessions
+
+
+def task_links(session: Session, session_ids: Iterable[int]) -> dict[int, int | None]:
+    """Sessions with a linked task, mapped to the schedule that started it (``None`` when none did)."""
+    links: dict[int, int | None] = {}
+    ids = list(session_ids)
+    if not ids:
+        return links
+    for session_id, schedule_id in session.execute(
+        select(_TASK.session_id, _TASK.schedule_id).where(_TASK.session_id.in_(ids))
+    ):
+        sid = cast("int", session_id)  # never None: filtered by ``in_``
+        links[sid] = links.get(sid) or schedule_id
+    return links
+
+
+def _listings(session: Session, rows: Sequence[AgentSession]) -> list[SessionListing]:
+    links = task_links(session, (cast("int", r.id) for r in rows))
+    listings = []
+    for row in rows:
+        schedule_id = links.get(cast("int", row.id))
+        trigger, source = row.classify(linked=row.id in links, scheduled=schedule_id is not None)
+        listings.append(SessionListing(row, trigger, source, schedule_id))
+    return listings
+
+
+def _is(condition: ColumnElement[bool], *, want: bool) -> ColumnElement[bool]:
+    return condition if want else not_(condition)
+
+
+def list_sessions(session: Session, filters: SessionFilters) -> tuple[list[SessionListing], int]:
+    """A page of sessions (online first, then most recently active) and how many match in all."""
+    query = select(AgentSession)
+    if filters.online is not None:
+        query = query.where(S.online.is_(filters.online))
+    if filters.cli:
+        query = query.where(S.cli == filters.cli)
+    if filters.status:
+        query = query.where(S.status == filters.status)
+    if filters.project:
+        query = query.where(S.project_dir.contains(filters.project))
+    if filters.trigger:
+        query = query.where(_is(_AUTOMATIC, want=filters.trigger == "automatic"))
+    if filters.source:
+        query = query.where(_is(_INTERNAL, want=filters.source == "internal"))
+    total = session.scalar(select(func.count()).select_from(query.subquery())) or 0
+    rows = session.scalars(
+        query.order_by(S.online.desc(), S.last_event_at.desc().nulls_last()).limit(filters.limit).offset(filters.offset)
+    ).all()
+    return _listings(session, rows), total
+
+
+def models_seen(session: Session, cli: str) -> list[str]:
+    """The distinct models the sessions of an agent CLI ran with."""
+    table = agent_session_table
+    query = select(table.c.model).where(table.c.cli == cli, table.c.model.is_not(None)).distinct()
+    return [model for model in session.scalars(query) if model]
+
+
+def find_session(session: Session, session_id: int) -> AgentSession | None:
+    """The session with this id, or ``None``."""
+    return session.get(AgentSession, session_id)
+
+
+def run_session(session: Session, run_id: int, pid: int) -> AgentSession | None:
+    """The agent session of a run: the one linked to it, else the online one whose CLI runs as ``pid``.
+
+    The pid finds the sessions Charles learns no id for (opencode), and those not linked yet.
+    """
+    linked = session.execute(select(_TASK.session_id).where(_TASK.id == run_id)).scalar_one_or_none()
+    if linked is not None:
+        return session.get(AgentSession, linked)
+    return session.scalars(select(AgentSession).where(S.pid == pid, S.online.is_(True)).limit(1)).first()
+
+
+def get_session(session: Session, session_id: int) -> SessionListing | None:
+    """One session with its task links, or ``None``."""
+    row = find_session(session, session_id)
+    return None if row is None else _listings(session, [row])[0]
+
+
+def inbox_sessions(session: Session) -> list[SessionListing]:
+    """Online sessions that are waiting, idle or running: waiting first, then most recently active."""
+    rows = session.scalars(
+        select(AgentSession)
+        .where(S.online.is_(True), S.status.in_(INBOX_STATUSES))
+        .order_by(S.status.desc(), S.last_event_at.desc())
+    ).all()
+    return _listings(session, rows)
+
+
+def get_cursor(session: Session, source: str, key: str) -> IngestCursor:
+    """How far ``(source, key)`` has been read; a cursor at the start (not stored) when never read."""
+    return session.get(IngestCursor, (source, key)) or IngestCursor(source=source, key=key)
+
+
+# --------------------------------------------------------------------------------------------- insights
+
+
+def _sums() -> list[ColumnElement[Any]]:
+    return [
+        func.count(func.distinct(D.session_id)).label("sessions"),
+        func.sum(D.requests).label("requests"),
+        func.sum(D.turns).label("turns"),
+        func.sum(D.tokens_in).label("tokens_in"),
+        func.sum(D.tokens_out).label("tokens_out"),
+        func.sum(D.cache_read).label("cache_read"),
+        func.sum(D.cache_write).label("cache_write"),
+        func.sum(D.cost).label("cost"),
+    ]
+
+
+def _counts(r: Any) -> dict[str, Any]:  # ruff: ignore[any-type]
+    return {
+        **{
+            f: (getattr(r, f) or 0)
+            for f in ("sessions", "requests", "turns", "tokens_in", "tokens_out", "cache_read", "cache_write")
+        },
+        "cost": float(r.cost or 0.0),
+    }
+
+
+def _totals(key: str, r: Any) -> UsageTotals:  # ruff: ignore[any-type]
+    return UsageTotals(key=key, **_counts(r))
+
+
+def insights(session: Session, days: int) -> InsightsReport:
+    """Usage over the last ``days`` days (local dates, today included)."""
+    since = date.today() - timedelta(days=days - 1)  # ruff: ignore[call-date-today]
+    daily_table = session_usage_daily_table
+    joined = select(*_sums()).select_from(daily_table).join(agent_session_table, S.id == D.session_id)
+    joined = joined.where(D.day >= since)
+    totals = session.execute(select(*_sums()).where(D.day >= since)).one()
+    daily = session.execute(select(D.day, *_sums()).where(D.day >= since).group_by(D.day).order_by(D.day)).all()
+    by_project = session.execute(
+        joined.add_columns(S.project_dir).group_by(S.project_dir).order_by(func.sum(D.cache_read).desc()).limit(TOP)
+    ).all()
+    by_cli = session.execute(joined.add_columns(S.cli).group_by(S.cli)).all()
+    top = session.execute(
+        select(
+            S.id,
+            S.cli,
+            S.title,
+            S.project_dir,
+            func.sum(D.turns).label("turns"),
+            func.sum(D.requests).label("requests"),
+            func.sum(D.cache_read).label("cache_read"),
+        )
+        .join(daily_table, D.session_id == S.id)
+        .where(D.day >= since)
+        .group_by(S.id)
+        .order_by(func.sum(D.cache_read).desc())
+        .limit(TOP)
+    ).all()
+    online = session.scalar(select(func.count()).where(S.online.is_(True))) or 0
+
+    total_read = int(totals.cache_read or 0)
+    return InsightsReport(
+        days=days,
+        totals=_totals("total", totals),
+        online=online,
+        daily=[DayTotals(key=r.day.isoformat(), day=r.day, **_counts(r)) for r in daily],
+        by_project=[_totals(r.project_dir or "(unknown)", r) for r in by_project],
+        by_cli=[_totals(r.cli, r) for r in by_cli],
+        top_sessions=[
+            TopSession(
+                id=r.id,
+                cli=r.cli,
+                title=r.title,
+                project_dir=r.project_dir,
+                turns=r.turns or 0,
+                requests=r.requests or 0,
+                cache_read=r.cache_read or 0,
+                share=(r.cache_read or 0) / total_read if total_read else 0.0,
+            )
+            for r in top
+        ],
+    )

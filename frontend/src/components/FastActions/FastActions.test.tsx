@@ -1,0 +1,226 @@
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+
+import type { ItemOut } from "@/lib/api";
+import { presented } from "@/test-utils/items";
+
+import { PrimaryAction, RowMenu, SecondaryButtons, StatusPicker } from "@/components/FastActions";
+import { mockFetch } from "@/test-utils/fetch";
+import { wrap } from "@/test-utils/render";
+
+const item = (over: Partial<ItemOut> = {}): ItemOut => presented({
+  id: 4,
+  source: "gitlab",
+  kind: "review_requested",
+  title: "feat: x",
+  url: "https://gl/x",
+  project: "g/app",
+  state: "open",
+  snooze_until: null,
+  payload: { ref: "g/app!12" },
+  first_seen_at: "2026-11-17T10:00:00Z",
+  updated_at: "2026-11-17T10:00:00Z",
+  run: null,
+  actions: [],
+  unread: false,
+  ...over,
+});
+
+describe("PrimaryAction", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("approves only after confirmation", async () => {
+    const calls = mockFetch();
+    wrap(<SecondaryButtons item={item({ actions: ["approve"] })} onStartSession={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    expect(screen.getByText(/Approve GitLab !12 "feat: x" as you\?/)).toBeInTheDocument();
+    expect(calls).toHaveLength(0);
+    fireEvent.click(screen.getAllByRole("button", { name: "Approve" }).at(-1)!);
+    await waitFor(() => expect(calls[0]).toMatchObject({ url: "/api/inbox/4/actions/approve", method: "POST" }));
+  });
+
+  it("can cancel a merge and shows errors", async () => {
+    const calls = mockFetch(() => new Response(JSON.stringify({ detail: "glab: 405 not mergeable" }), { status: 502 }));
+    wrap(<PrimaryAction item={item({ kind: "ready_to_merge", actions: ["merge"] })} onStartSession={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Merge" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(calls).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Merge" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Merge" }).at(-1)!);
+    expect(await screen.findByText("glab: 405 not mergeable")).toBeInTheDocument();
+  });
+
+  it("changes a Notion status from the database options", async () => {
+    const calls = mockFetch((url) => (url === "/api/inbox/4/statuses" ? ["Not started", "In progress", "Done"] : {}));
+    wrap(<StatusPicker item={item({ source: "notion_tasks", kind: "notion_task", payload: { ref: "p1", status: "In progress" }, actions: ["set_status"] })} />);
+    fireEvent.click(screen.getByRole("button", { name: "In progress" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Done" }));
+    expect(screen.getByText(/from In progress to Done in Notion/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Change status" }));
+    await waitFor(() => expect(calls.find((c) => c.method === "POST")?.body).toEqual({ status: "Done" }));
+  });
+
+  it("shows a loading status menu before options arrive", () => {
+    mockFetch(() => new Promise(() => {}));
+    wrap(<StatusPicker item={item({ source: "notion_tasks", kind: "notion_task", payload: { ref: "p1" }, actions: ["set_status"] })} />);
+    fireEvent.click(screen.getByRole("button", { name: "No status" }));
+    expect(screen.getByText("Loading statuses…")).toBeInTheDocument();
+  });
+
+  it("replies to a Notion comment", async () => {
+    const calls = mockFetch();
+    wrap(<PrimaryAction item={item({ source: "notion_docs", kind: "notion_comment", payload: { ref: "d1" }, actions: ["reply"] })} onStartSession={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+    expect(screen.getByRole("button", { name: "Send reply" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Your reply"), { target: { value: "Done, see the PR" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send reply" }));
+    await waitFor(() => expect(calls[0]).toMatchObject({ url: "/api/inbox/4/actions/reply", body: { text: "Done, see the PR" } }));
+  });
+
+  it("rebases and retries a pipeline with their own confirmations; waits on a dependency update in CI", async () => {
+    const calls = mockFetch();
+    const bot = (actions: ItemOut["actions"], payload = {}) =>
+      item({ actions, payload: { ref: "g/app!12", bot: true, target_branch: "main", ...payload } });
+    const { unmount } = wrap(<PrimaryAction item={bot(["approve", "rebase"])} onStartSession={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Rebase" }));
+    expect(screen.getByText(/onto main\?/)).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole("button", { name: "Rebase" }).at(-1)!);
+    await waitFor(() => expect(calls[0]).toMatchObject({ url: "/api/inbox/4/actions/rebase", method: "POST" }));
+    unmount();
+    const second = wrap(<PrimaryAction item={bot(["approve", "retry_pipeline"])} onStartSession={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Retry pipeline" }));
+    expect(screen.getByText(/Retry the failed jobs/)).toBeInTheDocument();
+    second.unmount();
+    const { container } = wrap(<PrimaryAction item={bot(["approve"], { ci: "running" })} onStartSession={vi.fn()} />);
+    expect(container).toBeEmptyDOMElement(); // nothing to do until CI ends
+    wrap(<PrimaryAction item={bot(["approve", "merge"])} onStartSession={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Merge" }));
+    expect(screen.getByText(/Approve \(if your approval is still needed\) and merge/)).toBeInTheDocument();
+  });
+
+  it("shows a working session, and once it ended lets you start another", () => {
+    mockFetch();
+    const run = { id: 1, cli: "claude", session_id: 9, agent_id: null, prompt_id: null, prompt_version: null, created_at: "", finished_at: null, result: null };
+    const onStartSession = vi.fn();
+    const { unmount } = wrap(<PrimaryAction item={item({ kind: "issue_assigned", run: { ...run, status: "running" } })} onStartSession={onStartSession} />);
+    expect(screen.getByText("Session working")).toBeInTheDocument();
+    unmount();
+    const second = wrap(<PrimaryAction item={item({ kind: "issue_assigned", run: { ...run, status: "done" } })} onStartSession={onStartSession} />);
+    fireEvent.click(screen.getByRole("button", { name: "Work on it" })); // the same action as before, whatever the last session did
+    second.unmount();
+    wrap(<PrimaryAction item={item({ run: { ...run, status: "failed" } })} onStartSession={onStartSession} />);
+    expect(screen.getByRole("button", { name: "Review" })).toBeInTheDocument();
+    expect(onStartSession).toHaveBeenCalled();
+  });
+
+  it("can cancel a reply, or close it with Escape", async () => {
+    const calls = mockFetch();
+    wrap(<PrimaryAction item={item({ source: "notion_docs", kind: "notion_comment", actions: ["reply"] })} onStartSession={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+    fireEvent.keyDown(screen.getByRole("dialog", { name: "Reply on Notion" }), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(calls).toHaveLength(0);
+  });
+
+  it("keeps clicks and keys on its controls and dialogs from reaching the row", () => {
+    mockFetch();
+    const onRowKey = vi.fn();
+    const onRowClick = vi.fn();
+    wrap(
+      <div onKeyDown={onRowKey} onClick={onRowClick}>
+        <PrimaryAction item={item({ kind: "ready_to_merge", actions: ["merge"] })} onStartSession={vi.fn()} />
+      </div>,
+    );
+    fireEvent.keyDown(screen.getByRole("button", { name: "Merge" }), { key: "x" });
+    fireEvent.click(screen.getByRole("button", { name: "Merge" }));
+    // Typed in the dialog, which renders elsewhere in the page but bubbles through the component.
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "a" });
+    expect(onRowKey).not.toHaveBeenCalled();
+    expect(onRowClick).not.toHaveBeenCalled();
+  });
+});
+
+describe("StatusPicker", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const task = (status?: string) =>
+    item({ source: "notion_tasks", kind: "notion_task", payload: { ref: "p1", ...(status ? { status } : {}) }, actions: ["set_status"] });
+  const statusApi = () => mockFetch((url) => (url === "/api/inbox/4/statuses" ? ["Not started", "Done"] : {}));
+
+  it("moves a task without a status", async () => {
+    const calls = statusApi();
+    wrap(<StatusPicker item={task()} />);
+    fireEvent.click(screen.getByRole("button", { name: "No status" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Done" }));
+    expect(screen.getByText('Move "feat: x" from its status to Done in Notion?')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Change status" }));
+    await waitFor(() => expect(calls.find((c) => c.method === "POST")).toMatchObject({ url: "/api/inbox/4/actions/set_status", body: { status: "Done" } }));
+  });
+
+  it("closes the status menu with Escape, and keeps keys from the row", async () => {
+    const calls = statusApi();
+    const onRowKey = vi.fn();
+    wrap(
+      <div onKeyDown={onRowKey}>
+        <StatusPicker item={task("Not started")} />
+      </div>,
+    );
+    fireEvent.keyDown(screen.getByRole("button", { name: "Not started" }), { key: "x" });
+    expect(onRowKey).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Not started" }));
+    expect(await screen.findByRole("menuitem", { name: "Done" })).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
+  });
+
+  it("is not shown on an item whose status cannot be changed", () => {
+    mockFetch();
+    const { container } = wrap(<StatusPicker item={item()} />);
+    expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe("RowMenu", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const handlers = () => ({ onStartSession: vi.fn(), onSnooze: vi.fn(), onDone: vi.fn(), onToggleRead: vi.fn() });
+
+  it("links an unknown source and the pipeline, and confirms its other actions", async () => {
+    const calls = mockFetch();
+    const onRowKey = vi.fn();
+    const mr = item({ source: "jira", actions: ["approve"], payload: { pipeline_url: "https://ci/p/1" } });
+    wrap(
+      <div onKeyDown={onRowKey}>
+        <RowMenu item={mr} {...handlers()} />
+      </div>,
+    );
+    fireEvent.keyDown(screen.getByRole("button", { name: "More actions" }), { key: "x" });
+    expect(onRowKey).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    expect(await screen.findByRole("menuitem", { name: "Open in jira" })).toHaveAttribute("href", "https://gl/x");
+    expect(screen.getByRole("menuitem", { name: "Open pipeline" })).toHaveAttribute("href", "https://ci/p/1");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Approve…" }));
+    // No reference to name: just the source and the title.
+    expect(screen.getByText('Approve jira "feat: x" as you?')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(calls[0]).toMatchObject({ url: "/api/inbox/4/actions/approve", method: "POST" }));
+  });
+
+  it("snoozes once from the menu's button, even when Snooze is clicked again as the menu closes", async () => {
+    mockFetch();
+    const h = handlers();
+    const mr = item();
+    wrap(<RowMenu item={mr} {...h} />);
+    const button = screen.getByRole("button", { name: "More actions" });
+    fireEvent.click(button);
+    const snooze = await screen.findByRole("menuitem", { name: "Snooze…" });
+    fireEvent.click(snooze);
+    fireEvent.click(snooze);
+    expect(h.onSnooze).toHaveBeenCalledOnce();
+    expect(h.onSnooze).toHaveBeenCalledWith(mr, button);
+  });
+});

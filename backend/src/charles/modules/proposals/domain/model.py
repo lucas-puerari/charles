@@ -1,0 +1,366 @@
+"""Proposal aggregate: a decision an agent leaves to the user, as options to pick from and a chat.
+
+An agent calls ``charles propose`` instead of deciding alone. A proposal is about either a discussion thread on
+a provider (``kind`` is that provider, e.g. ``"gitlab"``: the thread URL given, parsed by the provider's adapter)
+or anything else the Charles run is doing (``kind="run"``: a task, a scheduled job; it needs the run, and may
+carry a link). The user answers in the console (an
+option, words, or both); Charles then continues the work: it resumes the CLI session that proposed it, in the
+same worktree, when it can, else it starts a new session with the proposal as context. The final message of that
+run goes back into the chat, and the agent closes the proposal with ``charles proposal resolve`` once done.
+
+States: ``open`` (waiting for the user) -> ``answered`` (a run works on the answer) -> ``open`` again when that run
+ends, until ``resolved``. ``key`` is what it is about, canonical: at most one active (not resolved) proposal per
+key (the ``ux_proposal_active_key`` index keeps it so, even for two runs proposing at once).
+"""
+
+from collections.abc import Mapping
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import PurePath
+import re
+from typing import Any
+
+from charles.core.exceptions import DomainValidationError
+from charles.core.exceptions import InvalidOperationError
+from charles.core.module.domain.model import BaseAggregateRoot
+from charles.modules.proposals.domain.events import ProposalResolved
+
+OPTIONS_MIN, OPTIONS_MAX = 2, 4
+LABEL_MAX, DETAIL_MAX = 300, 1000
+MESSAGE_MAX = 4000
+TITLE_MAX, REASON_MAX, URL_MAX = 500, 4000, 1000
+PROJECT_MAX = 300
+OPEN, ANSWERED, RESOLVED = "open", "answered", "resolved"
+ACTIVE = (OPEN, ANSWERED)
+_LINK = re.compile(r"^https?://\S+$")
+RUN = "run"
+
+
+@dataclass(frozen=True)
+class Thread:
+    """A provider's discussion thread, canonical: same thread, same ``key``, whatever the URL's tab or query.
+
+    ``source``: the provider kind whose adapter parsed it. ``ref``: what it is about (``group/project!iid``).
+    """
+
+    source: str
+    project: str
+    ref: str
+    url: str
+    key: str
+
+
+def one_line(value: str) -> str:
+    """``value`` on one line, spaces collapsed."""
+    return " ".join(value.split())
+
+
+def clean_options(options: Sequence[str | Mapping[str, Any]], recommended: int | None) -> list[dict[str, str | None]]:
+    """``[{label, detail}]`` from strings or mappings; ``recommended`` is an index into them.
+
+    Blank or repeated labels are refused, not dropped: dropping one would shift the recommended index.
+
+    Raises:
+        DomainValidationError: Wrong count, a blank, long or repeated label, or ``recommended`` out of range.
+    """
+    cleaned: list[dict[str, str | None]] = []
+    for raw in options:
+        label = raw if isinstance(raw, str) else str(raw.get("label") or "")
+        detail = None if isinstance(raw, str) else raw.get("detail")
+        label, detail = one_line(label), (str(detail).strip() or None) if detail is not None else None
+        if not label:
+            raise DomainValidationError("Every option needs a label")
+        if len(label) > LABEL_MAX or (detail is not None and len(detail) > DETAIL_MAX):
+            raise DomainValidationError(f"Keep a label under {LABEL_MAX} characters and its detail under {DETAIL_MAX}")
+        cleaned.append({"label": label, "detail": detail})
+    if not OPTIONS_MIN <= len(cleaned) <= OPTIONS_MAX:
+        raise DomainValidationError(f"Give {OPTIONS_MIN} to {OPTIONS_MAX} options")
+    labels = [o["label"].casefold() for o in cleaned if o["label"]]
+    if len(set(labels)) != len(labels):
+        raise DomainValidationError("Give options with different labels")
+    if recommended is not None and not 0 <= recommended < len(cleaned):
+        raise DomainValidationError(f"The recommended option must be between 1 and {len(cleaned)}")
+    return cleaned
+
+
+def clean_wording(title: str, reason: str) -> tuple[str, str]:
+    """The title on one line and the reason trimmed, both cut to their limits.
+
+    Raises:
+        DomainValidationError: Either is blank.
+    """
+    title, reason = one_line(title)[:TITLE_MAX], reason.strip()[:REASON_MAX]
+    if not title or not reason:
+        raise DomainValidationError("Give a title and a reason")
+    return title, reason
+
+
+@dataclass(frozen=True)
+class Subject:
+    """What a new proposal is about: a provider's thread, or a run's work (on the inbox item ``ref``, if any)."""
+
+    kind: str
+    key: str
+    ref: str
+    project: str
+    url: str | None
+    project_dir: str | None
+
+    @classmethod
+    def of(
+        cls,
+        url: str | None,
+        title: str,
+        *,
+        thread: Thread | None,
+        run: tuple[int, str] | None,
+        item: tuple[object, str | None, str | None] | None,
+    ) -> "Subject":
+        """The ``thread`` of ``url`` (parsed by its provider), else the run and its item.
+
+        ``run`` is ``(id, project_dir)``, ``item`` is ``(ref, project, url)``.
+
+        Raises:
+            DomainValidationError: A link that is neither http(s) nor short enough, or no thread and no run.
+        """
+        link = (url or "").strip() or None
+        if thread is not None:
+            return cls(thread.source, thread.key, thread.ref, thread.project, thread.url, run[1] if run else None)
+        if link is not None and (_LINK.match(link) is None or len(link) > URL_MAX):
+            raise DomainValidationError("Give an http(s) link, or the URL of a merge request or pull request thread")
+        if run is None:
+            raise DomainValidationError(
+                "Give the URL of a merge request or pull request thread, or propose from a Charles run (CHARLES_RUN_ID)"
+            )
+        run_id, project_dir = run
+        item_ref, item_project, item_url = item if item is not None else (None, None, None)
+        ref = item_ref if isinstance(item_ref, str) and item_ref else f"run-{run_id}"
+        project = item_project or PurePath(project_dir).name
+        key = f"run:{ref}:{one_line(title).casefold()}"
+        return cls(RUN, key, ref, project, link or item_url, project_dir)
+
+
+@dataclass(frozen=True)
+class ProposingRun:
+    """The run that proposes (``charles propose`` inside a Charles run), read by the caller.
+
+    ``proposal_id``: the proposal it continues (the user's answer it acts on). ``item``: ``(ref, project, url)``
+    of the inbox item it works on.
+    """
+
+    run_id: int
+    project_dir: str
+    proposal_id: int | None
+    item: tuple[object, str | None, str | None] | None
+
+
+@dataclass(frozen=True)
+class OriginRun:
+    """The run a proposal follows, read by the caller when the user answers.
+
+    ``resume_external_id``: its CLI session, when that can be resumed (its CLI can, its worktree is still there).
+    """
+
+    run_id: int
+    cli: str | None
+    model: str | None
+    effort: str | None
+    allowed_tools: tuple[str, ...]
+    agent_id: int | None
+    project_dir: str
+    worktree_path: str | None
+    resume_external_id: str | None
+
+
+@dataclass(frozen=True)
+class AnswerContext:
+    """What answering reads outside the module, read by the caller.
+
+    ``item_id``: the open inbox item with the proposal's ref (its row shows the session while it works).
+    ``clone``: the workspace clone of the thread's project, when the answer has no other folder to work in.
+    ``name`` and ``language``: who the agents work for. ``provider_tools``: the permission rules of the providers
+    turned on. ``workspace_folders`` and ``docs_page``: where the run may go, and the project documentation.
+    """
+
+    origin: OriginRun | None
+    item_id: int | None
+    clone: str | None
+    name: str
+    language: str
+    provider_tools: tuple[str, ...]
+    workspace_folders: tuple[str, ...]
+    docs_page: tuple[str, str, str] | None
+
+
+class Proposal(BaseAggregateRoot):
+    """A decision an agent left to the user, with options to pick from and the chat about it.
+
+    ``messages`` holds only what the user typed and the agent's final answers ({role, text, at}), the same
+    text that ends up in the thread: never transcript bodies. ``task_id``: the run that proposed it, then the one
+    that continues it (its session and worktree are resumed).
+    """
+
+    id: int | None
+
+    def __init__(  # ruff: ignore[too-many-arguments] - one argument per column, as stored
+        self,
+        *,
+        kind: str,
+        key: str,
+        ref: str,
+        project: str,
+        title: str,
+        reason: str,
+        created_at: datetime,
+        updated_at: datetime,
+        url: str | None = None,
+        project_dir: str | None = None,
+        options: list[dict[str, Any]] | None = None,
+        recommended: int | None = None,
+        status: str = OPEN,
+        messages: list[dict[str, Any]] | None = None,
+        task_id: int | None = None,
+        resolved_at: datetime | None = None,
+    ) -> None:
+        """A proposal as stored; use :meth:`open` for a new one."""
+        super().__init__()
+        self.id = None
+        self.kind, self.key, self.ref, self.project = kind, key, ref, project
+        self.url, self.project_dir = url, project_dir
+        self.title, self.reason = title, reason
+        self.options = options if options is not None else []
+        self.recommended, self.status = recommended, status
+        self.messages = messages if messages is not None else []
+        self.task_id = task_id
+        self.created_at, self.updated_at, self.resolved_at = created_at, updated_at, resolved_at
+
+    @classmethod
+    def open(  # ruff: ignore[too-many-arguments]
+        cls,
+        subject: Subject,
+        *,
+        title: str,
+        reason: str,
+        options: list[dict[str, str | None]],
+        recommended: int | None,
+        task_id: int | None,
+        at: datetime,
+    ) -> "Proposal":
+        """A new proposal waiting for the user, on ``subject``."""
+        return cls(
+            kind=subject.kind,
+            key=subject.key,
+            ref=subject.ref,
+            project=subject.project[:PROJECT_MAX],
+            url=subject.url,
+            project_dir=subject.project_dir,
+            title=title,
+            reason=reason,
+            options=list(options),
+            recommended=recommended,
+            status=OPEN,
+            messages=[],
+            task_id=task_id,
+            created_at=at,
+            updated_at=at,
+        )
+
+    # ------------------------------------------------------------------ reads
+
+    @property
+    def is_active(self) -> bool:
+        """Waiting for the user, or for the run working on the answer."""
+        return self.status in ACTIVE
+
+    def continued_by(self, run_id: int) -> bool:
+        """Is ``run_id`` the run working on this active proposal (proposing again without a thread asks here)?"""
+        return self.is_active and self.task_id == run_id
+
+    @property
+    def answer_title(self) -> str:
+        """The title of the run that acts on the answer."""
+        return f"Your call: {self.title}" if self.kind == RUN else f"Your call: {self.ref} {self.title}"
+
+    # ----------------------------------------------------------------- writes
+
+    def revise(  # ruff: ignore[too-many-arguments]
+        self,
+        *,
+        title: str,
+        reason: str,
+        options: list[dict[str, str | None]],
+        recommended: int | None,
+        run: tuple[int, str] | None,
+        url: str | None,
+        at: datetime,
+    ) -> None:
+        """Proposed again on the same subject: new wording and options, from ``run`` ``(id, project_dir)``.
+
+        Raises:
+            InvalidOperationError: Answered, and the proposing run is not the one working on the answer.
+        """
+        if self.status == ANSWERED:
+            if run is None or run[0] != self.task_id:
+                raise InvalidOperationError("This proposal was answered and a session is working on it")
+            self.status = OPEN  # the session working on the answer asks again, with new options
+        self.title, self.reason, self.options, self.recommended = title, reason, list(options), recommended
+        if run is not None:
+            self.task_id, self.project_dir = run
+        if url:
+            self.url = url
+        self.updated_at = at
+
+    def answer_message(self, *, text: str | None, option: int | None) -> str:
+        """What the user answered, as it goes into the chat: the option picked, then the words.
+
+        Raises:
+            InvalidOperationError: Not waiting for an answer (already answered, maybe from another tab).
+            DomainValidationError: Neither an option nor text, or an option out of range.
+        """
+        if self.status != OPEN:
+            raise InvalidOperationError("This proposal is not waiting for an answer")
+        words = (text or "").strip()
+        if option is not None and not 0 <= option < len(self.options):
+            raise DomainValidationError(f"Pick an option between 1 and {len(self.options)}")
+        if option is None and not words:
+            raise DomainValidationError("Pick an option or write an answer")
+        picked = f"Option {option + 1}: {self.options[option]['label']}" if option is not None else ""
+        return "\n".join(part for part in (picked, words) if part)
+
+    def answered(self, message: str, *, option: int | None, at: datetime) -> None:
+        """The user's answer goes into the chat."""
+        self.say("user", message, at, option=option)
+
+    def handed_to(self, run_id: int, at: datetime) -> None:
+        """The run acting on the answer is queued: it is the one the proposal follows now."""
+        self.task_id, self.status, self.updated_at = run_id, ANSWERED, at
+
+    def run_ended(self, run_id: int | None, output: str | None, *, ok: bool, at: datetime) -> None:
+        """The run's final message goes into the chat; back to the user unless resolved meanwhile."""
+        text = (output or "").strip() or "(no message)"
+        self.say("agent", text if ok else f"The session failed:\n{text}", at, run_id=run_id)
+        if self.status == ANSWERED:
+            self.status = OPEN
+        self.updated_at = at
+
+    def resolve(self, *, summary: str | None, by: str, at: datetime) -> None:
+        """Close it: the agent handled it, the user dismissed it, or Charles saw its item leave the inbox."""
+        if self.status == RESOLVED:
+            return
+        if summary and summary.strip():
+            self.say(by, summary.strip(), at)
+        self.status, self.resolved_at = RESOLVED, at
+        self.updated_at = at
+        if self.id is not None:
+            self.events.append(ProposalResolved(proposal_id=self.id, task_id=self.task_id))
+
+    def say(self, role: str, text: str, at: datetime, **extra: Any) -> None:  # ruff: ignore[any-type]
+        """Add a message to the chat, cut to ``MESSAGE_MAX``.
+
+        An agent's answer is the end of its output: its tail is kept. What the user wrote: its head.
+        """
+        if len(text) > MESSAGE_MAX:
+            text = "…" + text[-(MESSAGE_MAX - 1) :] if role == "agent" else text[: MESSAGE_MAX - 1] + "…"
+        message = {"role": role, "text": text, "at": at.isoformat(), **extra}
+        self.messages = [*self.messages, message]  # a new list: JSON columns track assignment, not mutation

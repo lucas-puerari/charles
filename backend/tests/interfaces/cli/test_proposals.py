@@ -1,0 +1,58 @@
+"""``charles propose`` and ``charles proposal ...``: what they send to the API and print."""
+
+from charles.integrations.agent_cli import launcher
+from charles.interfaces.cli import main as cli
+from charles.interfaces.cli.client import Client
+from tests.utils.proposals import OPTIONS
+from tests.utils.proposals import URL
+
+
+def body(**over):
+    return {"url": URL, "title": "Rollout", "reason": "Needs your call", "options": OPTIONS} | over
+
+
+def test_cli(settings, monkeypatch, capsys):
+    monkeypatch.setattr(cli, "get_settings", lambda: settings)
+    sent = []
+
+    def request(_self, method, path, payload=None):
+        sent.append((method, path, payload))
+        if path == "/api/proposals" and method == "GET":
+            return [{"id": 3, "status": "open", "ref": "g/app!7", "title": "Rollout"}]
+        return {"id": 3, "status": "resolved" if "resolve" in path else "open"}
+
+    monkeypatch.setattr(Client, "request", request)
+    monkeypatch.setenv(launcher.RUN_ENV, "12")
+    args = [
+        "propose",
+        URL,
+        "--title",
+        "Rollout",
+        "--reason",
+        "why",
+        "--option",
+        "Rename to Config::load",
+        "--option",
+        "B :: slower, but safe",
+        "--recommend",
+        "2",
+    ]
+    assert cli.main(args) == 0
+    options = [{"label": "Rename to Config::load", "detail": None}, {"label": "B", "detail": "slower, but safe"}]
+    assert sent[-1][2] == body(title="Rollout", reason="why", options=options, recommended=2, run_id=12)
+    assert cli.main([a for a in args if a != URL]) == 0  # inside a run, no URL: the run's own decision
+    assert sent[-1][2]["url"] is None
+    monkeypatch.setenv(launcher.RUN_ENV, "")
+    assert cli.main([*args, "--json"]) == 0
+    assert sent[-1][2]["run_id"] is None
+    calls = len(sent)
+    assert cli.main([a for a in args if a != URL]) == 2  # outside a run a thread URL is needed
+    assert len(sent) == calls
+    assert cli.main(["proposal", "list"]) == 0
+    assert cli.main(["proposal", "list", "--json"]) == 0
+    assert cli.main(["proposal", "resolve", "3", "--summary", "Fixed in abc"]) == 0
+    assert sent[-1] == ("POST", "/api/proposals/3/resolve", {"summary": "Fixed in abc", "by": "agent"})
+    out = capsys.readouterr().out
+    assert "proposal 3 (open)" in out
+    assert "3 open     g/app!7 Rollout" in out
+    assert "proposal 3 resolved" in out

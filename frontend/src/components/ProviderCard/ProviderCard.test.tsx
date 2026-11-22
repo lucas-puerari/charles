@@ -1,0 +1,469 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+
+import type { ProviderOut } from "@/lib/api";
+
+import { ProviderCard, providerStatus, workspaceOf } from "@/components/ProviderCard";
+import { requestBody, requestUrl } from "@/test-utils/fetch";
+
+const provider = (over: Partial<ProviderOut> = {}): ProviderOut => ({
+  kind: "gitlab",
+  name: "GitLab",
+  category: "code_host",
+  cli: "glab",
+  description: "Merge requests and issues.",
+  install_hint: "brew install glab",
+  login_hint: "glab auth login",
+  cli_status: {
+    installed: true,
+    path: "/opt/homebrew/bin/glab",
+    version: "glab 1.50",
+    authenticated: true,
+    account: "lucas",
+    error: null,
+    hosts: [],
+    checked_at: null,
+  },
+  config: {},
+  config_problem: null,
+  enabled: false,
+  active: false,
+  poll_seconds: 300,
+  last_sync_at: null,
+  last_error: null,
+  open_items: 0,
+  rate_limit: "1000/h",
+  rate_used: 12,
+  rate_env: "CHARLES_RATE_LIMIT_GITLAB",
+  brand: (over.kind ?? "gitlab").startsWith("notion") ? "notion" : (over.kind ?? "gitlab"),
+  // The backend names the workspace from the provider's settings (see ``Provider.workspace``).
+  workspace: [over.config?.host, over.config?.source_title, over.config?.root_page_title].find((v): v is string => typeof v === "string") ?? null,
+  ...over,
+});
+
+type Handler = (url: string, init?: RequestInit) => unknown;
+
+function mockFetch(handler: Handler) {
+  const calls: { url: string; method: string; body: unknown }[] = [];
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const url = requestUrl(input);
+    calls.push({
+      url,
+      method: init?.method ?? "GET",
+      body: requestBody(init) ?? undefined,
+    });
+    const out = handler(url, init);
+    return out instanceof Response
+      ? out
+      : new Response(JSON.stringify(out ?? {}), { status: 200 });
+  });
+  return calls;
+}
+
+function renderCard(p: ProviderOut) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={client}>
+      <ProviderCard p={p} />
+    </QueryClientProvider>,
+  );
+}
+
+describe("providerStatus", () => {
+  it("says whether the provider is set up, never whether it is on", () => {
+    expect(providerStatus(provider({ active: true, enabled: true }), true).label).toBe("Ready");
+    expect(providerStatus(provider({ active: false, enabled: false }), true).label).toBe("Ready");
+    expect(providerStatus(provider({ active: false, enabled: false }), false).label).toBe("Needs setup");
+    expect(providerStatus(provider({ active: false, enabled: true }), true).label).toBe("Needs setup");
+  });
+});
+
+describe("ProviderCard", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("can be turned on when the CLI is installed and logged in", async () => {
+    const calls = mockFetch(() => provider({ enabled: true, active: true }));
+    renderCard(provider());
+    expect(screen.getByText(/CLI installed \(glab 1.50\)/)).toBeInTheDocument();
+    expect(screen.getByText("Logged in as lucas")).toBeInTheDocument();
+    expect(screen.getByText("GitLab")).toBeInTheDocument();
+    expect(screen.getByText(/12 of 1000\/h calls used/)).toBeInTheDocument();
+    expect(screen.getByText("CHARLES_RATE_LIMIT_GITLAB")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("switch", { name: "Activate Code · GitLab" }));
+    await waitFor(() =>
+      expect(calls[0]).toMatchObject({
+        url: "/api/providers/gitlab",
+        method: "PATCH",
+        body: { enabled: true },
+      }),
+    );
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Check every" }));
+    fireEvent.click(await screen.findByRole("option", { name: "10 min" }));
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) =>
+            c.method === "PATCH" &&
+            (c.body as { poll_seconds?: number }).poll_seconds === 600,
+        ),
+      ).toBe(true),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+    await waitFor(() =>
+      expect(calls.some((c) => c.url === "/api/providers/gitlab/check")).toBe(
+        true,
+      ),
+    );
+  });
+
+  it("explains what is missing and stays off", () => {
+    renderCard(
+      provider({
+        cli_status: {
+          ...provider().cli_status,
+          installed: false,
+          authenticated: false,
+          version: null,
+          error: "glab is not installed",
+        },
+      }),
+    );
+    expect(screen.getByText("brew install glab")).toBeInTheDocument();
+    expect(screen.getByText("glab auth login")).toBeInTheDocument();
+    expect(
+      screen.getByRole("switch", { name: "Activate Code · GitLab" }),
+    ).toBeDisabled();
+  });
+
+  it("shows login errors and non-brew install hints", () => {
+    renderCard(
+      provider({
+        kind: "notion_tasks",
+        category: "tasks",
+        name: "Notion",
+        cli: "ntn",
+        install_hint: "Install ntn, the Notion CLI",
+        login_hint: "ntn login",
+        cli_status: {
+          ...provider().cli_status,
+          installed: false,
+          authenticated: false,
+          error: "x",
+        },
+        config_problem: "Choose the task database and the statuses to follow",
+      }),
+    );
+    expect(screen.getByText(/Install ntn, the Notion CLI/)).toBeInTheDocument();
+    expect(screen.getByText(/Choose the task database/)).toBeInTheDocument();
+    const st = provider().cli_status;
+    renderCard(
+      provider({
+        cli_status: { ...st, authenticated: false, error: "HTTP 401" },
+      }),
+    );
+    expect(screen.getByText("HTTP 401")).toBeInTheDocument();
+  });
+
+  it("active card syncs and shows errors", async () => {
+    const calls = mockFetch((url) =>
+      url.endsWith("/sync")
+        ? new Response(JSON.stringify({ detail: "glab: timeout" }), {
+            status: 502,
+          })
+        : {},
+    );
+    renderCard(
+      provider({
+        enabled: true,
+        active: true,
+        open_items: 3,
+        last_error: "rate limited",
+        last_sync_at: null,
+        rate_limit: null,
+      }),
+    );
+    expect(screen.getByText(/Rate limit: off/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("combobox", { name: "Check every" }),
+    ).toHaveTextContent("5 min");
+    expect(screen.getByText(/3 open/)).toBeInTheDocument();
+    expect(screen.getByText("rate limited")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Sync now" }));
+    expect(await screen.findByText("glab: timeout")).toBeInTheDocument();
+    expect(calls[0]!.url).toBe("/api/providers/gitlab/sync");
+  });
+
+  it("lets you pick the GitLab host", async () => {
+    const calls = mockFetch(() => ({}));
+    const st = provider().cli_status;
+    renderCard(
+      provider({
+        kind: "gitlab",
+        name: "GitLab",
+        cli: "glab",
+        cli_status: { ...st, hosts: ["a.example", "b.example"] },
+      }),
+    );
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "GitLab host" }));
+    fireEvent.click(await screen.findByRole("option", { name: "b.example" }));
+    await waitFor(() =>
+      expect(calls[0]!.body).toEqual({ config: { host: "b.example" } }),
+    );
+  });
+
+  it("sets the dependency bots of a code host, GitHub included", async () => {
+    const calls = mockFetch((_url, init) => (init?.method === "PATCH" ? provider() : {}));
+    const st = provider().cli_status;
+    renderCard(
+      provider({
+        kind: "github",
+        name: "GitHub",
+        cli: "gh",
+        config: { bot_authors: ["renovate", "ci-bot"] },
+        cli_status: { ...st, hosts: ["github.com"] },
+      }),
+    );
+    expect(screen.getByRole("img", { name: "GitHub" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "GitHub host" })).toHaveTextContent("github.com");
+    const bots = screen.getByRole("textbox", { name: "Dependency bots" });
+    expect(bots).toHaveValue("renovate, ci-bot");
+    fireEvent.blur(bots); // unchanged: nothing saved
+    fireEvent.change(bots, { target: { value: " renovate " } });
+    fireEvent.blur(bots);
+    await waitFor(() => expect(calls.map((c) => c.body)).toEqual([{ config: { bot_authors: "renovate" } }]));
+  });
+
+  it("reads dependency bots saved as one line", () => {
+    mockFetch(() => ({}));
+    renderCard(provider({ config: { bot_authors: "renovate, dependabot" } }));
+    expect(screen.getByRole("textbox", { name: "Dependency bots" })).toHaveValue("renovate, dependabot");
+  });
+
+  it("configures Notion from pickers", async () => {
+    const calls = mockFetch((url, init) => {
+      if (url === "/api/providers/notion/sources")
+        return [
+          { id: "ds1", title: "Tasks" },
+          { id: "aaaa1111-0000", title: "Untitled" },
+          { id: "bbbb2222-0000", title: "Untitled" },
+        ];
+      if (url === "/api/providers/notion/sources/ds1")
+        return [
+          { name: "Status", type: "status", options: ["To do", "Doing"] },
+          { name: "Stage", type: "select", options: ["A"] },
+          { name: "Owner", type: "people", options: [] },
+        ];
+      return init?.method === "PATCH" ? {} : undefined;
+    });
+    const notion = provider({
+      kind: "notion_tasks",
+      name: "Notion",
+      cli: "ntn",
+      config: {
+        source_id: "ds1",
+        status_property: "Status",
+        statuses: ["To do"],
+      },
+    });
+    renderCard(notion);
+    expect(await screen.findByDisplayValue("Tasks")).toBeInTheDocument();
+    const errors = vi.spyOn(console, "error");
+    fireEvent.mouseDown(
+      screen.getByRole("combobox", { name: "Task database" }),
+    );
+    expect(
+      await screen.findByRole("option", { name: /aaaa1111/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("option", { name: /bbbb2222/ }),
+    ).toBeInTheDocument();
+    expect(
+      errors.mock.calls.some((c) => String(c[0]).includes("same key")),
+    ).toBe(false);
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Task database" }), {
+      key: "Escape",
+    });
+    const patches = () =>
+      calls.filter((c) => c.method === "PATCH").map((c) => c.body);
+
+    fireEvent.mouseDown(
+      await screen.findByRole("combobox", { name: "Status property" }),
+    );
+    fireEvent.click(await screen.findByRole("option", { name: "Stage" }));
+    await waitFor(() =>
+      expect(patches()).toContainEqual({
+        config: {
+          status_property: "Stage",
+          status_type: "select",
+          statuses: [],
+        },
+      }),
+    );
+
+    const statuses = screen.getByRole("combobox", {
+      name: "Statuses that need attention",
+    });
+    fireEvent.mouseDown(statuses);
+    fireEvent.click(await screen.findByRole("option", { name: "Doing" }));
+    await waitFor(() =>
+      expect(patches()).toContainEqual({
+        config: {
+          status_property: "Status",
+          status_type: "status",
+          statuses: ["To do", "Doing"],
+        },
+      }),
+    );
+
+    fireEvent.mouseDown(
+      screen.getByRole("combobox", { name: /Assigned to me via/ }),
+    );
+    fireEvent.click(await screen.findByRole("option", { name: "Owner" }));
+    await waitFor(() =>
+      expect(patches()).toContainEqual({
+        config: { assignee_property: "Owner" },
+      }),
+    );
+
+    const db = screen.getByRole("combobox", { name: "Task database" });
+    fireEvent.mouseDown(db);
+    const listbox = await screen.findByRole("listbox");
+    fireEvent.click(within(listbox).getByText("Tasks"));
+    fireEvent.change(db, { target: { value: "" } });
+    fireEvent.keyDown(db, { key: "Escape" });
+  });
+});
+
+describe("Notion Docs card", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("needs a root page and picks it by search", async () => {
+    const calls = mockFetch((url, init) => {
+      if (url.startsWith("/api/providers/notion/pages"))
+        return [{ id: "p1", title: "Engineering", url: "https://n/p1" }];
+      return init?.method === "PATCH" ? {} : undefined;
+    });
+    renderCard(
+      provider({
+        kind: "notion_docs",
+        category: "docs",
+        name: "Notion",
+        cli: "ntn",
+        config_problem: "Choose the root page of the documentation",
+      }),
+    );
+    expect(screen.getByRole("img", { name: "Notion" })).toBeInTheDocument();
+    expect(
+      screen.getByText("Choose the root page of the documentation"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("switch", { name: "Activate Documentation · Notion" }),
+    ).toBeDisabled();
+    const box = screen.getByRole("combobox", {
+      name: "Documentation root page",
+    });
+    fireEvent.change(box, { target: { value: "eng" } });
+    fireEvent.click(await screen.findByRole("option", { name: /Engineering/ }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({
+        config: {
+          root_page_id: "p1",
+          root_page_title: "Engineering",
+          root_page_url: "https://n/p1",
+        },
+      }),
+    );
+    expect(
+      calls.some((c) => c.url === "/api/providers/notion/pages?q=eng"),
+    ).toBe(true);
+  });
+
+  it("shows the chosen root page and syncs comment threads when active", () => {
+    mockFetch(() => []);
+    renderCard(
+      provider({
+        kind: "notion_docs",
+        category: "docs",
+        name: "Notion",
+        enabled: true,
+        active: true,
+        config: {
+          root_page_id: "p1",
+          root_page_title: "Engineering",
+          root_page_url: "https://n/p1",
+        },
+      }),
+    );
+    expect(screen.getByText("Workspace: Engineering")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Sync now" }),
+    ).toBeInTheDocument();
+    expect(screen.getByDisplayValue("Engineering")).toBeInTheDocument();
+  });
+});
+
+describe("Check every", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("keeps an unusual interval selectable", () => {
+    mockFetch(() => ({}));
+    renderCard(provider({ poll_seconds: 45 }));
+    expect(
+      screen.getByRole("combobox", { name: "Check every" }),
+    ).toHaveTextContent("45 s");
+  });
+});
+
+describe("Pending checks", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  /** Holds every request until `release` is called. */
+  function holdFetch() {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
+      await held;
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+    return () => release();
+  }
+
+  it("shows a sync in progress", async () => {
+    const release = holdFetch();
+    renderCard(provider({ enabled: true, active: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Sync now" }));
+    expect(await screen.findByRole("button", { name: "Syncing..." })).toBeDisabled();
+    release();
+    expect(await screen.findByRole("button", { name: "Sync now" })).toBeEnabled();
+  });
+
+  it("shows a check in progress", async () => {
+    const release = holdFetch();
+    renderCard(provider());
+    fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+    expect(await screen.findByRole("button", { name: "Checking..." })).toBeDisabled();
+    release();
+    expect(await screen.findByRole("button", { name: "Check again" })).toBeEnabled();
+  });
+});
+
+describe("Other providers", () => {
+  it("shows the CLI without a version and asks for a workspace it cannot name", () => {
+    const st = provider().cli_status;
+    const other = provider({ kind: "jira", name: "Jira", cli: "jira", cli_status: { ...st, version: null } });
+    expect(workspaceOf(other)).toBeNull();
+    renderCard(other);
+    expect(screen.getByText("CLI installed")).toBeInTheDocument();
+    expect(screen.getByText("Choose the workspace")).toBeInTheDocument();
+  });
+});

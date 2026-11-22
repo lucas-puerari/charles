@@ -1,0 +1,91 @@
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+
+import { ScheduleDialog } from "@/components/ScheduleDialog";
+import { AGENT, SCHEDULE, mockAgentsApi } from "@/test-utils/agents";
+import { typeIn, wrap } from "@/test-utils/render";
+
+afterEach(() => vi.restoreAllMocks());
+
+describe("ScheduleDialog", () => {
+  it("schedules an agent every few hours", async () => {
+    const sent = mockAgentsApi();
+    const onClose = vi.fn();
+    wrap(<ScheduleDialog schedule={null} onClose={onClose} />);
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    fireEvent.mouseDown(await screen.findByRole("combobox", { name: /Agent/ }));
+    fireEvent.click(await screen.findByRole("option", { name: "Nightly" }));
+    typeIn(/^Interval/, "2");
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: /Unit/ }));
+    fireEvent.click(await screen.findByRole("option", { name: "minutes" }));
+    expect(
+      screen.getByText("Between 5 minutes and 7 days"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: /Unit/ }));
+    fireEvent.click(await screen.findByRole("option", { name: "hours" }));
+    fireEvent.click(screen.getByRole("button", { name: "6 h" }));
+    fireEvent.click(screen.getByRole("button", { name: "Every interval" })); // already chosen: stays
+    expect(screen.getByText(/every 6 h/)).toBeInTheDocument();
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: /Unit/ }));
+    fireEvent.click(await screen.findByRole("option", { name: "hours" }));
+    typeIn(/^Interval/, "2");
+    fireEvent.click(screen.getByRole("switch"));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(sent[0]).toEqual({
+      method: "POST",
+      url: "/api/schedules",
+      body: { agent_id: 3, every_minutes: 120, daily_at: null, enabled: false },
+    });
+  });
+
+  it("edits the daily time, and asks for an agent first when there is none", async () => {
+    const sent = mockAgentsApi();
+    const onClose = vi.fn();
+    wrap(<ScheduleDialog schedule={SCHEDULE} onClose={onClose} />);
+    expect(
+      screen.getByRole("heading", { name: "Edit schedule of Nightly" }),
+    ).toBeInTheDocument();
+    typeIn(/^Time/, "03:15");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(sent[0]).toMatchObject({
+      method: "PUT",
+      url: "/api/schedules/8",
+      body: { daily_at: "03:15", every_minutes: null },
+    });
+
+    vi.restoreAllMocks();
+    mockAgentsApi({ agents: [] });
+    wrap(<ScheduleDialog schedule={null} onClose={() => {}} />);
+    expect(
+      await screen.findByText(/Create an agent first/),
+    ).toBeInTheDocument();
+  });
+
+  it("switches between interval and daily time", async () => {
+    mockAgentsApi();
+    wrap(<ScheduleDialog schedule={null} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Once a day" }));
+    fireEvent.click(screen.getByRole("button", { name: "18:00" }));
+    expect(screen.getByLabelText(/^Time/)).toHaveValue("18:00");
+    typeIn(/^Time/, "");
+    expect(screen.getByText("A time of day, HH:MM")).toBeInTheDocument();
+  });
+
+  it("shows the setup of the chosen agent: prompt, CLI, model and effort", async () => {
+    mockAgentsApi({ agents: [AGENT, { ...AGENT, id: 4, name: "Tuned", model: "anthropic/claude-opus-5-5", effort: "high" }] });
+    wrap(<ScheduleDialog schedule={null} onClose={() => {}} />);
+    fireEvent.mouseDown(await screen.findByRole("combobox", { name: /Agent/ }));
+    fireEvent.click(await screen.findByRole("option", { name: "Nightly" }));
+    const setup = () => within(screen.getByLabelText("Agent setup"));
+    expect(setup().getByText("Default model")).toBeInTheDocument();
+    expect(setup().getByText("Default effort")).toBeInTheDocument();
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: /Agent/ }));
+    fireEvent.click(await screen.findByRole("option", { name: "Tuned" }));
+    expect(setup().getByRole("link", { name: "Open prompt Deps" })).toHaveAttribute("href", "/prompts?id=5");
+    expect(setup().getByText("claude")).toBeInTheDocument();
+    expect(setup().getByText("Opus 5.5")).toBeInTheDocument();
+    expect(setup().getByText("Effort high")).toBeInTheDocument();
+  });
+});

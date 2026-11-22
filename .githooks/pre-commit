@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Runs `make <side>-check` (lint + tests at 100% coverage) for each side the commit touches.
+# Installed by `make hooks` (part of `make install`). Skip once with `git commit --no-verify`.
+#
+# It checks the working tree, not only the staged content: commit what you tested.
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+
+staged="$(git diff --cached --name-only --diff-filter=ACMRD)"
+[ -z "$staged" ] && exit 0
+
+backend=false
+frontend=false
+while IFS= read -r path; do
+  case "$path" in
+    backend/*) backend=true ;;
+    frontend/*) frontend=true ;;
+    *.md | .doc/*) ;;                         # docs only: nothing to check
+    *) backend=true; frontend=true ;;          # Makefile, hooks, root config: check both
+  esac
+done <<< "$staged"
+
+if $backend; then
+  echo "pre-commit: backend lint + tests" >&2
+  make --no-print-directory backend-check
+fi
+if $frontend; then
+  echo "pre-commit: frontend lint + tests" >&2
+  make --no-print-directory frontend-check
+fi

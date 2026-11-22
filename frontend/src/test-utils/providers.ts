@@ -1,0 +1,36 @@
+import type { ProviderOut } from "@/lib/api";
+
+/** A provider as ``/api/providers`` lists it; Notion tasks by default, with ``config`` to set its settings. */
+export const provider = (over: Partial<ProviderOut> = {}): ProviderOut => ({
+  kind: "notion_tasks",
+  name: "Notion tasks",
+  category: "tasks",
+  cli: "ntn",
+  description: "Tasks of a Notion database.",
+  install_hint: "",
+  login_hint: "",
+  cli_status: {
+    installed: true,
+    path: "/bin/ntn",
+    version: null,
+    authenticated: true,
+    account: null,
+    error: null,
+    hosts: [],
+    checked_at: null,
+  },
+  config: {},
+  config_problem: null,
+  enabled: true,
+  active: true,
+  poll_seconds: 300,
+  last_sync_at: null,
+  last_error: null,
+  open_items: 0,
+  rate_limit: null,
+  rate_used: 0,
+  rate_env: "",
+  brand: "notion",
+  workspace: null,
+  ...over,
+});
