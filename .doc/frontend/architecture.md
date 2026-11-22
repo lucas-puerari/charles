@@ -7,7 +7,7 @@ locally for one user, and the platform does the authentication.
 
 ## How it runs
 
-- **Production:** `npm run build` makes a static export (`output: "export"` in `next.config.ts`). `make frontend-build`
+- **Production:** `npm run build` makes a static export (`output: "export"` in `next.config.ts`). `make build`
   copies it into `backend/src/charles/static`, and `charles serve` serves it on the same origin as the API. There is
   no Node server, no server components and no proxy. The API authenticates the browser with the `charles_token`
   HttpOnly cookie, which the platform sets when it serves the page.
@@ -134,5 +134,5 @@ npx vitest run        # or `npm test` for coverage
 npm run build         # the static export must build
 ```
 
-From the repo root: `make frontend-lint`, `make frontend-test`, `make frontend-build` (the export, copied into the Python
-package), or `make check` and `make build` for both sides.
+From the repo root: `make frontend-check` (lint and tests), `make check` for both sides, and `make build` (the export,
+copied into the Python package).
