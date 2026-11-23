@@ -4,6 +4,7 @@ from typing import Any
 from typing import cast
 
 from fastapi import APIRouter
+from fastapi import BackgroundTasks
 from fastapi import Request
 from fastapi import Response
 from fastapi import status
@@ -118,8 +119,14 @@ def item_statuses(item_id: int, request: Request) -> list[str]:
 
 
 @router.post("/{item_id}/actions/{action}")
-def run_action(item_id: int, action: str, body: ActionIn, request: Request, bus: MessageBusDep) -> ItemOut:
-    """Approve, merge, change status or reply, through the provider's CLI; then refresh that provider."""
+def run_action(
+    item_id: int, action: str, body: ActionIn, request: Request, bus: MessageBusDep, background: BackgroundTasks
+) -> ItemOut:
+    """Approve, merge, change status or reply, through the provider's CLI; then refresh that provider.
+
+    The refresh runs after the answer: a whole provider sync takes from seconds to minutes, and the write is
+    done once the CLI returned. The item comes back as it was before the refresh; the inbox polls the rest.
+    """
     database = get_database(request)
     kind, config = _provider_of(database, item_id)
     bus.handle(
@@ -128,7 +135,7 @@ def run_action(item_id: int, action: str, body: ActionIn, request: Request, bus:
         )
     )
     if kind:
-        sync_provider(database, bus, kind, request.app.state.integration_factory)
+        background.add_task(sync_provider, database, bus, kind, request.app.state.integration_factory)
     return _read(database, item_id)
 
 

@@ -202,7 +202,9 @@ def test_endpoint(client, calls):
     FAKE_ITEMS["gitlab"] = []  # approved: the provider stops reporting it
     out = client.post(f"/api/inbox/{listed['id']}/actions/approve", json={})
     assert out.status_code == 200
-    assert out.json()["state"] == "done"
+    assert out.json()["state"] == "open"  # the answer does not wait for the refresh
+    # The refresh ran after the answer: the provider no longer reports it, so it is done.
+    assert client.get("/api/inbox").json()["items"] == []
     assert calls[0][0][3] == "gitlab.example"  # the detected host is used
     bad = client.post(f"/api/inbox/{listed['id']}/actions/merge", json={})
     assert bad.status_code == 400
