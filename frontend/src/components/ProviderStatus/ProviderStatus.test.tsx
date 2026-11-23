@@ -48,6 +48,16 @@ describe("ProviderStatus", () => {
     expect(screen.queryByRole("button", { name: /Tasks · Notion/ })).toBeNull();
     fireEvent.click(gitlab);
     await waitFor(() => expect(calls.some((c) => c.url === "/api/providers/gitlab/sync" && c.method === "POST")).toBe(true));
+    expect(await screen.findByText("Code · GitLab synced")).toBeInTheDocument();
+  });
+
+  it("does not say a sync worked when it failed: the chip shows it", async () => {
+    const calls = mockFetch((url) => (url === "/api/providers" ? groups() : provider({ last_error: "glab: 401" })));
+    wrap(<ProviderStatus />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Code · GitLab: synced / }));
+    await waitFor(() => expect(calls.some((c) => c.url === "/api/providers/gitlab/sync")).toBe(true));
+    await waitFor(() => expect(calls.filter((c) => c.url === "/api/providers").length).toBeGreaterThan(1));
+    expect(screen.queryByText(/synced$/)).toBeNull();
   });
 
   it("shows a check in progress", async () => {
@@ -99,8 +109,9 @@ describe("ProviderAlerts", () => {
     const release = holdSync();
     wrap(<ProviderAlerts />);
     fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
-    expect(await screen.findByRole("button", { name: "Checking…" })).toBeDisabled();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Retry" })).toBeDisabled());
+    expect(screen.getByRole("progressbar")).toBeInTheDocument();
     release();
-    expect(await screen.findByRole("button", { name: "Retry" })).toBeEnabled();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled());
   });
 });

@@ -45,6 +45,14 @@ describe("Schedule page", () => {
       { method: "PUT", url: "/api/schedules/8", body: { agent_id: 3, every_minutes: null, daily_at: "02:00", enabled: false } },
     ]);
     await waitFor(() => expect(calls.filter((c) => c.url === "/api/schedules").length).toBe(listed + 1));
+    expect(await screen.findByText("Schedule turned off")).toBeInTheDocument();
+  });
+
+  it("says a paused schedule is on again", async () => {
+    mockSchedulesApi(undefined, [{ ...SCHEDULE, enabled: false }]);
+    wrap(<SchedulePage />);
+    fireEvent.click(await screen.findByRole("switch", { name: "Schedule of Nightly active" }));
+    expect(await screen.findByText("Schedule turned on")).toBeInTheDocument();
   });
 
   it("shows why a switch could not be saved", async () => {

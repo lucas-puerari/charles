@@ -1,7 +1,7 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 
 import { ProfileSettings } from "@/components/ProfileSettings";
+import { wrap } from "@/test-utils/render";
 import { requestBody } from "@/test-utils/fetch";
 
 function mockApi(fail = false) {
@@ -19,11 +19,7 @@ function mockApi(fail = false) {
 }
 
 function renderCard() {
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <ProfileSettings />
-    </QueryClientProvider>,
-  );
+  wrap(<ProfileSettings />);
 }
 
 describe("ProfileSettings", () => {

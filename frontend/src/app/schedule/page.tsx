@@ -23,6 +23,7 @@ export default function SchedulePage() {
   const toggle = useMutation({
     mutationFn: ({ s, enabled }: { s: ScheduleOut; enabled: boolean }) =>
       api.updateSchedule(s.id, { agent_id: s.agent_id, every_minutes: s.every_minutes, daily_at: s.daily_at, enabled }),
+    meta: { success: (_data, v) => ((v as { enabled: boolean }).enabled ? "Schedule turned on" : "Schedule turned off") },
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["schedules"] }),
   });
 
@@ -39,7 +40,6 @@ export default function SchedulePage() {
         workspace, and each run shows up in Sessions.
       </PageHeader>
       {error && <Alert severity="error">{error.message}</Alert>}
-      {toggle.error && <Alert severity="error">{toggle.error.message}</Alert>}
       {data && (
         <SchedulesTable
           schedules={data}
