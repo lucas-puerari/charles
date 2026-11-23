@@ -331,7 +331,8 @@ export function Shell({ children }: { children: ReactNode }) {
         {/* Pages use the whole width next to the menu: tables fill it, card grids add columns. */}
         <Box>
           {/* The page title sits in the page itself, with no bar around it. */}
-          <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 3 }}>
+          {/* Flex gap, not margins: the menu button is hidden on desktop and must not push the title right. */}
+          <Stack direction="row" alignItems="center" spacing={1} useFlexGap sx={{ mb: 3 }}>
             <IconButton edge="start" aria-label="Open menu" onClick={() => setMobileOpen(true)} sx={{ display: { md: "none" } }}>
               <MenuIcon />
             </IconButton>
