@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 
-import { AvatarStack, InitialsAvatar, PeopleList } from "@/ui-kit";
+import { AvatarStack, InitialsAvatar } from "@/ui-kit";
 
 describe("InitialsAvatar", () => {
   it("shows the initials, named for screen readers and on hover", async () => {
@@ -15,11 +15,5 @@ describe("InitialsAvatar", () => {
     render(<AvatarStack names={["ann", "bob", "cy", "dee"]} />);
     expect(screen.getAllByRole("img")).toHaveLength(2);
     expect(screen.getByText("+2")).toBeInTheDocument();
-  });
-
-  it("lists people with their circle and their name", () => {
-    render(<PeopleList names={["ann", "bob.ray"]} />);
-    expect(screen.getByRole("img", { name: "bob.ray" })).toHaveTextContent("BR");
-    expect(screen.getByText("bob.ray")).toBeInTheDocument();
   });
 });

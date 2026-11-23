@@ -2,9 +2,7 @@
 
 import Avatar from "@mui/material/Avatar";
 import AvatarGroup from "@mui/material/AvatarGroup";
-import Stack from "@mui/material/Stack";
 import Tooltip from "@mui/material/Tooltip";
-import Typography from "@mui/material/Typography";
 
 import { initials } from "@/lib/format";
 
@@ -35,21 +33,5 @@ export function AvatarStack({ names, max = 3, size = 22 }: { names: string[]; ma
         <InitialsAvatar key={n} name={n} size={size} />
       ))}
     </AvatarGroup>
-  );
-}
-
-/** People one after the other, each as a circle with their initials and their name. */
-export function PeopleList({ names }: { names: string[] }) {
-  return (
-    <Stack direction="row" flexWrap="wrap" columnGap={1.5} rowGap={0.5}>
-      {names.map((n) => (
-        <Stack key={n} direction="row" spacing={0.75} alignItems="center">
-          <InitialsAvatar name={n} size={20} />
-          <Typography variant="body2" component="span">
-            {n}
-          </Typography>
-        </Stack>
-      ))}
-    </Stack>
   );
 }

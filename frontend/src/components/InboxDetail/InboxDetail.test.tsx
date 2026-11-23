@@ -91,9 +91,8 @@ describe("InboxDetail", () => {
       Labels: "bug, auth",
     });
     expect(panel().getByRole("link", { name: "Open pipeline" })).toHaveAttribute("href", "https://gl/p/9");
-    // Who approved: a circle with the initials and the name (non-string entries dropped).
+    // Who approved: grouped circles with the initials, named on hover (non-string entries dropped).
     expect(panel().getByRole("img", { name: "ann" })).toHaveTextContent("A");
-    expect(facts()["Approved by"]).toContain("ann");
     expect(Object.keys(facts())).toEqual(expect.arrayContaining(["Changed", "In Charles since"]));
     expect(Object.keys(facts())).not.toContain("Task");
   });
