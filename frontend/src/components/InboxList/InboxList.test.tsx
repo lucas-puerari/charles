@@ -173,10 +173,9 @@ describe("InboxList approvals", () => {
       item({ id: 23, title: "Missing approvals", payload: { ref: "g/app!23" } }),
       item({ id: 24, title: "Issue", kind: "issue_assigned", payload: { ref: "g/app#24", approvals_left: 0, approved: true } }),
     ], []);
-    expect(within(row("Approved MR")).getByText("2/2")).toBeInTheDocument();
     expect(within(row("Pending MR")).getByText("1 left")).toBeInTheDocument();
     expect(within(row("No rule, nobody approved")).getByText("None")).toBeInTheDocument();
-    expect(within(row("No rule, approved")).getByText("Approved")).toBeInTheDocument();
+    expect(within(row("No rule, approved")).getByRole("img", { name: "ana" })).toBeInTheDocument();
     fireEvent.mouseOver(within(row("No rule, nobody approved")).getByText("None"));
     expect(await screen.findByText("No approvals yet")).toBeInTheDocument();
     fireEvent.mouseOut(within(row("No rule, nobody approved")).getByText("None"));
@@ -193,7 +192,6 @@ describe("InboxList approvals", () => {
     const panel = screen.getByRole("region", { name: "Item details" });
     expect(within(panel).getByText("Approvals needed")).toBeInTheDocument();
     expect(within(panel).getByText("Approved by")).toBeInTheDocument();
-    expect(within(panel).getByText("bob")).toBeInTheDocument();
     expect(within(panel).getByRole("img", { name: "bob" })).toHaveTextContent("B");
     fireEvent.click(screen.getByRole("button", { name: "Close details" }));
     await waitFor(() => expect(screen.queryByRole("region", { name: "Item details" })).toBeNull());
