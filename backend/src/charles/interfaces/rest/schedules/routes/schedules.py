@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from charles.app.dependencies import DatabaseDep
 from charles.app.dependencies import MessageBusDep
+from charles.app.schedules import run_schedule_now
 from charles.core.exceptions import NotFoundError
 from charles.interfaces.rest.runs.schemas.run import run_out
 from charles.interfaces.rest.schedules.schemas.schedule import ScheduleIn
@@ -88,6 +89,13 @@ def update_schedule(schedule_id: int, body: ScheduleIn, bus: MessageBusDep, data
             enabled=body.enabled,
         )
     )
+    return _read(database, schedule_id)
+
+
+@router.post("/{schedule_id}/run")
+def run_schedule(schedule_id: int, bus: MessageBusDep, database: DatabaseDep) -> ScheduleOut:
+    """Queue a run of the schedule now, paused or not; its next time stays. 409 while a run of it is active."""
+    run_schedule_now(database, bus, schedule_id)
     return _read(database, schedule_id)
 
 
