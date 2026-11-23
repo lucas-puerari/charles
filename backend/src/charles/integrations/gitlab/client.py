@@ -22,6 +22,11 @@ def logged_in_hosts() -> dict[str, str]:
 _TOKEN_BOT = re.compile(r"^(project|group)_\d+_bot")  # users behind GitLab project/group access tokens
 
 
+def is_trusted_bot(author: str, bots: list[str] | tuple[str, ...]) -> bool:
+    """An author Charles may rebase and merge for on its own (``code_review.is_trusted_bot``)."""
+    return code_review.is_trusted_bot(author, bots, _TOKEN_BOT)
+
+
 def is_bot(mr: dict[str, Any], bots: list[str] | tuple[str, ...] = code_review.DEFAULT_BOTS) -> bool:
     """Dependency bots (``bots``, access-token bots), by author or source branch."""
     author = str((mr.get("author") or {}).get("username") or "")

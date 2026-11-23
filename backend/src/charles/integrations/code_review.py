@@ -55,6 +55,16 @@ def is_bot(author: str, branch: str, bots: list[str] | tuple[str, ...], token_bo
     return bool(token_bot.match(author)) or any(b in author or branch.startswith(f"{b}/") for b in bots)
 
 
+def is_trusted_bot(author: str, bots: list[str] | tuple[str, ...], token_bot: re.Pattern[str]) -> bool:
+    """A bot Charles may act for on its own: an access-token user, or exactly one of ``bots``.
+
+    Stricter than :func:`is_bot`: a branch named ``renovate/...`` or an author that only contains a bot's name
+    can be anyone's, and a merge made on their behalf would carry the user's name.
+    """
+    author = author.lower()
+    return bool(token_bot.match(author)) or author in bots
+
+
 def bot_names(config: Mapping[str, Any], default: tuple[str, ...]) -> list[str]:
     """The ``bot_authors`` setting (a list, or names separated by commas), else ``default``."""
     raw = config.get("bot_authors")
