@@ -4,6 +4,7 @@ Every change of name or text is a new version, kept as a revision with its reaso
 and undone. Runs record the version they started from.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
@@ -15,6 +16,7 @@ from charles.core.module.domain.model import BaseAggregateRoot
 from charles.core.module.domain.model import BaseModel
 from charles.modules.prompts.domain.events import PromptChanged
 from charles.modules.prompts.domain.events import PromptDeleted
+from charles.modules.prompts.domain.includes import expand
 
 
 class PromptLookups(Protocol):
@@ -26,6 +28,14 @@ class PromptLookups(Protocol):
 
     def known_item_kind(self, kind: str) -> bool:
         """Whether ``kind`` is an inbox item kind of the provider catalog."""
+        ...
+
+    def body_of(self, name: str) -> str | None:
+        """The stored text of the prompt called ``name``, if any."""
+        ...
+
+    def included_by(self, name: str, prompt_id: int | None) -> list[str]:
+        """Names of the prompts other than ``prompt_id`` that include ``name`` (``{{> name}}``), sorted."""
         ...
 
 
@@ -108,7 +118,8 @@ class Prompt(BaseAggregateRoot):
     ) -> bool:
         """Replace the prompt; a new name or text makes a new version. Returns whether it did.
 
-        Blank name or text, or an unknown item kind: ``DomainValidationError``. Another prompt with that name:
+        Blank name or text, an unknown item kind or an include that does not expand: ``DomainValidationError``.
+        Another prompt with that name, or a new name while other prompts include the old one:
         ``InvalidOperationError``. Nothing changes on an error.
         """
         edit = _check(self, name=name, body=body, use_for=use_for, lookups=lookups)
@@ -140,14 +151,16 @@ class Prompt(BaseAggregateRoot):
         """Stop giving the instructions of an item kind (another prompt took it)."""
         self.use_for = None
 
-    def delete(self, *, used_by: list[str]) -> None:
-        """Record the deletion of a prompt no agent uses.
+    def delete(self, *, used_by: Sequence[str], included_by: Sequence[str] = ()) -> None:
+        """Record the deletion of a prompt no agent uses and no prompt includes.
 
         Raises:
-            InvalidOperationError: Agents use it.
+            InvalidOperationError: Agents use it, or prompts include it.
         """
         if used_by:
             raise InvalidOperationError(f"Used by {', '.join(used_by)}: give them another prompt first")
+        if included_by:
+            raise InvalidOperationError(f"Included by {', '.join(included_by)}: remove the includes first")
         self.events.append(PromptDeleted(prompt_id=self.id, name=self.name))
 
     def _new_version(self, name: str, body: str, *, reason: str | None, at: datetime) -> None:
@@ -159,8 +172,8 @@ def _check(current: Prompt | None, *, name: str, body: str, use_for: str | None,
     """The edit with its values cleaned, if it may be made to ``current`` (``None``: a new prompt).
 
     Raises:
-        DomainValidationError: Blank name or text, or an unknown item kind.
-        InvalidOperationError: Another prompt has that name.
+        DomainValidationError: Blank name or text, an unknown item kind, or an include that does not expand.
+        InvalidOperationError: Another prompt has that name, or prompts include the old name of a renamed one.
     """
     name = name.strip()
     if not name or not body.strip():
@@ -170,4 +183,13 @@ def _check(current: Prompt | None, *, name: str, body: str, use_for: str | None,
     use_for = use_for or None
     if use_for is not None and not lookups.known_item_kind(use_for):
         raise DomainValidationError(f"Unknown item kind {use_for!r}")
+    if current is not None and name != current.name and (users := lookups.included_by(current.name, current.id)):
+        raise InvalidOperationError(f"Included by {', '.join(users)} as {current.name!r}: change their includes first")
+    old = None if current is None else current.name
+
+    def body_of(other: str) -> str | None:
+        """What an include of ``other`` expands to once this edit is saved (``name`` itself: a cycle, caught first)."""
+        return None if other == old else lookups.body_of(other)
+
+    expand(body, body_of, _chain=(name,))
     return _Edit(name=name, body=body, use_for=use_for)

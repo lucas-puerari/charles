@@ -8,6 +8,7 @@ from charles.app.schedules import agent_run
 from charles.core import clock
 from charles.core.exceptions import NotFoundError
 from charles.modules.agents.domain.model import Agent
+from charles.modules.prompts.domain.model import Prompt
 from charles.modules.schedules import views
 from charles.modules.schedules.domain.model import Schedule
 from charles.modules.schedules.repository import ScheduleRepository
@@ -108,6 +109,21 @@ def test_what_a_run_of_an_agent_starts_from(database):
         )
         assert agent.prompt_version == 1
         assert agent_run(db, 999) is None
+
+
+def test_an_agent_run_gets_its_prompt_with_the_includes_expanded(database, caplog):
+    agent_id = add_agent(database, "Triage")
+    shared = make_prompt(database, name="Shell", body="zsh on macOS")
+    with database.session() as db:
+        agent = db.get(Agent, agent_id)
+        prompt = db.get(Prompt, agent.prompt_id)
+        prompt.body = "{{> Shell}}\nTriage."
+    with database.session() as db:
+        assert agent_run(db, agent_id).prompt == "zsh on macOS\nTriage."
+        db.get(Prompt, shared).name = "Renamed outside Charles"
+    with database.session() as db:
+        assert agent_run(db, agent_id) is None  # cannot expand: skipped, and said why
+    assert "cannot be expanded" in caplog.text
 
 
 def test_delete_unlinks_its_runs(database):

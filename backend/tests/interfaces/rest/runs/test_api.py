@@ -39,6 +39,26 @@ def test_start_session_from_item(client, database, tmp_path):
     assert (with_agent["prompt_id"], with_agent["prompt_version"]) == (prompt_id, 2)
 
 
+def test_a_run_gets_its_prompt_with_the_includes_expanded(client, database, tmp_path):
+    allow_workspace(database, tmp_path)
+    make_prompt(client, name="Shell rules", body="zsh on macOS: one command per call.")
+    agent_prompt = make_prompt(client, name="Worker rules", body="{{> Shell rules}}\nWork carefully.")
+    agent_id = client.post("/api/agents", json={"name": "Worker", "cli": "claude", "prompt_id": agent_prompt}).json()[
+        "id"
+    ]
+    body = {"title": "Fix", "prompt": "Fix it. {{> Shell rules}}", "project_dir": str(tmp_path), "cli": "claude"}
+    run = client.post("/api/runs", json={**body, "agent_id": agent_id})
+    assert run.status_code == 201
+    with database.session() as db:
+        prompt = db.get(Task, run.json()["id"]).prompt
+    assert "{{>" not in prompt
+    assert prompt.count("zsh on macOS: one command per call.") == 2  # the agent's and the instructions'
+    refused = client.post("/api/runs", json={**body, "prompt": "{{> Nope}}"})
+    assert (refused.status_code, refused.json()["detail"]) == (400, "{{> Nope}}: no prompt is called 'Nope'")
+    rename = client.put(f"/api/prompts/{agent_prompt}", json={"name": "Worker rules", "body": "{{> Gone}}"})
+    assert rename.status_code == 400
+
+
 def test_inbox_run_gets_default_tools_to_publish(client, database, tmp_path):
     seed(client, database)
     item = client.get("/api/inbox").json()["items"][0]

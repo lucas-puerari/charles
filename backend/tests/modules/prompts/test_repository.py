@@ -113,3 +113,19 @@ def test_used_by_and_attribution(database):
         assert views.attribution(session, agent_id=None, source_item_id=item_id) == (seeded.id, seeded.version)
         assert views.attribution(session, agent_id=None, source_item_id=None) == (None, None)
         assert views.attribution(session, agent_id=999, source_item_id=None) == (None, None)
+
+
+def test_includes_on_the_real_schema(database):
+    uow = PromptsUnitOfWork(database.session_factory)
+    with uow:
+        checks = PromptChecks(uow.repository, frozenset(ITEM_KINDS))
+        for name, body in (("Shell", "zsh on macOS"), ("Reviewer", "{{> Shell}}\nReview."), ("Other", "{{>Shell}}")):
+            uow.repository.add(Prompt.create(name=name, body=body, use_for=None, at=clock.now(), lookups=checks))
+        uow.commit()
+    with database.session() as session:
+        assert views.body_of(session, "Shell") == "zsh on macOS"
+        assert views.body_of(session, "Nope") is None
+        assert views.included_by(session, "Shell", None) == ["Other", "Reviewer"]
+        reviewer = next(p for p in views.list_prompts(session) if p.name == "Reviewer")
+        assert views.included_by(session, "Shell", reviewer.id) == ["Other"]
+        assert views.expand_includes(session, "{{> Reviewer}}") == "zsh on macOS\nReview."
