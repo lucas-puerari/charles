@@ -1,10 +1,11 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 
 import type { ItemOut } from "@/lib/api";
 import { presented } from "@/test-utils/items";
 
 import { PrimaryAction, RowMenu, SecondaryButtons, StatusPicker } from "@/components/FastActions";
-import { mockFetch } from "@/test-utils/fetch";
+import { clearToasts } from "@/lib/toast";
+import { mockFetch, requestUrl } from "@/test-utils/fetch";
 import { wrap } from "@/test-utils/render";
 
 const item = (over: Partial<ItemOut> = {}): ItemOut => presented({
@@ -86,7 +87,10 @@ describe("PrimaryAction", () => {
     expect(screen.getByText(/onto main\?/)).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole("button", { name: "Rebase" }).at(-1)!);
     await waitFor(() => expect(calls[0]).toMatchObject({ url: "/api/inbox/4/actions/rebase", method: "POST" }));
+    // GitLab rebases afterwards: the toast says it was asked for, not that it is done.
+    expect(await screen.findByText("Rebase requested on GitLab !12")).toBeInTheDocument();
     unmount();
+    clearToasts();
     const second = wrap(<PrimaryAction item={bot(["approve", "retry_pipeline"])} onStartSession={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Retry pipeline" }));
     expect(screen.getByText(/Retry the failed jobs/)).toBeInTheDocument();
@@ -181,6 +185,79 @@ describe("StatusPicker", () => {
     mockFetch();
     const { container } = wrap(<StatusPicker item={item()} />);
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+/** Stubs fetch with responses you release by hand: ``release(response)`` answers the oldest open call. */
+function heldFetch(answer: (url: string) => Response | null = () => null) {
+  const waiting: ((r: Response) => void)[] = [];
+  const urls: string[] = [];
+  vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+    const url = requestUrl(input);
+    urls.push(url);
+    const now = answer(url);
+    return now ? Promise.resolve(now) : new Promise<Response>((resolve) => waiting.push(resolve));
+  });
+  return { urls, release: (r: Response = new Response("{}")) => waiting.shift()!(r) };
+}
+
+describe("a running write", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const bot = (over: Partial<ItemOut> = {}) =>
+    item({ actions: ["approve", "rebase"], payload: { ref: "g/app!12", bot: true, target_branch: "main" }, ...over });
+
+  it("spins on the dialog's button, which stays until the provider answers, then says so in a toast", async () => {
+    const fetch = heldFetch();
+    wrap(<PrimaryAction item={bot()} onStartSession={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Rebase" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Rebase" }));
+    await waitFor(() => expect(fetch.urls).toEqual(["/api/inbox/4/actions/rebase"]));
+    expect(within(dialog).getByRole("button", { name: "Rebase" })).toBeDisabled();
+    expect(within(dialog).getByRole("progressbar")).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeDisabled();
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(screen.getByRole("dialog")).toBeInTheDocument(); // the write runs: the dialog waits for it
+    fetch.release();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByRole("alert")).toHaveTextContent("Rebase requested on GitLab !12");
+  });
+
+  it("keeps the dialog open on a failure, with the error in a toast, so you can try again", async () => {
+    const calls = mockFetch(() => new Response(JSON.stringify({ detail: "glab: 405 not mergeable" }), { status: 502 }));
+    wrap(<PrimaryAction item={item({ kind: "ready_to_merge", actions: ["merge"] })} onStartSession={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Merge" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Merge" }));
+    // Over the dialog (which hides the rest of the page from screen readers): found by its text.
+    expect(await screen.findByText("glab: 405 not mergeable")).toBeInTheDocument();
+    expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Merge" })).toBeEnabled();
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Merge" }));
+    await waitFor(() => expect(calls).toHaveLength(2));
+  });
+
+  it("keeps a failed reply with what you typed, and sends it once it works", async () => {
+    let fail = true;
+    mockFetch(() => (fail ? new Response(JSON.stringify({ detail: "ntn: page is locked" }), { status: 502 }) : {}));
+    wrap(<PrimaryAction item={item({ source: "notion_docs", kind: "notion_comment", actions: ["reply"] })} onStartSession={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+    fireEvent.change(screen.getByLabelText("Your reply"), { target: { value: "On it" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send reply" }));
+    expect(await screen.findByText("ntn: page is locked")).toBeInTheDocument();
+    expect(screen.getByLabelText("Your reply")).toHaveValue("On it");
+    fail = false;
+    fireEvent.click(screen.getByRole("button", { name: "Send reply" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(await screen.findByText("Reply sent")).toBeInTheDocument();
+  });
+
+  it("says where a task moved once its status changed", async () => {
+    mockFetch((url) => (url.endsWith("/statuses") ? ["Todo", "Done"] : {}));
+    wrap(<StatusPicker item={item({ source: "notion_tasks", kind: "notion_task", payload: { ref: "p1", status: "Todo" }, actions: ["set_status"] })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Todo" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Done" }));
+    fireEvent.click(screen.getByRole("button", { name: "Change status" }));
+    expect(await screen.findByText("Moved to Done")).toBeInTheDocument();
   });
 });
 
