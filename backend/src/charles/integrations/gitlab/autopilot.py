@@ -1,7 +1,8 @@
 """Dependency updates on their own: rebase one behind its target, merge one whose pipeline passed.
 
-What ``advance`` does is decided on the merge request as GitLab has it now, never on a synced copy. It never acts
-on conflicts, a failed or running pipeline, a draft, or a rebase in progress: those wait, in the inbox, for you.
+What ``advance`` does is decided on the merge request as GitLab has it now, never on a synced copy. On conflicts it
+only asks Renovate to recreate its branch (the rebase checkbox of its description); it never acts on a failed or
+running pipeline, a draft, or a rebase in progress: those wait, in the inbox, for you.
 """
 
 from enum import StrEnum
@@ -11,6 +12,8 @@ from charles.integrations.gitlab.actions import _target
 
 _WAITING = {"created", "waiting_for_resource", "preparing", "pending", "running", "scheduled"}
 _MERGEABLE = {"mergeable", "not_approved"}
+# Renovate's own rebase request: ticking it makes Renovate recreate the branch on the target, conflicts gone.
+_RENOVATE_UNTICKED = "- [ ] <!-- rebase-check -->"
 
 
 class Step(StrEnum):
@@ -18,6 +21,7 @@ class Step(StrEnum):
 
     REBASED = "rebased"
     MERGED = "merged"
+    RECREATE_ASKED = "asked Renovate to recreate"
 
 
 def advance(host: str, ref: str, *, may_merge: bool) -> Step | None:
@@ -30,13 +34,11 @@ def advance(host: str, ref: str, *, may_merge: bool) -> Step | None:
     glab, _, base = _target(host, ref)
     mr = runner.run_json([*glab, f"{base}?include_rebase_in_progress=true&include_diverged_commits_count=true"])
     pipeline = mr.get("head_pipeline") or {}
-    if (
-        mr.get("state") != "opened"
-        or mr.get("draft")
-        or mr.get("has_conflicts")
-        or mr.get("rebase_in_progress")
-        or pipeline.get("status") in _WAITING
-    ):
+    if mr.get("state") != "opened" or mr.get("draft") or mr.get("rebase_in_progress"):
+        return None
+    if mr.get("has_conflicts"):
+        return _ask_renovate(glab, base, str(mr.get("description") or ""))
+    if pipeline.get("status") in _WAITING:
         return None
     status = mr.get("detailed_merge_status")
     # GitLab recomputes the merge status lazily after the target moves (``unchecked``, ``checking``,
@@ -56,3 +58,12 @@ def advance(host: str, ref: str, *, may_merge: bool) -> Step | None:
         runner.run([*glab, "-X", "POST", f"{base}/approve", "-f", f"sha={sha}"])
     runner.run([*glab, "-X", "PUT", f"{base}/merge", "-f", f"sha={sha}", "-F", "should_remove_source_branch=true"])
     return Step.MERGED
+
+
+def _ask_renovate(glab: list[str], base: str, description: str) -> Step | None:
+    """Tick Renovate's rebase checkbox (that line only), once: already ticked, or not Renovate's, it waits."""
+    if _RENOVATE_UNTICKED not in description:
+        return None
+    ticked = description.replace(_RENOVATE_UNTICKED, "- [x] <!-- rebase-check -->", 1)
+    runner.run([*glab, "-X", "PUT", base, "-f", f"description={ticked}"])
+    return Step.RECREATE_ASKED
