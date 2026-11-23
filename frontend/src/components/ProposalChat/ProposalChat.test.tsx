@@ -83,7 +83,7 @@ describe("ProposalChat", () => {
     wrap(<ProposalChat proposal={proposal()} />);
     fireEvent.change(chat().getByLabelText("Your answer or a question"), { target: { value: "Go" } });
     fireEvent.click(send());
-    expect(await chat().findByRole("alert")).toHaveTextContent("Proposal already closed");
+    expect(await screen.findByText("Proposal already closed")).toBeInTheDocument();
     expect(chat().getByLabelText("Your answer or a question")).toHaveValue("Go");
   });
 
@@ -92,7 +92,7 @@ describe("ProposalChat", () => {
     wrap(<ProposalChat proposal={proposal()} />);
     fireEvent.click(chat().getByRole("button", { name: "Mark resolved" }));
     await waitFor(() => expect(calls[0]).toEqual({ url: "/api/proposals/5/resolve", method: "POST", body: { by: "user" } }));
-    expect(await chat().findByRole("alert")).toHaveTextContent("Not found");
+    expect(await screen.findByText("Not found")).toBeInTheDocument();
   });
 
   it("shows the conversation so far, who said what", () => {

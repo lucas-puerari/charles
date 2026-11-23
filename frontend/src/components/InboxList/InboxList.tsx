@@ -2,7 +2,6 @@
 
 import ExpandLess from "@mui/icons-material/ExpandLess";
 import ExpandMore from "@mui/icons-material/ExpandMore";
-import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Checkbox from "@mui/material/Checkbox";
@@ -22,6 +21,7 @@ import { useState } from "react";
 
 import { EmptyState, FilterSelect, SearchField } from "@/ui-kit";
 import { api, type ItemOut } from "@/lib/api";
+import { toast } from "@/lib/toast";
 import { NO_FILTER, filterOptions, isFiltered, loadJson, matches, saveJson, type InboxFilter } from "@/lib/inbox";
 import { INBOX_TABS, SECTIONS, buildSections, groupByMr, isInboxItem, linkedItems, refOf, tabOf, type InboxTab, type Section, type SectionKey } from "@/lib/items";
 
@@ -35,10 +35,6 @@ const FILTER_KEY = "charles.inbox.filter";
 const COLLAPSED_KEY = "charles.inbox.collapsed.v3";
 const TAB_KEY = "charles.inbox.tab";
 const DEFAULT_COLLAPSED: Partial<Record<SectionKey, boolean>> = Object.fromEntries(SECTIONS.map((s) => [s.key, s.collapsed]));
-
-interface Notice { severity: "error" | "success"; text: string }
-
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 function SectionHeader({
   section,
@@ -128,7 +124,6 @@ export function InboxList({
   const [detail, setDetail] = useState<number | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [snoozeFor, setSnoozeFor] = useState<{ ids: number[]; anchor: HTMLElement } | null>(null);
-  const [notice, setNotice] = useState<Notice | null>(null);
 
   // One row per merge request: its open items (CI, threads, conflicts) act together.
   const open = groupByMr(items.filter(isInboxItem));
@@ -181,8 +176,8 @@ export function InboxList({
     saveJson(COLLAPSED_KEY, next);
   };
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["inbox"] });
-  const fail = (e: unknown) => setNotice({ severity: "error", text: message(e) });
-  const run = (work: Promise<unknown>) => void work.catch(fail).finally(refresh);
+  // Done, snooze and read state are quick and frequent: only a failure says something (a toast).
+  const run = (work: Promise<unknown>) => void work.catch(toast.error).finally(refresh);
   /** The selection when the item is part of it, else the item alone. */
   const targets = (item: ItemOut) => (selected.has(item.id) ? [...selected] : [item.id]);
 
@@ -296,12 +291,6 @@ export function InboxList({
           </Button>
         )}
       </Stack>
-
-      {notice && (
-        <Alert severity={notice.severity} onClose={() => setNotice(null)}>
-          {notice.text}
-        </Alert>
-      )}
 
       {selected.size > 0 && (
         <Paper variant="outlined" sx={{ px: 2, py: 1 }}>

@@ -6,6 +6,7 @@ import { presented } from "@/test-utils/items";
 
 import { InboxList } from "@/components/InboxList";
 import { requestBody, requestUrl } from "@/test-utils/fetch";
+import { wrap } from "@/test-utils/render";
 
 const item = (over: Partial<ItemOut> = {}): ItemOut => presented({
   id: 1,
@@ -56,11 +57,7 @@ function mockApi(failMergeId?: number) {
 }
 
 function renderList(items = ITEMS(), snoozed = SNOOZED(), onStartSession = vi.fn()) {
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <InboxList items={items} snoozed={snoozed} onStartSession={onStartSession} />
-    </QueryClientProvider>,
-  );
+  wrap(<InboxList items={items} snoozed={snoozed} onStartSession={onStartSession} />);
   return onStartSession;
 }
 
@@ -443,7 +440,7 @@ describe("InboxList errors", () => {
     expect(await screen.findByText("Item not found")).toBeInTheDocument();
   });
 
-  it("shows a failure that is not an Error, and closes the notice", async () => {
+  it("shows a failure that is not an Error in a toast, which closes on its button", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(() => Promise.reject("Network down")); // eslint-disable-line @typescript-eslint/prefer-promise-reject-errors -- a non-Error rejection is the case under test
     renderList();
     fireEvent.click(within(row("Fix CI")).getByRole("button", { name: "More actions" }));
@@ -580,7 +577,7 @@ describe("InboxList proposals", () => {
     const other = within(await screen.findByRole("region", { name: "Proposal: Other" }));
     fireEvent.change(other.getByLabelText("Your answer or a question"), { target: { value: "why?" } });
     fireEvent.click(other.getByRole("button", { name: "Send" }));
-    expect(await other.findByText("Not waiting for an answer")).toBeInTheDocument();
+    expect(await screen.findByText("Not waiting for an answer")).toBeInTheDocument();
   });
   it("opens an item's details on its tab when asked from outside (Your call)", async () => {
     mockProposals([]);

@@ -232,6 +232,7 @@ function ProposalCall({
   const queryClient = useQueryClient();
   const resolve = useMutation({
     mutationFn: () => api.dismissProposal(p.id),
+    meta: { success: "Marked resolved" },
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["proposals"] }),
   });
   return (
