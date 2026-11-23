@@ -48,7 +48,8 @@ Rules:
   - Inside `ui-kit`, components import each other relatively (`../SearchField`), not through the barrel, to avoid
     cycles.
 - **`ui-kit`** holds what knows nothing about Charles' domain: `DataTable`, `SidePanel`, `FormDialog`, `FormPanel`,
-  `ConfirmDialog`, `ConfirmDelete`, `SettingsCard`, `Section`, `Tiles`, `PageHeader`, `MarkdownView` and similar.
+  `ConfirmDialog`, `ConfirmDelete`, `SettingsCard`, `Section`, `Tiles`, `PageHeader`, `MarkdownView`, `Toaster` and
+  similar.
   - Pages compose these instead of raw MUI layouts, so lists, dialogs and cards look and behave the same everywhere.
   - A building block may take callbacks and render props. It never imports `@/lib/api` types, except
     `ConfirmDelete`, which runs a mutation and invalidates query keys it is given.
@@ -76,6 +77,9 @@ Rules:
     parameter as a second element.
   - Writes are `useMutation` calls that invalidate the keys they change, e.g. a schedule edit invalidates
     `["schedules"]` and an inbox action invalidates `["inbox"]`.
+  - The query client comes from `lib/queryClient` `makeQueryClient`, in the app and in tests. Its mutation cache
+    turns every failed write into an error toast, and a write with `meta: { success }` into a success toast (see
+    Feedback below).
 - **No global client store:**
   - **URL state:** what should survive a reload or be shareable, such as the open session, the selected prompt or a
     filter, lives in the query string (`lib/urls`, `useSearchParams` plus `router.replace`).
@@ -92,11 +96,24 @@ Rules:
   `Table`.
 - **Detail views and forms:** they open on the right. Detail views use a `SidePanel`, with tabs and prev/next
   navigation. Forms use `FormPanel`, to create or edit (agents, prompts, schedules, starting a session); it asks before
-  discarding unsaved changes. `FormDialog` is available for a short modal form, but no feature uses it yet.
+  discarding unsaved changes. `FormDialog` is the short modal form (the reply to a Notion comment).
 - **Settings:** the Settings page is tabbed, and each tab is a grid of `SettingsCard`s with no extra title or
   description inside the tab.
-- **Errors:** an API error shows its `ApiError.message` (the platform's `detail`) in an MUI `Alert` next to what
-  failed, e.g. a refused delete inside `ConfirmDialog`.
+- **Feedback on writes:** the same three steps everywhere.
+  1. **Running:** the button that sent the write spins (MUI `loading`). In `ConfirmDialog`, `FormDialog` and
+     `FormPanel` (`busy` or `submitting`), the dialog stays open and cannot be closed until the write ends.
+  2. **Success:** the dialog closes, and a toast says what happened when the mutation sets `meta: { success }`.
+     The text is a string, or a function of the answer and the variables. Return `null` when the answer itself
+     reports a failure (a sync that stored an error). Say what the platform did, not more: a GitLab rebase is
+     "Rebase requested", since GitLab runs it afterwards.
+  3. **Failure:** an error toast with the `ApiError.message` (the platform's `detail`). The dialog stays open, with
+     what you typed, so you can try again.
+  - Toasts are `ui-kit/Toaster`, mounted once in `Providers`: bottom right, one at a time (the newest replaces the
+    one on screen). A success hides after 4 s and an error after 8 s, or on its close button. `lib/toast` is the store
+    behind them; call `toast.error` for a write that is not a mutation (the inbox's done, snooze and read state).
+  - Quick, frequent writes (mark read, done, snooze, a message to a session) have no success toast: only a failure
+    speaks.
+  - A failed **read** (a query) still shows its error in an MUI `Alert` where the data would be.
 
 ## Tests
 
@@ -105,10 +122,13 @@ Rules:
 - **Style:** behavior-level tests with Testing Library (roles, labels, visible text), and no snapshots.
   - API calls are mocked at `fetch` (`test-utils/fetch.ts` `mockFetch`, or `vi.spyOn(globalThis, "fetch")`), and the
     test asserts the URL and body that were sent.
-  - Components that use queries are rendered inside a fresh `QueryClient` (`test-utils/render.tsx` `wrap`).
+  - A test that asserts a toast renders the component as the app does (`test-utils/render.tsx` `wrap`, or `inApp`
+    for a client the test holds): the app's query client and the `Toaster`. New tests use these too; some older
+    ones still build a plain `QueryClient`. A toast is asserted by its text; over a
+    modal dialog it is hidden from roles. `vitest.setup.ts` clears the toast after each case.
   - Shared factories, such as items, sessions, agents, prompts, proposals and providers, live in `test-utils/`. A
     helper used by a single file stays in that file.
-- **Coverage:** `vitest.config.ts` measures `src/components`, `src/ui-kit` and `src/lib`, with a line threshold of 90%.
+- **Coverage:** `vitest.config.ts` measures `src/components`, `src/ui-kit` and `src/lib`, at 100%.
 
 ## Adding something
 
