@@ -10,6 +10,7 @@ import ListItemText from "@mui/material/ListItemText";
 import Menu from "@mui/material/Menu";
 import MenuItem from "@mui/material/MenuItem";
 import TextField from "@mui/material/TextField";
+import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import NextLink from "next/link";
@@ -69,6 +70,7 @@ export const ACTION_LABEL: Record<ConfirmAction, string> = {
   approve: "Approve",
   merge: "Merge",
   rebase: "Rebase",
+  recreate: "Ask Renovate to rebase",
   retry_pipeline: "Retry pipeline",
 };
 
@@ -83,6 +85,7 @@ function confirmation(item: ItemOut, action: ConfirmAction): Pending {
         ? `Approve (if your approval is still needed) and merge ${where} "${item.title}" now, as you? This cannot be undone from Charles.`
         : `Merge ${where} "${item.title}" now? This cannot be undone from Charles.`,
     rebase: `Rebase ${where} "${item.title}" onto ${target}? ${sourceLabel(item)} updates the branch and starts a new pipeline.`,
+    recreate: `It conflicts with ${target}. Tick Renovate's rebase checkbox on ${where} "${item.title}"? Renovate recreates the branch at its next run, and a new pipeline starts.`,
     retry_pipeline: `Retry the failed jobs of the pipeline of ${where} "${item.title}"?`,
   }[action];
   // The host only accepts a rebase or a retry here: it runs it afterwards, so the toast does not say it is done.
@@ -90,6 +93,7 @@ function confirmation(item: ItemOut, action: ConfirmAction): Pending {
     approve: `Approved ${where}`,
     merge: `Merged ${where}`,
     rebase: `Rebase requested on ${where}`,
+    recreate: `Renovate asked to recreate ${where}`,
     retry_pipeline: `Pipeline retry started on ${where}`,
   }[action];
   return { action, body: {}, title: ACTION_LABEL[action], text, done };
@@ -208,7 +212,14 @@ export function PrimaryAction({
   const primary = primaryAction(item);
   const act = useItemActions(item);
 
-  if (primary === "none") return null;
+  if (primary === "none") {
+    // Renovate was asked to recreate its conflicting branch: nothing to do until it does.
+    return isBot(item) && item.payload.conflicts === true && item.payload.renovate_rebase === "ticked" ? (
+      <Tooltip title="Renovate recreates the branch at its next run; then the pipeline runs">
+        <Chip size="small" label="Waiting for Renovate" />
+      </Tooltip>
+    ) : null;
+  }
   // While a session works on it the row shows that; once it ended (done or failed) you can start another.
   if (primary === "start_session" && item.run && (item.run.status === "queued" || item.run.status === "running")) {
     return (

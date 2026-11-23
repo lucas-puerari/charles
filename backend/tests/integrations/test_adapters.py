@@ -77,6 +77,13 @@ def test_code_review_actions_follow_the_state():
     # behind but mergeable (a merge-commit project): merge stays offered, rebase is there too
     behind_green = {**unchecked_bot, "merge_status": "mergeable"}
     assert code_review_actions("review_requested", behind_green, can_retry=True) == ["approve", "merge", "rebase"]
+    # conflicts on a Renovate update: ask Renovate to recreate it, once, and only a bot's
+    renovate = {"bot": True, "conflicts": True, "renovate_rebase": "unticked", "merge_status": "conflict"}
+    assert code_review_actions("review_requested", renovate, can_retry=False) == ["approve", "recreate"]
+    assert code_review_actions("review_requested", {**renovate, "renovate_rebase": "ticked"}, can_retry=False) == [
+        "approve"
+    ]
+    assert code_review_actions("review_requested", {**renovate, "bot": False}, can_retry=False) == ["approve"]
     # already approved by you: no second approval, the rest still applies
     approved_bot = {**unchecked_bot, "you_approved": True, "ci": "failed"}
     assert code_review_actions("review_requested", approved_bot, can_retry=True) == ["rebase", "retry_pipeline"]

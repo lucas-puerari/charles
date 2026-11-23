@@ -8,6 +8,7 @@ from charles.integrations import code_review
 from charles.integrations import runner
 from charles.integrations.base import Found
 from charles.integrations.base import ProviderError
+from charles.integrations.gitlab import renovate
 
 PER_PAGE = 100
 _LOGGED_IN = re.compile(r"Logged in to (\S+) as (\S+)")
@@ -130,6 +131,8 @@ class GitLab:
             "merge_status": detail.get("detailed_merge_status") or mr.get("detailed_merge_status"),
             "behind": behind if type(behind) is int else None,
             "conflicts": bool(detail.get("has_conflicts") or mr.get("has_conflicts")),
+            # Renovate's rebase checkbox: ``unticked`` (it can be asked), ``ticked`` (asked), ``None`` (not Renovate).
+            "renovate_rebase": renovate.checkbox(detail.get("description")),
             "source_branch": mr.get("source_branch"),
             "target_branch": mr.get("target_branch"),
             "labels": [str(label) for label in mr.get("labels") or []],

@@ -42,6 +42,9 @@ def code_review_actions(kind: str, payload: Mapping[str, Any], *, can_retry: boo
             out.append("rebase")
         if payload.get("ci") == "failed" and can_retry:
             out.append("retry_pipeline")
+        # Conflicts on a Renovate update: Renovate recreates its branch when asked (its rebase checkbox).
+        if bot and payload.get("conflicts") and payload.get("renovate_rebase") == "unticked":
+            out.append("recreate")
     return out
 
 

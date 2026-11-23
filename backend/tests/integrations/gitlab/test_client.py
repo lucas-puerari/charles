@@ -167,6 +167,7 @@ class TestGitLab:
             f"projects/7/merge_requests/{i}/approvals" for i in (1, 3, 4, 5, 6, 8, 10)
         )
         assert (first["files"], first["merge_status"], first["conflicts"]) == (1000, "not_approved", False)
+        assert first["renovate_rebase"] is None  # not a Renovate update
         assert by_ref["grp/app!3"]["files"] is None
         assert (by_ref["grp/app!5"]["merge_status"], by_ref["grp/app!5"]["conflicts"]) == ("conflict", True)
         assert gitlab.ci_status(None) is None

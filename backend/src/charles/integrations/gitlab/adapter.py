@@ -84,6 +84,8 @@ class GitLabAdapter(Adapter):
             actions.rebase(host, item.ref)
         elif action == "retry_pipeline":
             actions.retry_pipeline(host, item.ref, int(item.payload["pipeline_id"]))
+        elif action == "recreate":
+            actions.ask_renovate(host, item.ref)
         else:
             super().perform(item, action, config, status=status, text=text)
 

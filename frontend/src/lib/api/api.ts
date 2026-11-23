@@ -149,7 +149,7 @@ export interface NotionProperty {
 }
 
 /** Writes the backend offers for an item in its current state (``AttentionItem.actions`` in ``charles.modules.inbox``). */
-export type ItemAction = "approve" | "merge" | "rebase" | "retry_pipeline" | "reply" | "set_status";
+export type ItemAction = "approve" | "merge" | "rebase" | "recreate" | "retry_pipeline" | "reply" | "set_status";
 
 export interface ItemOut {
   id: number;

@@ -8,12 +8,11 @@ running pipeline, a draft, or a rebase in progress: those wait, in the inbox, fo
 from enum import StrEnum
 
 from charles.integrations import runner
+from charles.integrations.gitlab import renovate
 from charles.integrations.gitlab.actions import _target
 
 _WAITING = {"created", "waiting_for_resource", "preparing", "pending", "running", "scheduled"}
 _MERGEABLE = {"mergeable", "not_approved"}
-# Renovate's own rebase request: ticking it makes Renovate recreate the branch on the target, conflicts gone.
-_RENOVATE_UNTICKED = "- [ ] <!-- rebase-check -->"
 
 
 class Step(StrEnum):
@@ -62,8 +61,7 @@ def advance(host: str, ref: str, *, may_merge: bool) -> Step | None:
 
 def _ask_renovate(glab: list[str], base: str, description: str) -> Step | None:
     """Tick Renovate's rebase checkbox (that line only), once: already ticked, or not Renovate's, it waits."""
-    if _RENOVATE_UNTICKED not in description:
+    if renovate.checkbox(description) != "unticked":
         return None
-    ticked = description.replace(_RENOVATE_UNTICKED, "- [x] <!-- rebase-check -->", 1)
-    runner.run([*glab, "-X", "PUT", base, "-f", f"description={ticked}"])
+    runner.run([*glab, "-X", "PUT", base, "-f", f"description={renovate.tick(description)}"])
     return Step.RECREATE_ASKED

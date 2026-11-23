@@ -7,6 +7,7 @@ from urllib.parse import quote
 
 from charles.core.exceptions import DomainValidationError
 from charles.integrations import runner
+from charles.integrations.gitlab import renovate
 
 
 def _split(ref: str, sep: str) -> tuple[str, str]:
@@ -71,6 +72,20 @@ def rebase(host: str, ref: str) -> None:
     """Rebase the source branch onto the target."""
     glab, _, base = _target(host, ref)
     runner.run([*glab, "-X", "PUT", f"{base}/rebase"])
+
+
+def ask_renovate(host: str, ref: str) -> None:
+    """Ask Renovate to recreate its branch on the target (its rebase checkbox); nothing when already asked.
+
+    A merge request without the checkbox (not Renovate's) is a ``DomainValidationError``.
+    """
+    glab, _, base = _target(host, ref)
+    description = str(runner.run_json([*glab, base]).get("description") or "")
+    state = renovate.checkbox(description)
+    if state is None:
+        raise DomainValidationError("This merge request has no Renovate rebase checkbox")
+    if state == "unticked":
+        runner.run([*glab, "-X", "PUT", base, "-f", f"description={renovate.tick(description)}"])
 
 
 def retry_pipeline(host: str, ref: str, pipeline_id: int) -> None:
