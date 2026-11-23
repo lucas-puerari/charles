@@ -7,6 +7,7 @@ import type { ConversationEntry, ConversationPage, SessionOut } from "@/lib/api"
 import { ConversationDrawer, EntryView, TriggerChips, pendingCalls, questionsOf, slashCommand, toolSummary, visibleEntries } from "@/components/Conversation";
 import { SessionsTable } from "@/components/SessionsTable";
 import { requestBody, requestUrl } from "@/test-utils/fetch";
+import { inApp } from "@/test-utils/render";
 
 const SESSION: SessionOut = {
   id: 7,
@@ -66,7 +67,7 @@ function mockPages(pages: ConversationPage[]) {
 }
 
 function wrap(node: ReactNode) {
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{node}</QueryClientProvider>);
+  render(inApp(node));
 }
 
 const observers: MockObserver[] = [];
@@ -673,7 +674,7 @@ describe("answering from the console", () => {
     expect(await card.findByLabelText("The session's terminal")).toHaveTextContent("Which color do you prefer?");
     fireEvent.click(card.getByRole("button", { name: "1. Red: Pick red" }));
     await waitFor(() => expect(posts).toEqual([{ url: "/api/sessions/7/input", body: { choice: 1 } }]));
-    expect(await card.findByText("Someone is typing in the session's terminal")).toBeInTheDocument();
+    expect(await screen.findByText("Someone is typing in the session's terminal")).toBeInTheDocument();
     expect(card.getByRole("button", { name: "2. Blue" })).toBeInTheDocument();
     expect(card.queryByText("Which version?")).not.toBeInTheDocument(); // the transcript's card is for read-only ones
   });

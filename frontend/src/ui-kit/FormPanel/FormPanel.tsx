@@ -1,6 +1,5 @@
 "use client";
 
-import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
 import Stack from "@mui/material/Stack";
 import { useId, type ReactNode } from "react";
@@ -10,8 +9,8 @@ import { useDiscardChanges } from "../DiscardChanges";
 import { PANEL_WIDTH, SidePanel } from "../SidePanel";
 
 /**
- * A create/edit form in the side panel: title, server error, fields, then Cancel and the submit button
- * at the bottom. Same contract as FormDialog; closing with unsaved changes asks first.
+ * A create/edit form in the side panel: title, fields, then Cancel and the submit button at the bottom.
+ * Same contract as FormDialog; closing with unsaved changes asks first.
  */
 export function FormPanel({
   title,
@@ -20,8 +19,7 @@ export function FormPanel({
   onClose,
   onSubmit,
   canSubmit,
-  submitting,
-  error,
+  submitting = false,
   dirty,
   submitLabel = "Save",
   allowUnchanged = false,
@@ -35,7 +33,6 @@ export function FormPanel({
   onSubmit: () => void;
   canSubmit: boolean;
   submitting?: boolean;
-  error?: Error | null;
   /** Whether the fields differ from what was loaded: Save stays off until they do. */
   dirty: boolean;
   submitLabel?: string;
@@ -47,8 +44,11 @@ export function FormPanel({
 }) {
   const formId = useId();
   // Nothing to save until something changed (a new form is dirty as soon as it is filled in).
-  const disabled = !canSubmit || (!dirty && !allowUnchanged) || Boolean(submitting);
-  const { requestClose, confirming, confirmation } = useDiscardChanges(dirty, onClose);
+  const unready = !canSubmit || (!dirty && !allowUnchanged);
+  const disabled = unready || submitting;
+  const discard = useDiscardChanges(dirty, onClose);
+  const { confirming, confirmation } = discard;
+  const requestClose = () => !submitting && discard.requestClose();
   return (
     <>
       <SidePanel
@@ -63,8 +63,10 @@ export function FormPanel({
         title={title}
         footer={
           <Stack direction="row" spacing={1} justifyContent="flex-end">
-            <Button onClick={requestClose}>Cancel</Button>
-            <Button type="submit" form={formId} variant="contained" disabled={disabled}>
+            <Button onClick={requestClose} disabled={submitting}>
+              Cancel
+            </Button>
+            <Button type="submit" form={formId} variant="contained" disabled={unready} loading={submitting}>
               {submitLabel}
             </Button>
           </Stack>
@@ -80,7 +82,6 @@ export function FormPanel({
         >
           {/* Room for the floating label of the first field, which sits above its border. */}
           <Stack spacing={2.5} sx={{ pt: 1 }}>
-            {error && <Alert severity="error">{error.message}</Alert>}
             {children}
           </Stack>
         </form>

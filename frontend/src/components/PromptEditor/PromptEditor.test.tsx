@@ -198,7 +198,7 @@ describe("PromptEditor", () => {
     expect(screen.queryByRole("region", { name: "Revision body" })).toBeNull();
   });
 
-  it("shows a failed restore, and forgets it once the confirmation is cancelled", async () => {
+  it("shows a failed restore in a toast and keeps the confirmation open to try again", async () => {
     mockPromptsApi(undefined, 409);
     wrap(<PromptEditor prompt={REVIEW} onSaved={() => {}} onClose={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "History" }));
@@ -206,12 +206,10 @@ describe("PromptEditor", () => {
     fireEvent.click(screen.getByRole("button", { name: "Restore this version" }));
     const dialog = screen.getByRole("dialog", { name: "Restore version 2?" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Restore" }));
-    expect(await within(dialog).findByText("Already exists")).toBeInTheDocument();
+    expect(await screen.findByText("Already exists")).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Restore" })).toBeEnabled();
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Restore version 2?" })).toBeNull());
-    fireEvent.click(screen.getByRole("button", { name: "Restore this version" }));
-    expect(screen.getByRole("dialog", { name: "Restore version 2?" })).toBeInTheDocument();
-    expect(screen.queryByText("Already exists")).toBeNull();
   });
 
   it("does not restore over changes made after asking", async () => {

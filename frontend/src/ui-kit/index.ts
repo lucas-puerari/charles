@@ -22,3 +22,4 @@ export * from "./Section";
 export * from "./SettingsCard";
 export * from "./SidePanel";
 export * from "./Tiles";
+export * from "./Toaster";

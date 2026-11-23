@@ -70,6 +70,7 @@ export function ScheduleDialog({
       schedule
         ? api.updateSchedule(schedule.id, body)
         : api.createSchedule(body),
+    meta: { success: schedule ? "Schedule saved" : "Schedule created" },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["schedules"] });
       onClose();
@@ -101,7 +102,6 @@ export function ScheduleDialog({
       onSubmit={() => save.mutate(current)}
       canSubmit={form.agent_id > 0 && !problem}
       submitting={save.isPending}
-      error={save.error}
       dirty={dirty}
     >
       {/* The whole schedule in one sentence, kept up to date while you edit. */}
