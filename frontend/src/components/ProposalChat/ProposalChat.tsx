@@ -1,7 +1,6 @@
 "use client";
 
 import OpenInNewOutlined from "@mui/icons-material/OpenInNewOutlined";
-import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
@@ -64,15 +63,19 @@ export function ProposalChat({ proposal, header = true }: { proposal: ProposalOu
   };
   const send = useMutation({
     mutationFn: () => api.answerProposal(proposal.id, { ...(option !== null && { option }), ...(text.trim() && { text: text.trim() }) }),
+    meta: { success: "Answer sent" },
     onSuccess: () => {
       setOption(null);
       setText("");
       refresh();
     },
   });
-  const dismiss = useMutation({ mutationFn: () => api.dismissProposal(proposal.id), onSuccess: refresh });
+  const dismiss = useMutation({
+    mutationFn: () => api.dismissProposal(proposal.id),
+    meta: { success: "Marked resolved" },
+    onSuccess: refresh,
+  });
   const working = proposal.status === "answered";
-  const error = send.error ?? dismiss.error;
 
   return (
     <Paper variant="outlined" sx={{ p: 1.5 }} aria-label={`Proposal: ${proposal.title}`} component="section">
@@ -157,14 +160,13 @@ export function ProposalChat({ proposal, header = true }: { proposal: ProposalOu
               </Button>
               <Box sx={{ flex: 1 }} />
               <Tooltip describeChild title="Done, handled elsewhere or no longer relevant: it leaves Your call">
-                <Button size="small" color="inherit" disabled={dismiss.isPending} onClick={() => dismiss.mutate()}>
+                <Button size="small" color="inherit" loading={dismiss.isPending} onClick={() => dismiss.mutate()}>
                   Mark resolved
                 </Button>
               </Tooltip>
             </Stack>
           </>
         )}
-        {error && <Alert severity="error">{error.message}</Alert>}
       </Stack>
     </Paper>
   );
