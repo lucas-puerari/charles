@@ -102,6 +102,30 @@ describe("PrimaryAction", () => {
     expect(screen.getByText(/Approve \(if your approval is still needed\) and merge/)).toBeInTheDocument();
   });
 
+  it("asks Renovate to recreate a conflicting update, then waits for it", async () => {
+    const calls = mockFetch();
+    const renovate = (payload: Record<string, unknown>, actions: ItemOut["actions"]) =>
+      item({ actions, payload: { ref: "g/app!12", bot: true, target_branch: "main", conflicts: true, ...payload } });
+    const { unmount } = wrap(<PrimaryAction item={renovate({ renovate_rebase: "unticked" }, ["approve", "recreate"])} onStartSession={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Ask Renovate to rebase" }));
+    expect(screen.getByText(/It conflicts with main\. Tick Renovate's rebase checkbox/)).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Ask Renovate to rebase" }));
+    await waitFor(() => expect(calls[0]).toMatchObject({ url: "/api/inbox/4/actions/recreate", method: "POST" }));
+    expect(await screen.findByText("Renovate asked to recreate GitLab !12")).toBeInTheDocument();
+    unmount();
+    clearToasts();
+    wrap(<PrimaryAction item={renovate({ renovate_rebase: "ticked" }, ["approve"])} onStartSession={vi.fn()} />);
+    expect(screen.getByText("Waiting for Renovate")).toBeInTheDocument();
+  });
+
+  it("shows nothing for a conflicting update that is not Renovate's", () => {
+    mockFetch();
+    const { container } = wrap(
+      <PrimaryAction item={item({ actions: ["approve"], payload: { ref: "g/app!12", bot: true, conflicts: true } })} onStartSession={vi.fn()} />,
+    );
+    expect(container).toBeEmptyDOMElement();
+  });
+
   it("shows a working session, and once it ended lets you start another", () => {
     mockFetch();
     const run = { id: 1, cli: "claude", session_id: 9, agent_id: null, prompt_id: null, prompt_version: null, created_at: "", finished_at: null, result: null };

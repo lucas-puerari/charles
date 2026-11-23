@@ -213,14 +213,15 @@ export function kindLabel(item: ItemOut): string {
 export type WriteAction = ItemAction;
 /** The writes that are one confirmed click (no status to pick, no text to write). */
 export type ConfirmAction = Exclude<WriteAction, "reply" | "set_status">;
-const CONFIRM_ACTIONS: readonly string[] = ["approve", "merge", "rebase", "retry_pipeline"];
+const CONFIRM_ACTIONS: readonly string[] = ["approve", "merge", "rebase", "recreate", "retry_pipeline"];
 export type Primary = Exclude<WriteAction, "set_status"> | "start_session" | "none";
 
 /**
  * The one action of the Action column, the step that moves the item forward:
  * - a merge when it is possible (your approved MR, a green dependency update);
  * - someone else's MR: review it (a session); Approve stays in the menu, after you have read it;
- * - a dependency update that is not green: rebase it, or retry its failed pipeline, else wait for CI;
+ * - a dependency update that is not green: rebase it, ask Renovate to recreate it when it conflicts, or retry its
+ *   failed pipeline, else wait (for CI, or for Renovate);
  * - your MR behind its target: rebase; otherwise a session that does the work (fix, resolve, address);
  * - Notion: reply to a comment; a task's status has its own column, so its next step is a session.
  */
@@ -230,6 +231,7 @@ export function primaryAction(item: ItemOut): Primary {
   if (item.kind === "review_requested") {
     if (!isBot(item)) return "start_session";
     if (actions.includes("rebase")) return "rebase";
+    if (actions.includes("recreate")) return "recreate";
     if (actions.includes("retry_pipeline")) return "retry_pipeline";
     return "none";
   }
