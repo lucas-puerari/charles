@@ -25,7 +25,7 @@ const PROMPT: PromptOut = {
   use_for: null,
   name: "Deps",
   body: "Check deps",
-  used_by: ["Nightly"],
+  used_by: ["Nightly"], included_by: [],
   version: 1,
   created_at: "",
   updated_at: "",

@@ -51,6 +51,16 @@ def test_in_use_cannot_be_deleted(client):
     assert refused.json()["detail"] == "Used by Alpha, Zed: give them another prompt first"
 
 
+def test_a_shared_block_lists_who_includes_it_and_cannot_go(client):
+    shell = client.post("/api/prompts", json={"name": "Shared: shell", "body": "zsh on macOS"}).json()
+    assert shell["included_by"] == []
+    client.post("/api/prompts", json={"name": "Reviewer rules", "body": "{{> Shared: shell}}\nReview."})
+    listed = {p["name"]: p for p in client.get("/api/prompts").json()}
+    assert listed["Shared: shell"]["included_by"] == ["Reviewer rules"]
+    gone = client.delete(f"/api/prompts/{shell['id']}")
+    assert (gone.status_code, gone.json()["detail"]) == (409, "Included by Reviewer rules: remove the includes first")
+
+
 def test_session_prompts_are_seeded_one_per_kind(client):
     seeded = {p["use_for"]: p for p in client.get("/api/prompts").json() if p["use_for"]}
     assert len(seeded) == SEEDED

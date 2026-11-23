@@ -19,13 +19,18 @@ function firstLine(body: string): string {
 }
 
 /** Agent: an agent's standing instructions, before each run. Session: the start of a session from an inbox item. */
-export function promptType(p: PromptOut): "Agent" | "Session" {
-  return p.use_for ? "Session" : "Agent";
+export function promptType(p: PromptOut): "Agent" | "Session" | "Shared" {
+  if (p.use_for) return "Session";
+  return p.included_by.length && !p.used_by.length ? "Shared" : "Agent";
 }
+
+/** Whether anything uses the prompt: an agent, an inbox item kind, or a prompt that includes it. */
+const isUsed = (p: PromptOut) => p.used_by.length > 0 || p.use_for !== null || p.included_by.length > 0;
 
 const TYPE_HINT = {
   Agent: "An agent's instructions: they go before every run of the agents that use it",
   Session: "The instructions a session starts with, from this kind of inbox item",
+  Shared: "Rules written once and included in other prompts with {{> its name}}",
 };
 
 export function PromptsTable({
@@ -83,14 +88,22 @@ export function PromptsTable({
       key: "used_by",
       header: "Used by",
       nowrap: true,
-      sortValue: (p) => p.used_by.length + (p.use_for ? 1 : 0),
+      sortValue: (p) => p.used_by.length + (p.use_for ? 1 : 0) + p.included_by.length,
       render: (p) =>
-        p.used_by.length || p.use_for ? (
-          <Stack direction="row" spacing={0.5}>
+        isUsed(p) ? (
+          <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: "wrap" }}>
             {p.used_by.map((name) => (
               <Chip key={name} label={name} size="small" variant="outlined" />
             ))}
             {p.use_for && <Chip label={kindLabel(p.use_for)} size="small" variant="outlined" color="primary" />}
+            {p.included_by.length > 0 && (
+              <Chip
+                label={`In ${p.included_by.length} ${p.included_by.length === 1 ? "prompt" : "prompts"}`}
+                title={`Included by ${p.included_by.join(", ")}`}
+                size="small"
+                variant="outlined"
+              />
+            )}
           </Stack>
         ) : (
           <Typography variant="body2" color="text.secondary" component="span">
@@ -124,6 +137,7 @@ export function PromptsTable({
         options: [
           { value: "Agent", label: "Agent" },
           { value: "Session", label: "Session" },
+          { value: "Shared", label: "Shared" },
         ],
         match: (p, v) => promptType(p) === v,
       },
@@ -131,10 +145,10 @@ export function PromptsTable({
         key: "use",
         label: "Use",
         options: [
-          { value: "used", label: "Used by an agent or sessions" },
+          { value: "used", label: "Used by an agent, sessions or prompts" },
           { value: "unused", label: "Not used" },
         ],
-        match: (p, v) => (v === "used" ? p.used_by.length > 0 || p.use_for !== null : p.used_by.length === 0 && p.use_for === null),
+        match: (p, v) => (v === "used") === isUsed(p),
       },
     ],
     [],
@@ -146,7 +160,7 @@ export function PromptsTable({
       rows={prompts}
       columns={columns}
       rowKey={(p) => p.id}
-      searchText={(p) => `${p.name} ${p.used_by.join(" ")} ${p.use_for ? kindLabel(p.use_for) : ""} ${p.body}`}
+      searchText={(p) => `${p.name} ${p.used_by.join(" ")} ${p.included_by.join(" ")} ${p.use_for ? kindLabel(p.use_for) : ""} ${p.body}`}
       searchPlaceholder="Search name, agent or text"
       filters={filters}
       initialSort={{ key: "name", dir: "asc" }}
@@ -157,7 +171,13 @@ export function PromptsTable({
           what={p.name}
           onEdit={() => onEdit(p)}
           onDelete={() => onDelete(p)}
-          deleteBlocked={p.used_by.length ? "Used by an agent: give it another prompt first" : undefined}
+          deleteBlocked={
+            p.used_by.length
+              ? "Used by an agent: give it another prompt first"
+              : p.included_by.length
+                ? `Included by ${p.included_by.join(", ")}: remove the includes first`
+                : undefined
+          }
         />
       )}
     />

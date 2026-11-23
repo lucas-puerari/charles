@@ -16,13 +16,14 @@ class PromptIn(BaseModel):
 
 
 class PromptOut(BaseModel):
-    """A prompt, with the agents that use it."""
+    """A prompt, with the agents that use it and the prompts that include it (``{{> name}}``)."""
 
     id: int
     name: str
     body: str
     use_for: str | None
     used_by: list[str]
+    included_by: list[str]
     version: int
     created_at: UtcDatetime
     updated_at: UtcDatetime
