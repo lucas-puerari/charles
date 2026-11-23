@@ -55,6 +55,18 @@ def test_rebases_one_behind_its_target(gitlab_mr):
     assert gitlab_mr["writes"] == [["-X", "PUT", f"{BASE}/rebase"]]
 
 
+@pytest.mark.parametrize("status", ["unchecked", "checking", "commits_status"])
+def test_rebases_one_behind_while_gitlab_still_rechecks_it(gitlab_mr, status):
+    gitlab_mr["mr"] |= {"detailed_merge_status": status, "diverged_commits_count": 1}
+    assert autopilot.advance("gl", "g/app!7", may_merge=True) is Step.REBASED
+    assert gitlab_mr["writes"] == [["-X", "PUT", f"{BASE}/rebase"]]
+
+
+def test_a_mergeable_update_behind_its_target_is_merged_not_rebased(gitlab_mr):
+    gitlab_mr["mr"] |= {"diverged_commits_count": 3}  # a project that merges with a merge commit
+    assert autopilot.advance("gl", "g/app!7", may_merge=True) is Step.MERGED
+
+
 @pytest.mark.parametrize(
     "change",
     [
@@ -67,6 +79,8 @@ def test_rebases_one_behind_its_target(gitlab_mr):
         {"head_pipeline": {"status": "success", "sha": "old"}},  # green, but not on the head
         {"head_pipeline": None},
         {"detailed_merge_status": "ci_must_pass"},
+        {"detailed_merge_status": "unchecked", "diverged_commits_count": 0},
+        {"detailed_merge_status": "unchecked", "diverged_commits_count": None},
     ],
 )
 def test_leaves_alone_what_is_not_safe(gitlab_mr, change):

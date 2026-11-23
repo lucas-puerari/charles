@@ -28,7 +28,7 @@ def advance(host: str, ref: str, *, may_merge: bool) -> Step | None:
     approves first only when GitLab lets the user approve and an approval is missing.
     """
     glab, _, base = _target(host, ref)
-    mr = runner.run_json([*glab, f"{base}?include_rebase_in_progress=true"])
+    mr = runner.run_json([*glab, f"{base}?include_rebase_in_progress=true&include_diverged_commits_count=true"])
     pipeline = mr.get("head_pipeline") or {}
     if (
         mr.get("state") != "opened"
@@ -39,7 +39,10 @@ def advance(host: str, ref: str, *, may_merge: bool) -> Step | None:
     ):
         return None
     status = mr.get("detailed_merge_status")
-    if status == "need_rebase":
+    # GitLab recomputes the merge status lazily after the target moves (``unchecked``, ``checking``,
+    # ``commits_status`` for a while): commits missing from the target say it is behind before it does.
+    behind = mr.get("diverged_commits_count")
+    if status == "need_rebase" or (status not in _MERGEABLE and type(behind) is int and behind > 0):
         runner.run([*glab, "-X", "PUT", f"{base}/rebase"])
         return Step.REBASED
     sha = mr.get("sha")
