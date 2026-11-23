@@ -10,6 +10,7 @@ from enum import StrEnum
 from charles.integrations import runner
 from charles.integrations.gitlab import renovate
 from charles.integrations.gitlab.actions import _target
+from charles.integrations.gitlab.client import effective_status
 
 _WAITING = {"created", "waiting_for_resource", "preparing", "pending", "running", "scheduled"}
 _MERGEABLE = {"mergeable", "not_approved"}
@@ -30,7 +31,7 @@ def advance(host: str, ref: str, *, may_merge: bool) -> Step | None:
     need a rebase first). The merge names the head it checked, so GitLab refuses it if the branch moved; it
     approves first only when GitLab lets the user approve and an approval is missing.
     """
-    glab, _, base = _target(host, ref)
+    glab, encoded, base = _target(host, ref)
     mr = runner.run_json([*glab, f"{base}?include_rebase_in_progress=true&include_diverged_commits_count=true"])
     pipeline = mr.get("head_pipeline") or {}
     if mr.get("state") != "opened" or mr.get("draft") or mr.get("rebase_in_progress"):
@@ -39,10 +40,11 @@ def advance(host: str, ref: str, *, may_merge: bool) -> Step | None:
         return _ask_renovate(glab, base, str(mr.get("description") or ""))
     if pipeline.get("status") in _WAITING:
         return None
-    status = mr.get("detailed_merge_status")
+    behind = mr.get("diverged_commits_count")
+    project = runner.run_json([*glab, f"projects/{encoded}"])
+    status = effective_status(mr.get("detailed_merge_status"), behind, project.get("merge_method"))
     # GitLab recomputes the merge status lazily after the target moves (``unchecked``, ``checking``,
     # ``commits_status`` for a while): commits missing from the target say it is behind before it does.
-    behind = mr.get("diverged_commits_count")
     if status == "need_rebase" or (status not in _MERGEABLE and type(behind) is int and behind > 0):
         runner.run([*glab, "-X", "PUT", f"{base}/rebase"])
         return Step.REBASED
