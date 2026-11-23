@@ -8,6 +8,7 @@ from charles.core.registry import command_handler
 from charles.modules.schedules.domain.commands import CreateSchedule
 from charles.modules.schedules.domain.commands import DeleteSchedule
 from charles.modules.schedules.domain.commands import RunDueSchedules
+from charles.modules.schedules.domain.commands import RunScheduleNow
 from charles.modules.schedules.domain.commands import UpdateSchedule
 from charles.modules.schedules.domain.model import Schedule
 from charles.modules.schedules.service.unit_of_work import SchedulesUnitOfWork
@@ -73,3 +74,13 @@ def run_due_schedules(cmd: RunDueSchedules, schedules_uow: SchedulesUnitOfWork) 
             schedule.advance(cmd.at)
         schedules_uow.commit()
         return len(due)
+
+
+@command_handler(RunScheduleNow)
+def run_schedule_now(cmd: RunScheduleNow, schedules_uow: SchedulesUnitOfWork) -> None:
+    """Ask for a run of the schedule now; its timing does not change."""
+    with schedules_uow:
+        schedules_uow.repository.get(cmd.schedule_id).run_now(
+            busy=cmd.busy, agent=cmd.agent, workspace_folders=cmd.workspace_folders, docs_page=cmd.docs_page
+        )
+        schedules_uow.commit()

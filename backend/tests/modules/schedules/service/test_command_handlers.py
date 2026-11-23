@@ -11,6 +11,7 @@ from charles.core.exceptions import NotFoundError
 from charles.modules.schedules.domain.commands import CreateSchedule
 from charles.modules.schedules.domain.commands import DeleteSchedule
 from charles.modules.schedules.domain.commands import RunDueSchedules
+from charles.modules.schedules.domain.commands import RunScheduleNow
 from charles.modules.schedules.domain.commands import UpdateSchedule
 from charles.modules.schedules.domain.events import ScheduleFired
 from charles.modules.schedules.domain.model import AgentRun
@@ -18,6 +19,7 @@ from charles.modules.schedules.domain.model import Schedule
 from charles.modules.schedules.service.handlers.command_handlers import create_schedule
 from charles.modules.schedules.service.handlers.command_handlers import delete_schedule
 from charles.modules.schedules.service.handlers.command_handlers import run_due_schedules
+from charles.modules.schedules.service.handlers.command_handlers import run_schedule_now
 from charles.modules.schedules.service.handlers.command_handlers import update_schedule
 from tests.utils.fakes import FakeUnitOfWork
 
@@ -144,3 +146,16 @@ class TestRunDue:
         assert run_due_schedules(due_at(T0, agents={}), uow) == 1
         assert uow.collect_new_events() == []
         assert schedule.next_run_at == T0 + timedelta(hours=1)
+
+    def test_runs_one_now_without_moving_its_time(self):
+        repository = InMemorySchedules()
+        schedule = make(repository, next_run_at=T0)
+        uow = FakeUnitOfWork(repository)
+        cmd = RunScheduleNow(
+            schedule_id=schedule.id, busy=False, agent=AGENT, workspace_folders=("/w",), docs_page=None
+        )
+        run_schedule_now(cmd, uow)
+        assert schedule.next_run_at == T0
+        assert uow.committed == 1
+        [event] = uow.collect_new_events()
+        assert (event.schedule_id, event.title) == (schedule.id, "Triage (manual)")

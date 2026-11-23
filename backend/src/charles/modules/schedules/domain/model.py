@@ -15,6 +15,7 @@ import logging
 import re
 
 from charles.core.exceptions import DomainValidationError
+from charles.core.exceptions import InvalidOperationError
 from charles.core.exceptions import NotFoundError
 from charles.core.module.domain.model import BaseAggregateRoot
 from charles.core.time import aware
@@ -170,19 +171,60 @@ class Schedule(BaseAggregateRoot):
         workspace folder is set up. The run starts in the first folder; the agent may work across all of them.
         """
         assert self.id is not None  # ruff: ignore[assert] - only stored schedules come due
+        problem = self._cannot_run(busy=busy, agent=agent, workspace_folders=workspace_folders)
+        if problem is not None:
+            # A run still going is the normal case of a short interval; the others need someone to fix them.
+            log.log(
+                logging.INFO if busy else logging.WARNING, "schedule %s: %s, this time is skipped", self.id, problem
+            )
+            return False
+        assert agent is not None  # ruff: ignore[assert] - _cannot_run said why otherwise
+        self._ask_for_run(agent, workspace_folders, docs_page, how="scheduled")
+        return True
+
+    def run_now(
+        self,
+        *,
+        busy: bool,
+        agent: AgentRun | None,
+        workspace_folders: tuple[str, ...],
+        docs_page: tuple[str, str, str] | None,
+    ) -> None:
+        """You asked for a run now (``ScheduleFired``), paused or not; its next time stays as it was.
+
+        Raises:
+            InvalidOperationError: A run of it is still queued or running.
+            DomainValidationError: Its agent is gone, or no workspace folder is set up.
+        """
+        assert self.id is not None  # ruff: ignore[assert] - only stored schedules are run
+        problem = self._cannot_run(busy=busy, agent=agent, workspace_folders=workspace_folders)
         if busy:
-            log.info("schedule %s still running: this time is skipped", self.id)
-            return False
+            raise InvalidOperationError(f"Cannot run it now: {problem}")
+        if problem is not None:
+            raise DomainValidationError(f"Cannot run it now: {problem}")
+        assert agent is not None  # ruff: ignore[assert] - _cannot_run said why otherwise
+        self._ask_for_run(agent, workspace_folders, docs_page, how="manual")
+
+    @staticmethod
+    def _cannot_run(*, busy: bool, agent: AgentRun | None, workspace_folders: tuple[str, ...]) -> str | None:
+        """Why a run of it cannot start now, or ``None``."""
+        if busy:
+            return "a run of it is still running or queued"
         if not workspace_folders:
-            log.warning("schedule %s: no workspace folder set up, this time is skipped", self.id)
-            return False
+            return "no workspace folder is set up"
         if agent is None:
-            log.warning("schedule %s: its agent is gone, this time is skipped", self.id)
-            return False
+            return "its agent is gone"
+        return None
+
+    def _ask_for_run(
+        self, agent: AgentRun, workspace_folders: tuple[str, ...], docs_page: tuple[str, str, str] | None, *, how: str
+    ) -> None:
+        """Raise ``ScheduleFired``: the run starts in the first folder; the agent may work across all of them."""
+        assert self.id is not None  # ruff: ignore[assert] - callers checked
         self.events.append(
             ScheduleFired(
                 schedule_id=self.id,
-                title=f"{agent.name} (scheduled)",
+                title=f"{agent.name} ({how})",
                 prompt=workspace_prompt(agent.prompt, list(workspace_folders)),
                 project_dir=workspace_folders[0],
                 cli=agent.cli,
@@ -196,7 +238,6 @@ class Schedule(BaseAggregateRoot):
                 docs_page=docs_page,
             )
         )
-        return True
 
     def advance(self, at: datetime) -> None:
         """Move on to the next time after ``at``, keeping an interval's rhythm from the time that fired."""

@@ -17,6 +17,7 @@ from charles.modules.agents import views as agent_views
 from charles.modules.prompts import views as prompt_views
 from charles.modules.schedules import views as schedule_views
 from charles.modules.schedules.domain.commands import RunDueSchedules
+from charles.modules.schedules.domain.commands import RunScheduleNow
 from charles.modules.schedules.domain.model import AgentRun
 from charles.modules.tasks import views as task_views
 
@@ -58,5 +59,26 @@ def run_due_schedules(database: Database, bus: MessageBus, at: datetime | None =
                 workspace_folders=context.workspace_folders,
                 docs_page=context.docs_page,
             )
+        )
+    )
+
+
+def run_schedule_now(database: Database, bus: MessageBus, schedule_id: int) -> None:
+    """Queue a run of the schedule now, read as a due one would be; its next time stays.
+
+    No such schedule is a ``NotFoundError``; ``Schedule.run_now`` says why else it cannot run.
+    """
+    with database.session() as session:
+        schedule = schedule_views.get_schedule(session, schedule_id)
+        agent = agent_run(session, schedule.agent_id)
+        busy = schedule_id in task_views.busy_schedules(session)
+        context = run_context(session)
+    bus.handle(
+        RunScheduleNow(
+            schedule_id=schedule_id,
+            busy=busy,
+            agent=agent,
+            workspace_folders=context.workspace_folders,
+            docs_page=context.docs_page,
         )
     )

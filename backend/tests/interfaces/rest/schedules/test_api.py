@@ -1,6 +1,7 @@
 from sqlalchemy import select
 
 from charles.modules.tasks.domain.model import Task
+from tests.conftest import allow_workspace
 from tests.conftest import make_prompt
 
 
@@ -49,6 +50,25 @@ class TestApi:
         assert client.post("/api/schedules", json={**body, "every_minutes": None}).status_code == 400
         assert client.post("/api/schedules", json={**body, "every_minutes": 1}).status_code == 400
         assert client.post("/api/schedules", json=body).status_code == 201  # no workspace needed to schedule
+
+    def test_runs_now_once_paused_or_not_without_moving_its_time(self, client, database, tmp_path):
+        agent_id = make_agent(client)
+        body = {"agent_id": agent_id, "daily_at": "02:00", "enabled": False}
+        s = client.post("/api/schedules", json=body).json()
+        refused = client.post(f"/api/schedules/{s['id']}/run")
+        assert (refused.status_code, refused.json()["detail"]) == (
+            400,
+            "Cannot run it now: no workspace folder is set up",
+        )
+        allow_workspace(database, str(tmp_path))
+        ran = client.post(f"/api/schedules/{s['id']}/run")
+        assert ran.status_code == 200
+        assert (ran.json()["next_run_at"], ran.json()["runs"]) == (None, 1)  # still paused; one run
+        assert runs_of(database, s["id"])[0][:2] == ("Triage (manual)", "queued")
+        again = client.post(f"/api/schedules/{s['id']}/run")  # the first one has not ended
+        assert again.status_code == 409
+        assert "still running or queued" in again.json()["detail"]
+        assert client.post("/api/schedules/999/run").status_code == 404
 
     def test_deleting_the_agent_deletes_its_schedules(self, client):
         agent_id = make_agent(client)
