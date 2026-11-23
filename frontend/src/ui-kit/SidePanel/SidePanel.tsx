@@ -1,8 +1,6 @@
 "use client";
 
 import Close from "@mui/icons-material/Close";
-import KeyboardArrowDown from "@mui/icons-material/KeyboardArrowDown";
-import KeyboardArrowUp from "@mui/icons-material/KeyboardArrowUp";
 import Avatar from "@mui/material/Avatar";
 import Box from "@mui/material/Box";
 import Divider from "@mui/material/Divider";
@@ -17,12 +15,6 @@ import { useState, type ReactNode, type Ref } from "react";
 
 export const PANEL_WIDTH = { md: 520, lg: 760 } as const;
 
-/** Moving through the list the panel was opened from, without closing it. */
-export interface PanelNav {
-  onPrev?: () => void;
-  onNext?: () => void;
-}
-
 export interface PanelTab {
   value: string;
   label: string;
@@ -30,8 +22,8 @@ export interface PanelTab {
 
 /**
  * The side panel every detail view uses: it slides over the page from the right and closes with the
- * close button, Escape or a click outside. Header (icon, overline, title, chips, quick actions,
- * previous/next), optional main actions, tabs and a toolbar, then a scrolling body and a footer.
+ * close button, Escape or a click outside. Header (icon, overline, title, chips, quick actions),
+ * optional main actions, tabs and a toolbar, then a scrolling body and a footer.
  */
 export function SidePanel({
   open = true,
@@ -45,7 +37,6 @@ export function SidePanel({
   chips,
   headerActions,
   actions,
-  nav,
   tabs,
   tab,
   onTab,
@@ -74,7 +65,6 @@ export function SidePanel({
   headerActions?: ReactNode;
   /** The main buttons, under the title. */
   actions?: ReactNode;
-  nav?: PanelNav;
   tabs?: PanelTab[];
   tab?: string;
   onTab?: (value: string) => void;
@@ -151,34 +141,6 @@ export function SidePanel({
             >
               {overline}
             </Typography>
-            {nav && (
-              <Stack direction="row" alignItems="center">
-                <Tooltip title="Previous">
-                  <span>
-                    <IconButton
-                      size="small"
-                      aria-label="Previous"
-                      disabled={!nav.onPrev}
-                      onClick={nav.onPrev}
-                    >
-                      <KeyboardArrowUp fontSize="small" />
-                    </IconButton>
-                  </span>
-                </Tooltip>
-                <Tooltip title="Next">
-                  <span>
-                    <IconButton
-                      size="small"
-                      aria-label="Next"
-                      disabled={!nav.onNext}
-                      onClick={nav.onNext}
-                    >
-                      <KeyboardArrowDown fontSize="small" />
-                    </IconButton>
-                  </span>
-                </Tooltip>
-              </Stack>
-            )}
             {headerActions}
             <Tooltip title="Close (Esc)">
               <IconButton

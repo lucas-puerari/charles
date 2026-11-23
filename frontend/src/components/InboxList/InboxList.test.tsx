@@ -281,25 +281,11 @@ describe("InboxList details", () => {
     vi.unstubAllGlobals();
   });
 
-  it("moves to the previous and next item without closing, and closes on Escape", async () => {
+  it("closes the details on Escape", async () => {
     mockApi();
     renderList();
     fireEvent.click(row("Fix CI"));
     const panel = () => screen.getByRole("region", { name: "Item details" });
-    const title = () => within(panel()).getByRole("heading", { level: 2 }).textContent;
-    const first = title();
-    const next = within(panel()).getByRole("button", { name: "Next" });
-    const prev = within(panel()).getByRole("button", { name: "Previous" });
-    if (!(next as HTMLButtonElement).disabled) {
-      fireEvent.click(next);
-      expect(title()).not.toBe(first);
-      fireEvent.click(within(panel()).getByRole("button", { name: "Previous" }));
-    } else {
-      fireEvent.click(prev);
-      expect(title()).not.toBe(first);
-      fireEvent.click(within(panel()).getByRole("button", { name: "Next" }));
-    }
-    expect(title()).toBe(first);
     fireEvent.keyDown(panel(), { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("region", { name: "Item details" })).toBeNull());
   });

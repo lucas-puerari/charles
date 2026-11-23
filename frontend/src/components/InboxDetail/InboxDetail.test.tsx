@@ -219,13 +219,9 @@ describe("InboxDetail", () => {
     expect(panel().getByText("Your call")).toBeInTheDocument();
   });
 
-  it("moves through the list and closes", async () => {
+  it("closes", async () => {
     mockFetch();
-    const onPrev = vi.fn();
-    const h = renderDetail(checksItem(), { nav: { onPrev } });
-    fireEvent.click(panel().getByRole("button", { name: "Previous" }));
-    expect(onPrev).toHaveBeenCalledTimes(1);
-    expect(panel().getByRole("button", { name: "Next" })).toBeDisabled();
+    const h = renderDetail(checksItem());
     fireEvent.click(panel().getByRole("button", { name: "Close details" }));
     await waitFor(() => expect(h.onClose).toHaveBeenCalledTimes(1));
   });
