@@ -2,7 +2,10 @@
 
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
+import FormControlLabel from "@mui/material/FormControlLabel";
 import MenuItem from "@mui/material/MenuItem";
+import Stack from "@mui/material/Stack";
+import Switch from "@mui/material/Switch";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -49,6 +52,30 @@ function BotAuthors({ provider, onSave }: { provider: ProviderOut; onSave: (conf
         if (e.target.value.trim() !== saved) onSave({ bot_authors: e.target.value.trim() });
       }}
     />
+  );
+}
+
+/** Providers whose dependency updates Charles can rebase and merge on its own (``app/bots.py``: GitLab). */
+const AUTOPILOT = new Set(["gitlab"]);
+
+/** Let Charles rebase dependency updates and merge them once their pipeline passes, as you. */
+function AutoMergeBots({ provider, onSave }: { provider: ProviderOut; onSave: (config: Record<string, unknown>) => void }) {
+  return (
+    <Stack spacing={0.25}>
+      <FormControlLabel
+        control={
+          <Switch
+            checked={provider.config.auto_merge_bots === true}
+            onChange={(e) => onSave({ auto_merge_bots: e.target.checked })}
+          />
+        }
+        label="Rebase and merge dependency updates on their own"
+      />
+      <Typography variant="caption" color="text.secondary">
+        After each sync, as you: a rebase when one is behind, a merge once its pipeline passed. Only updates by
+        an access-token bot or exactly one of the bots above; never with conflicts or a failed pipeline.
+      </Typography>
+    </Stack>
   );
 }
 
@@ -184,6 +211,7 @@ export function ProviderCard({ p }: { p: ProviderOut }) {
           )}
           {Settings && <Settings provider={p} onSave={(config) => update.mutate({ config })} />}
           {p.category === "code_host" && <BotAuthors provider={p} onSave={(config) => update.mutate({ config })} />}
+          {AUTOPILOT.has(p.kind) && <AutoMergeBots provider={p} onSave={(config) => update.mutate({ config })} />}
         </CardSection>
       )}
       <CardSection title="Sync">
