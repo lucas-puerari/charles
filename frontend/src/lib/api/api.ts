@@ -277,8 +277,11 @@ export interface PromptOut extends PromptIn {
   id: number;
   use_for: string | null;
   used_by: string[];
-  /** The prompts that include this one (``{{> name}}``): a shared block. */
-  included_by: string[];
+  /**
+   * The prompts that include this one (``{{> name}}``): a shared block. Missing from a platform older than the
+   * console (``make dev`` reloads the console before the platform restarts).
+   */
+  included_by?: string[];
   version: number;
   created_at: string;
   updated_at: string;
