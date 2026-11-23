@@ -262,3 +262,28 @@ def test_bot_detection():
     assert gitlab.is_bot({"author": {"username": "ana"}, "source_branch": "renovate/fastapi-0.x"})
     assert not gitlab.is_bot({"author": {"username": "ana"}, "source_branch": "feat/x"})
     assert not gitlab.is_bot({})
+
+
+def test_an_mr_gitlab_is_still_rechecking_is_read_once_more(monkeypatch):
+    """Right after the target moved GitLab answers ``unchecked``: read again, the MR keeps its place in the inbox."""
+    detail = "projects/7/merge_requests/4?include_diverged_commits_count=true"
+    answers = {
+        "user": {"username": "me"},
+        "merge_requests?scope=all&state=opened&reviewer_username=me&per_page=100": [],
+        "merge_requests?scope=created_by_me&state=opened&per_page=100": [mr(4, detailed_merge_status="unchecked")],
+        "projects/7/merge_requests/4/discussions?per_page=100": [],
+        "projects/7/merge_requests/4/approvals": {},
+        "todos?state=pending&per_page=100": [],
+        "issues?scope=assigned_to_me&state=opened&per_page=100": [],
+    }
+    reads = iter([{"detailed_merge_status": "unchecked"}, {"detailed_merge_status": "mergeable"}])
+    slept = []
+
+    def fake(argv, **_k):
+        return next(reads) if argv[4] == detail else answers[argv[4]]
+
+    monkeypatch.setattr(cli, "run_json", fake)
+    monkeypatch.setattr(gitlab, "_sleep", slept.append)
+    found = GitLab({}).fetch()
+    assert [(f.kind, f.ref) for f in found] == [("ready_to_merge", "grp/app!4")]
+    assert slept == [gitlab.RECHECK_S]

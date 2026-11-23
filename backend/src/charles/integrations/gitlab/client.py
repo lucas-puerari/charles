@@ -1,6 +1,7 @@
 """GitLab through ``glab``, on the host you are logged in to (e.g. a self-managed instance)."""
 
 import re
+import time
 from typing import Any
 from urllib.parse import quote
 
@@ -19,6 +20,12 @@ def logged_in_hosts() -> dict[str, str]:
     # glab exits non-zero, printing to stderr, when any configured host is logged out; keep the good ones.
     return dict(_LOGGED_IN.findall(runner.run_all(["glab", "auth", "status"], timeout=30)))
 
+
+# Merge statuses GitLab shows while it recomputes mergeability after the target moved: a guess, not an answer.
+# Read on its own, an MR in one of them would leave the inbox until the next sync (no kind applies).
+TRANSIENT_STATUSES = frozenset({"unchecked", "checking", "preparing", "approvals_syncing"})
+RECHECK_S = 2.0
+_sleep = time.sleep  # the wait before reading a rechecking MR again (tests replace it)
 
 _TOKEN_BOT = re.compile(r"^(project|group)_\d+_bot")  # users behind GitLab project/group access tokens
 
@@ -115,6 +122,9 @@ class GitLab:
         """
         base = f"projects/{mr['project_id']}/merge_requests/{mr['iid']}"
         detail = self._api(f"{base}?include_diverged_commits_count=true")
+        if detail.get("detailed_merge_status") in TRANSIENT_STATUSES:
+            _sleep(RECHECK_S)  # reading it started the recheck: once more, with GitLab's answer
+            detail = self._api(f"{base}?include_diverged_commits_count=true")
         behind = detail.get("diverged_commits_count")
         discussions = self._api(f"{base}/discussions?per_page={PER_PAGE}")
         open_threads = sum(
@@ -228,9 +238,9 @@ class GitLab:
         return found
 
     def _classify_own(self, mr: dict[str, Any]) -> list[Found]:
-        status = mr.get("detailed_merge_status")
         ref, project = mr["references"]["full"], _project(mr)
         health = self.health(mr)
+        status = health["merge_status"]  # the detail's, read just now: fresher than the list's
         # One approvals call per open own MR stays within GitLab's rate limit.
         try:
             approvals = self.approvals(mr)
