@@ -62,6 +62,15 @@ def test_rebases_one_behind_while_gitlab_still_rechecks_it(gitlab_mr, status):
     assert gitlab_mr["writes"] == [["-X", "PUT", f"{BASE}/rebase"]]
 
 
+def test_rebases_an_update_gitlab_still_calls_mergeable_in_a_fast_forward_project(monkeypatch, gitlab_mr):
+    project = {"merge_method": "ff"}
+    answers = {"projects/g%2Fapp": project}
+    reads = cli.run_json
+    monkeypatch.setattr(cli, "run_json", lambda argv, **kw: answers.get(argv[-1]) or reads(argv, **kw))
+    gitlab_mr["mr"] |= {"diverged_commits_count": 26}
+    assert autopilot.advance("gl", "g/app!7", may_merge=True) is Step.REBASED
+
+
 def test_a_mergeable_update_behind_its_target_is_merged_not_rebased(gitlab_mr):
     gitlab_mr["mr"] |= {"diverged_commits_count": 3}  # a project that merges with a merge commit
     assert autopilot.advance("gl", "g/app!7", may_merge=True) is Step.MERGED

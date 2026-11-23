@@ -26,6 +26,20 @@ def logged_in_hosts() -> dict[str, str]:
 TRANSIENT_STATUSES = frozenset({"unchecked", "checking", "preparing", "approvals_syncing"})
 RECHECK_S = 2.0
 _sleep = time.sleep  # the wait before reading a rechecking MR again (tests replace it)
+# Merge methods that take no MR behind its target: fast-forward, and merge commit with semi-linear history.
+LINEAR_MERGE = frozenset({"ff", "rebase_merge"})
+
+
+def effective_status(status: str | None, behind: object, merge_method: str | None) -> str | None:
+    """The merge status to act on.
+
+    In a project that merges linearly, an MR behind its target needs a rebase, whatever GitLab still says: it keeps
+    an old ``mergeable`` until something makes it recheck, and refuses the merge.
+    """
+    if merge_method in LINEAR_MERGE and type(behind) is int and behind > 0 and status != "conflict":
+        return "need_rebase"
+    return status
+
 
 _TOKEN_BOT = re.compile(r"^(project|group)_\d+_bot")  # users behind GitLab project/group access tokens
 
@@ -101,6 +115,7 @@ class GitLab:
     def __init__(self, config: dict[str, Any]) -> None:
         """``config.host`` is the GitLab host (default gitlab.com); ``bot_authors`` who opens dependency updates."""
         self.host = str(config.get("host") or "gitlab.com")
+        self._merge_methods: dict[object, str | None] = {}  # per project, read once per sync
         self.bots = code_review.bot_names(config, code_review.DEFAULT_BOTS)
 
     def _api(self, path: str) -> Any:  # ruff: ignore[any-type]
@@ -113,6 +128,16 @@ class GitLab:
     def approvals(self, mr: dict[str, Any]) -> dict[str, Any]:
         """Approval state of an MR for the current user: has approved, approvals still needed."""
         return self._api(f"projects/{mr['project_id']}/merge_requests/{mr['iid']}/approvals")  # type: ignore[no-any-return]
+
+    def merge_method(self, project_id: object) -> str | None:
+        """How the project merges (``merge``, ``rebase_merge``, ``ff``), read once; ``None`` if GitLab will not say."""
+        if project_id not in self._merge_methods:
+            try:
+                method = self._api(f"projects/{project_id}").get("merge_method")
+            except ProviderError:
+                method = None
+            self._merge_methods[project_id] = method if isinstance(method, str) else None
+        return self._merge_methods[project_id]
 
     def health(self, mr: dict[str, Any]) -> dict[str, Any]:
         """CI, unresolved threads and what the MR detail says about size, branches and mergeability (two calls).
@@ -138,7 +163,11 @@ class GitLab:
             "pipeline_id": pipeline.get("id"),
             "pipeline_url": pipeline.get("web_url"),
             "files": int(changes) if changes.isdigit() else None,
-            "merge_status": detail.get("detailed_merge_status") or mr.get("detailed_merge_status"),
+            "merge_status": effective_status(
+                detail.get("detailed_merge_status") or mr.get("detailed_merge_status"),
+                behind,
+                self.merge_method(mr["project_id"]),
+            ),
             "behind": behind if type(behind) is int else None,
             "conflicts": bool(detail.get("has_conflicts") or mr.get("has_conflicts")),
             # Renovate's rebase checkbox: ``unticked`` (it can be asked), ``ticked`` (asked), ``None`` (not Renovate).

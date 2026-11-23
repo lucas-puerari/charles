@@ -28,6 +28,7 @@ class TestGitLab:
         unresolved = {"notes": [{"resolvable": True, "resolved": False}]}
         chatter = {"notes": [{"resolvable": False}]}
         responses = {
+            "projects/7": {"merge_method": "merge"},
             "user": {"username": "me"},
             "merge_requests?scope=all&state=opened&reviewer_username=me&per_page=100": [
                 mr(1, labels=["backend"], source_branch="feat", target_branch="main"),
@@ -217,6 +218,7 @@ class TestGitLab:
     @pytest.mark.parametrize("failed", ["review", "own"])
     def test_approvals_error_keeps_mr(self, monkeypatch, failed):
         responses = {
+            "projects/7": {"merge_method": "merge"},
             "user": {"username": "me"},
             "merge_requests?scope=all&state=opened&reviewer_username=me&per_page=100": [mr(1)]
             if failed == "review"
@@ -268,6 +270,7 @@ def test_an_mr_gitlab_is_still_rechecking_is_read_once_more(monkeypatch):
     """Right after the target moved GitLab answers ``unchecked``: read again, the MR keeps its place in the inbox."""
     detail = "projects/7/merge_requests/4?include_diverged_commits_count=true"
     answers = {
+        "projects/7": {"merge_method": "merge"},
         "user": {"username": "me"},
         "merge_requests?scope=all&state=opened&reviewer_username=me&per_page=100": [],
         "merge_requests?scope=created_by_me&state=opened&per_page=100": [mr(4, detailed_merge_status="unchecked")],
@@ -287,3 +290,33 @@ def test_an_mr_gitlab_is_still_rechecking_is_read_once_more(monkeypatch):
     found = GitLab({}).fetch()
     assert [(f.kind, f.ref) for f in found] == [("ready_to_merge", "grp/app!4")]
     assert slept == [gitlab.RECHECK_S]
+
+
+@pytest.mark.parametrize(
+    ("status", "behind", "method", "expected"),
+    [
+        ("mergeable", 26, "ff", "need_rebase"),  # GitLab's old answer: a fast-forward merge would be refused
+        ("not_approved", 1, "rebase_merge", "need_rebase"),
+        ("mergeable", 26, "merge", "mergeable"),  # a merge commit takes an MR behind its target
+        ("mergeable", 0, "ff", "mergeable"),
+        ("conflict", 3, "ff", "conflict"),
+        ("mergeable", None, "ff", "mergeable"),
+    ],
+)
+def test_an_mr_behind_in_a_linear_project_needs_a_rebase(status, behind, method, expected):
+    assert gitlab.effective_status(status, behind, method) == expected
+
+
+def test_reads_each_projects_merge_method_once(monkeypatch):
+    reads = []
+
+    def fake(argv, **_k):
+        reads.append(argv[4])
+        if argv[4] == "projects/9":
+            raise ProviderError("GitLab 403", "PROVIDER_ERROR")
+        return {"merge_method": "ff"}
+
+    monkeypatch.setattr(cli, "run_json", fake)
+    client = GitLab({})
+    assert [client.merge_method(7), client.merge_method(7), client.merge_method(9)] == ["ff", "ff", None]
+    assert reads == ["projects/7", "projects/9"]
