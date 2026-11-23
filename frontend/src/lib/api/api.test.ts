@@ -126,6 +126,7 @@ describe("api endpoints", () => {
     await api.createSchedule(schedule);
     await api.updateSchedule(9, schedule);
     await api.deleteSchedule(9);
+    await api.runSchedule(9);
     expect(calls).toEqual([
       { method: "GET", url: "/api/sessions/5/conversation?offset=0&limit=200", body: undefined },
       { method: "GET", url: "/api/sessions/5/conversation?offset=200&limit=50", body: undefined },
@@ -154,6 +155,7 @@ describe("api endpoints", () => {
       { method: "POST", url: "/api/schedules", body: schedule },
       { method: "PUT", url: "/api/schedules/9", body: schedule },
       { method: "DELETE", url: "/api/schedules/9", body: undefined },
+      { method: "POST", url: "/api/schedules/9/run", body: undefined },
     ]);
   });
 });

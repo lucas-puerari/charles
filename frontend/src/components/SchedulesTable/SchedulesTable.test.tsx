@@ -1,9 +1,11 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 
 import type { ScheduleOut } from "@/lib/api";
 
 import { SchedulesTable } from "@/components/SchedulesTable";
 import { SCHEDULE } from "@/test-utils/agents";
+import { mockFetch } from "@/test-utils/fetch";
+import { wrap } from "@/test-utils/render";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -37,7 +39,7 @@ describe("SchedulesTable", () => {
         failed_runs: 1,
       },
     ];
-    const { unmount } = render(
+    const { unmount } = wrap(
       <SchedulesTable
         schedules={rows}
         now={now}
@@ -79,7 +81,7 @@ describe("SchedulesTable", () => {
     expect(onEdit).not.toHaveBeenCalled();
     expect(onDelete).toHaveBeenCalledWith(rows[1]);
     unmount();
-    render(
+    wrap(
       <SchedulesTable schedules={[]} onEdit={onEdit} onDelete={onDelete} onToggle={onToggle} />,
     );
     expect(screen.getByText("Nothing scheduled.")).toBeInTheDocument();
@@ -109,7 +111,7 @@ describe("SchedulesTable", () => {
         .slice(1)
         .map((r) => within(r).getAllByRole("cell")[0]!.textContent);
     const show = (toggling?: number) =>
-      render(<SchedulesTable schedules={[nightly, backup, cleanup]} now={now} onEdit={vi.fn()} onDelete={vi.fn()} onToggle={vi.fn()} toggling={toggling} />);
+      wrap(<SchedulesTable schedules={[nightly, backup, cleanup]} now={now} onEdit={vi.fn()} onDelete={vi.fn()} onToggle={vi.fn()} toggling={toggling} />);
 
     it("starts by next run, the ones without one last, and sorts by every column", () => {
       show();
@@ -155,7 +157,7 @@ describe("SchedulesTable", () => {
     it("opens the last run's session from its chip without opening the schedule", () => {
       const onEdit = vi.fn();
       const ranOnce: ScheduleOut = { ...SCHEDULE, last_run: { ...ran("done", "2026-11-17T09:00:00Z"), session_id: 42 } };
-      render(<SchedulesTable schedules={[ranOnce]} now={new Date("2026-11-17T10:00:00Z")} onEdit={onEdit} onDelete={vi.fn()} onToggle={vi.fn()} />);
+      wrap(<SchedulesTable schedules={[ranOnce]} now={new Date("2026-11-17T10:00:00Z")} onEdit={onEdit} onDelete={vi.fn()} onToggle={vi.fn()} />);
       const chip = screen.getByRole("link", { name: "Last run done: open its session" });
       expect(chip).toHaveAttribute("href", expect.stringContaining("session=42"));
       fireEvent.click(chip);
@@ -168,5 +170,29 @@ describe("SchedulesTable", () => {
       expect(backupSwitch).toBeDisabled();
       expect(nightlySwitch).toBeEnabled();
     });
+  });
+
+  it("runs a schedule now from its row, without opening it, and says so", async () => {
+    const calls = mockFetch(() => SCHEDULE);
+    const onEdit = vi.fn();
+    wrap(<SchedulesTable schedules={[SCHEDULE]} onEdit={onEdit} onDelete={vi.fn()} onToggle={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: `Run ${SCHEDULE.agent_name} now` }));
+    await waitFor(() => expect(calls).toEqual([{ method: "POST", url: `/api/schedules/${SCHEDULE.id}/run`, body: undefined }]));
+    expect(await screen.findByText(`Run of ${SCHEDULE.agent_name} queued: it shows up in Sessions`)).toBeInTheDocument();
+    expect(onEdit).not.toHaveBeenCalled();
+  });
+
+  it("does not run a schedule whose last run is still going", () => {
+    mockFetch();
+    const going = { ...SCHEDULE, last_run: { id: 1, cli: "claude", session_id: null, agent_id: 3, prompt_id: null, prompt_version: null, created_at: "", finished_at: null, result: null, status: "running" as const } };
+    wrap(<SchedulesTable schedules={[going]} onEdit={vi.fn()} onDelete={vi.fn()} onToggle={vi.fn()} />);
+    expect(screen.getByRole("button", { name: `Run ${SCHEDULE.agent_name} now` })).toBeDisabled();
+  });
+
+  it("shows why a run could not start", async () => {
+    mockFetch(() => new Response(JSON.stringify({ detail: "Cannot run it now: no workspace folder is set up" }), { status: 400 }));
+    wrap(<SchedulesTable schedules={[SCHEDULE]} onEdit={vi.fn()} onDelete={vi.fn()} onToggle={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: `Run ${SCHEDULE.agent_name} now` }));
+    expect(await screen.findByText("Cannot run it now: no workspace folder is set up")).toBeInTheDocument();
   });
 });

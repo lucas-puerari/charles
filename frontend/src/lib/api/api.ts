@@ -484,6 +484,8 @@ export const api = {
   createSchedule: (body: ScheduleIn) => requestJson<ScheduleOut>("POST", "/api/schedules", body),
   updateSchedule: (id: number, body: ScheduleIn) => requestJson<ScheduleOut>("PUT", `/api/schedules/${id}`, body),
   deleteSchedule: (id: number) => requestJson<undefined>("DELETE", `/api/schedules/${id}`),
+  /** Queue a run of the schedule now, paused or not; its next time stays. 409 while one of its runs is active. */
+  runSchedule: (id: number) => requestJson<ScheduleOut>("POST", `/api/schedules/${id}/run`),
   workspace: () => getJson<WorkspaceOut>("/api/workspace"),
   setWorkspace: (folders: string[]) => requestJson<WorkspaceOut>("PUT", "/api/workspace", { folders }),
   browse: (path: string) => getJson<BrowseOut>(`/api/workspace/browse?path=${encodeURIComponent(path)}`),
