@@ -33,6 +33,7 @@ class TestGitLab:
                 mr(1, labels=["backend"], source_branch="feat", target_branch="main"),
                 mr(2, draft=True),
                 mr(8),
+                mr(10, author={"username": "renovate-bot"}),  # approved by you, still yours to rebase or merge
             ],
             "projects/7/merge_requests/1/approvals": {
                 "user_has_approved": False,
@@ -42,6 +43,13 @@ class TestGitLab:
                 "approved_by": [{"user": {"username": "sam"}}],
             },
             "projects/7/merge_requests/8/approvals": {"user_has_approved": True},
+            "projects/7/merge_requests/10/approvals": {"user_has_approved": True},
+            "projects/7/merge_requests/10?include_diverged_commits_count=true": {
+                "diverged_commits_count": 29,
+                "head_pipeline": {"status": "failed", "id": 50},
+                "detailed_merge_status": "need_rebase",
+            },
+            "projects/7/merge_requests/10/discussions?per_page=100": [],
             "projects/7/merge_requests/3/approvals": {
                 "approvals_required": 1,
                 "approvals_left": 0,
@@ -111,6 +119,7 @@ class TestGitLab:
         found = GitLab({"host": "gl.example"}).fetch()
         assert {(f.kind, f.ref) for f in found} == {
             ("review_requested", "grp/app!1"),
+            ("review_requested", "grp/app!10"),
             ("checks_failed", "grp/app!3"),
             ("changes_requested", "grp/app!3"),
             ("ready_to_merge", "grp/app!4"),
@@ -133,6 +142,8 @@ class TestGitLab:
         assert (bare.title, bare.payload["page"]) == ("Mention", "#2")
         by_ref = {f.ref: f.payload for f in found}
         assert (by_ref["grp/app!1"]["ci"], by_ref["grp/app!1"]["threads"]) == ("success", 1)
+        assert (by_ref["grp/app!1"]["you_approved"], by_ref["grp/app!1"]["bot"]) == (False, False)
+        assert (by_ref["grp/app!10"]["you_approved"], by_ref["grp/app!10"]["bot"]) == (True, True)
         assert (by_ref["grp/app!3"]["ci"], by_ref["grp/app!3"]["threads"]) == ("failed", 2)
         assert by_ref["grp/app!5"]["ci"] == "running"
         first = by_ref["grp/app!1"]
@@ -149,12 +160,12 @@ class TestGitLab:
         assert [by_ref[f"grp/app!{i}"]["behind"] for i in (1, 3, 4, 5, 6)] == [7, None, 0, None, None]
         assert by_ref["grp/app!4"]["approvals_left"] is None
         assert by_ref["grp/app!4"]["approved_by"] == []
-        assert sorted(call[4] for call in seen if "include_diverged_commits_count" in call[4]) == [
-            f"projects/7/merge_requests/{i}?include_diverged_commits_count=true" for i in (1, 3, 4, 5, 6)
-        ]
-        assert sorted(call[4] for call in seen if call[4].endswith("/approvals")) == [
-            f"projects/7/merge_requests/{i}/approvals" for i in (1, 3, 4, 5, 6, 8)
-        ]
+        assert sorted(call[4] for call in seen if "include_diverged_commits_count" in call[4]) == sorted(
+            f"projects/7/merge_requests/{i}?include_diverged_commits_count=true" for i in (1, 3, 4, 5, 6, 10)
+        )
+        assert sorted(call[4] for call in seen if call[4].endswith("/approvals")) == sorted(
+            f"projects/7/merge_requests/{i}/approvals" for i in (1, 3, 4, 5, 6, 8, 10)
+        )
         assert (first["files"], first["merge_status"], first["conflicts"]) == (1000, "not_approved", False)
         assert by_ref["grp/app!3"]["files"] is None
         assert (by_ref["grp/app!5"]["merge_status"], by_ref["grp/app!5"]["conflicts"]) == ("conflict", True)

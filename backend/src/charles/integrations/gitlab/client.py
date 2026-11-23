@@ -141,7 +141,10 @@ class GitLab:
                 approvals = self.approvals(mr)
             except ProviderError:
                 approvals = {}
-            if isinstance(approvals, dict) and approvals.get("user_has_approved"):
+            you_approved = isinstance(approvals, dict) and approvals.get("user_has_approved") is True
+            bot = is_bot(mr, self.bots)
+            # Approving ends your review of someone's MR; a dependency update still needs you to rebase or merge it.
+            if you_approved and not bot:
                 continue
             found.append(
                 Found(
@@ -153,7 +156,8 @@ class GitLab:
                     {
                         "author": (mr.get("author") or {}).get("username"),
                         "updated_at": mr.get("updated_at"),
-                        "bot": is_bot(mr, self.bots),
+                        "bot": bot,
+                        "you_approved": you_approved,
                         **approval_fields(approvals),
                         **self.health(mr),
                     },
