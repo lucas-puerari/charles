@@ -116,3 +116,11 @@ def test_a_round_after_each_gitlab_sync_only(database, steps):
         row = views.find_provider(db, "gitlab")
         row.last_sync_at += timedelta(minutes=5)
     assert pilot.step() == [("g/app!1", Step.MERGED)]
+
+
+def test_the_switch_is_a_gitlab_setting(client):
+    """Settings turns it on through the API like any other setting: GitLab takes it, GitHub does not."""
+    client.post("/api/providers/gitlab/check")
+    on = client.patch("/api/providers/gitlab", json={"config": {"auto_merge_bots": True}})
+    assert (on.status_code, on.json()["config"]["auto_merge_bots"]) == (200, True)
+    assert client.patch("/api/providers/github", json={"config": {"auto_merge_bots": True}}).status_code == 409

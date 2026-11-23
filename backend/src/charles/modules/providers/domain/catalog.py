@@ -120,7 +120,8 @@ CATALOG: list[Spec] = [
         brand="gitlab",
         bucket="gitlab",
         rate_limit="1200/h",
-        config_keys=frozenset({"host", "bot_authors"}),
+        # ``auto_merge_bots``: Charles rebases and merges trusted bots' dependency updates (``app/bots.py``).
+        config_keys=frozenset({"host", "bot_authors", "auto_merge_bots"}),
         recheck_keys=frozenset({"host"}),
         workspace_keys=("host",),
         item_kinds=(
