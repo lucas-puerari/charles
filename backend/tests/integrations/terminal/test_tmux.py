@@ -1,6 +1,9 @@
 """tmux calls: always ``tmux -L charles`` with an argv (never a shell), text typed literally."""
 
+import json
+from pathlib import Path
 import subprocess
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -80,6 +83,42 @@ def test_start_without_keep_dead_and_its_failures(fake):
     fake.replies["new-session"] = (1, "", "")
     with pytest.raises(tmux.TerminalError, match="exited with 1"):
         tmux.start("s", ["pi"], cwd="/w")
+
+
+def test_a_long_argv_goes_through_a_private_file_the_pane_reads_then_removes(fake, tmp_path, monkeypatch):
+    monkeypatch.setattr(tmux.tempfile, "tempdir", str(tmp_path))
+    fake.replies["new-session"] = (0, "4242\n", "")
+    prompt = "review " * 4000  # about 28 KiB: more than tmux takes in one command
+    argv = ["claude", "--", prompt]
+    assert tmux.start("charles-run-7", argv, cwd="/w") == 4242
+    command = fake.args()[0][fake.args()[0].index("--") + 1 :]
+    assert command[:4] == [tmux.sys.executable, "-I", "-c", tmux._EXEC_FROM_FILE]
+    path = Path(command[4])
+    assert path.parent == tmp_path
+    assert path.stat().st_mode & 0o777 == 0o600  # only this user can read the prompt
+    assert json.loads(path.read_text(encoding="utf-8")) == argv
+    # What the pane runs: read the argv, remove the file, become the program with that argv.
+    echo = [sys.executable, "-c", "import sys; print(len(sys.argv[1]))", prompt]
+    path.write_text(json.dumps(echo), encoding="utf-8")
+    # Popen: the fixture fakes ``subprocess.run`` for tmux, this runs for real.
+    with subprocess.Popen([*command[:4], str(path)], stdout=subprocess.PIPE, text=True) as pane:
+        out, _ = pane.communicate(timeout=30)
+    assert out.strip() == str(len(prompt))
+    assert not path.exists()
+
+
+def test_a_short_argv_is_the_panes_own_command(fake):
+    fake.replies["new-session"] = (0, "1\n", "")
+    tmux.start("s", ["claude", "--", "Review"], cwd="/w")
+    assert fake.args()[0][-3:] == ["claude", "--", "Review"]
+
+
+def test_a_failed_start_removes_the_argv_file(fake, tmp_path, monkeypatch):
+    monkeypatch.setattr(tmux.tempfile, "tempdir", str(tmp_path))
+    fake.replies["new-session"] = (1, "", "duplicate session: s")
+    with pytest.raises(tmux.TerminalError, match="duplicate session"):
+        tmux.start("s", ["claude", "x" * 10_000], cwd="/w")
+    assert list(tmp_path.iterdir()) == []
 
 
 @pytest.mark.parametrize(
