@@ -125,6 +125,12 @@ describe("PromptsTable", () => {
     expect(screen.getByText("In 1 prompt")).toBeInTheDocument();
   });
 
+  it("still shows prompts from a platform that does not list includes yet", () => {
+    const { included_by: _, ...older } = SPARE;
+    show(<PromptsTable prompts={[older]} onEdit={vi.fn()} onDelete={vi.fn()} />);
+    expect(screen.getByText("Not used")).toBeInTheDocument();
+  });
+
   it("says when there are no prompts", () => {
     show(<PromptsTable prompts={[]} onEdit={vi.fn()} onDelete={vi.fn()} />);
     expect(screen.getByText("No prompts yet.")).toBeInTheDocument();

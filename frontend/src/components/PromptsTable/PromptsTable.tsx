@@ -21,11 +21,14 @@ function firstLine(body: string): string {
 /** Agent: an agent's standing instructions, before each run. Session: the start of a session from an inbox item. */
 export function promptType(p: PromptOut): "Agent" | "Session" | "Shared" {
   if (p.use_for) return "Session";
-  return p.included_by.length && !p.used_by.length ? "Shared" : "Agent";
+  return includers(p).length && !p.used_by.length ? "Shared" : "Agent";
 }
 
+/** The prompts that include ``p``; none when the platform does not say (one older than the console). */
+const includers = (p: PromptOut): string[] => p.included_by ?? [];
+
 /** Whether anything uses the prompt: an agent, an inbox item kind, or a prompt that includes it. */
-const isUsed = (p: PromptOut) => p.used_by.length > 0 || p.use_for !== null || p.included_by.length > 0;
+const isUsed = (p: PromptOut) => p.used_by.length > 0 || p.use_for !== null || includers(p).length > 0;
 
 const TYPE_HINT = {
   Agent: "An agent's instructions: they go before every run of the agents that use it",
@@ -88,7 +91,7 @@ export function PromptsTable({
       key: "used_by",
       header: "Used by",
       nowrap: true,
-      sortValue: (p) => p.used_by.length + (p.use_for ? 1 : 0) + p.included_by.length,
+      sortValue: (p) => p.used_by.length + (p.use_for ? 1 : 0) + includers(p).length,
       render: (p) =>
         isUsed(p) ? (
           <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: "wrap" }}>
@@ -96,10 +99,10 @@ export function PromptsTable({
               <Chip key={name} label={name} size="small" variant="outlined" />
             ))}
             {p.use_for && <Chip label={kindLabel(p.use_for)} size="small" variant="outlined" color="primary" />}
-            {p.included_by.length > 0 && (
+            {includers(p).length > 0 && (
               <Chip
-                label={`In ${p.included_by.length} ${p.included_by.length === 1 ? "prompt" : "prompts"}`}
-                title={`Included by ${p.included_by.join(", ")}`}
+                label={`In ${includers(p).length} ${includers(p).length === 1 ? "prompt" : "prompts"}`}
+                title={`Included by ${includers(p).join(", ")}`}
                 size="small"
                 variant="outlined"
               />
@@ -160,7 +163,7 @@ export function PromptsTable({
       rows={prompts}
       columns={columns}
       rowKey={(p) => p.id}
-      searchText={(p) => `${p.name} ${p.used_by.join(" ")} ${p.included_by.join(" ")} ${p.use_for ? kindLabel(p.use_for) : ""} ${p.body}`}
+      searchText={(p) => `${p.name} ${p.used_by.join(" ")} ${includers(p).join(" ")} ${p.use_for ? kindLabel(p.use_for) : ""} ${p.body}`}
       searchPlaceholder="Search name, agent or text"
       filters={filters}
       initialSort={{ key: "name", dir: "asc" }}
@@ -174,8 +177,8 @@ export function PromptsTable({
           deleteBlocked={
             p.used_by.length
               ? "Used by an agent: give it another prompt first"
-              : p.included_by.length
-                ? `Included by ${p.included_by.join(", ")}: remove the includes first`
+              : includers(p).length
+                ? `Included by ${includers(p).join(", ")}: remove the includes first`
                 : undefined
           }
         />
