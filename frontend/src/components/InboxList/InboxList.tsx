@@ -154,11 +154,6 @@ export function InboxList({
   );
   const options = filterOptions(all.filter(inTab));
   const detailItem = detail !== null ? byId.get(detail) : undefined;
-  // Previous and next in the panel follow the list as shown: expanded sections, current filters.
-  const visible = sections.flatMap((sec) => (collapsed[sec.key] ?? false ? [] : sec.items));
-  const at = detailItem ? visible.findIndex((i) => i.id === detailItem.id) : -1;
-  const prevItem = visible[at - 1];
-  const nextItem = visible[at + 1];
 
   const setFilter = (f: InboxFilter) => {
     setFilterState(f);
@@ -226,14 +221,6 @@ export function InboxList({
     onDone: (item) => done(targets(item)),
     onToggleRead: (item) => setRead(targets(item), item.unread),
   };
-
-  const nav =
-    at >= 0
-      ? {
-          onPrev: prevItem ? () => openDetail(prevItem) : undefined,
-          onNext: nextItem ? () => openDetail(nextItem) : undefined,
-        }
-      : undefined;
 
   return (
     <Stack spacing={1.5}>
@@ -373,7 +360,7 @@ export function InboxList({
       {/* Details over the list; a click outside, Escape or the close button closes it. */}
       {/* Stays mounted under the session panel: that one slides over it, and closing it leaves this in place. */}
       {detailItem && (
-        <InboxDetail item={detailItem} nav={nav} linked={linkedItems(detailItem, all)} proposals={proposalsOf(detailItem)} onClose={() => setDetail(null)} onUnsnooze={unsnooze} {...handlers} />
+        <InboxDetail item={detailItem} linked={linkedItems(detailItem, all)} proposals={proposalsOf(detailItem)} onClose={() => setDetail(null)} onUnsnooze={unsnooze} {...handlers} />
       )}
 
       <SnoozeMenu

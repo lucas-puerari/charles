@@ -3,9 +3,8 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { FactList, SidePanel } from "@/ui-kit";
 
 describe("SidePanel and FactList", () => {
-  it("shows header, chips, actions, tabs, toolbar and moves through the list", async () => {
+  it("shows header, chips, actions, tabs and toolbar, without previous and next", async () => {
     const onClose = vi.fn();
-    const onPrev = vi.fn();
     const onTab = vi.fn();
     render(
       <SidePanel
@@ -18,7 +17,6 @@ describe("SidePanel and FactList", () => {
         chips={<span>New</span>}
         headerActions={<button>Extra</button>}
         actions={<button>Approve</button>}
-        nav={{ onPrev }}
         tabs={[
           { value: "a", label: "First" },
           { value: "b", label: "Second" },
@@ -35,12 +33,10 @@ describe("SidePanel and FactList", () => {
     );
     const panel = screen.getByRole("region", { name: "Item details" });
     expect(within(panel).getByRole("heading", { name: "Fix login" })).toBeInTheDocument();
-    expect(within(panel).queryByText(/\d+ of \d+/)).toBeNull(); // no position counter, only previous and next
     expect(within(panel).getByText("grp/app")).toBeInTheDocument();
     expect(within(panel).getByRole("log", { name: "Body" })).toBeInTheDocument();
-    expect(within(panel).getByRole("button", { name: "Next" })).toBeDisabled();
-    fireEvent.click(within(panel).getByRole("button", { name: "Previous" }));
-    expect(onPrev).toHaveBeenCalledOnce();
+    expect(within(panel).queryByRole("button", { name: "Previous" })).toBeNull();
+    expect(within(panel).queryByRole("button", { name: "Next" })).toBeNull();
     fireEvent.click(within(panel).getByRole("tab", { name: "Second" }));
     expect(onTab).toHaveBeenCalledWith("b");
     fireEvent.click(within(panel).getByRole("button", { name: "Close details" }));

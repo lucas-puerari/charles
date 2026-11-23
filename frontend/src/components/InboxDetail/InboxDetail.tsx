@@ -12,7 +12,7 @@ import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import NextLink from "next/link";
 
-import { AvatarStack, CardSection, CopyButton, FactList, SidePanel, type PanelNav } from "@/ui-kit";
+import { AvatarStack, CardSection, CopyButton, FactList, SidePanel } from "@/ui-kit";
 import type { ItemOut, ProposalOut, RunOut } from "@/lib/api";
 import { relativeTime } from "@/lib/format";
 import {
@@ -89,10 +89,9 @@ function RunBlock({ run }: { run: RunOut }) {
   );
 }
 
-/** The item in full, with every action, in the side panel; previous and next move through the list. */
+/** The item in full, with every action, in the side panel. */
 export function InboxDetail({
   item,
-  nav,
   onClose,
   onUnsnooze,
   linked = [],
@@ -100,7 +99,6 @@ export function InboxDetail({
   ...handlers
 }: {
   item: ItemOut;
-  nav?: PanelNav;
   onClose: () => void;
   onUnsnooze: (item: ItemOut) => void;
   linked?: ItemOut[];
@@ -123,7 +121,6 @@ export function InboxDetail({
       label="Item details"
       closeLabel="Close details"
       onClose={onClose}
-      nav={nav}
       icon={<BrandIcon kind={item.brand} size={18} />}
       overline={[source, ref].filter(Boolean).join(" · ")}
       title={displayTitle(item)}
