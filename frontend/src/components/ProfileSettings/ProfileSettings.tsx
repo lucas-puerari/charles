@@ -45,6 +45,7 @@ function ProfileForm({ saved }: { saved: Profile }) {
   const [draft, setDraft] = useState<Profile>(saved);
   const save = useMutation({
     mutationFn: api.setProfile,
+    meta: { success: "Profile saved" },
     onSuccess: (data) => {
       queryClient.setQueryData(["profile"], data);
       setDraft(data);
@@ -105,7 +106,6 @@ function ProfileForm({ saved }: { saved: Profile }) {
             />
           )}
         />
-        {save.error && <Alert severity="error">{save.error.message}</Alert>}
       </CardSection>
     </SettingsCard>
   );

@@ -66,13 +66,25 @@ export function ProviderCard({ p }: { p: ProviderOut }) {
     void queryClient.invalidateQueries({ queryKey: ["providers"] });
     void queryClient.invalidateQueries({ queryKey: ["inbox"] });
   };
-  const update = useMutation({ mutationFn: (body: ProviderPatch) => api.updateProvider(p.kind, body), onSuccess: refresh });
-  const check = useMutation({ mutationFn: () => api.checkProvider(p.kind), onSuccess: refresh });
-  const sync = useMutation({ mutationFn: () => api.syncProvider(p.kind), onSuccess: refresh });
+  const update = useMutation({
+    mutationFn: (body: ProviderPatch) => api.updateProvider(p.kind, body),
+    meta: { success: `${p.name} saved` },
+    onSuccess: refresh,
+  });
+  // Check and sync answer even when they fail: the card then shows the CLI's or the sync's error.
+  const check = useMutation({
+    mutationFn: () => api.checkProvider(p.kind),
+    meta: { success: (data) => ((data as ProviderOut).cli_status.error ? null : `${p.name} checked`) },
+    onSuccess: refresh,
+  });
+  const sync = useMutation({
+    mutationFn: () => api.syncProvider(p.kind),
+    meta: { success: (data) => ((data as ProviderOut).last_error ? null : `${p.name} synced`) },
+    onSuccess: refresh,
+  });
   const st = p.cli_status;
   const cliReady = st.installed && st.authenticated;
   const canTurnOn = cliReady && !p.config_problem;
-  const error = update.error ?? check.error ?? sync.error;
   const title = providerTitle(p);
   const workspace = workspaceOf(p);
   const Settings = SETTINGS[p.kind];
@@ -141,12 +153,12 @@ export function ProviderCard({ p }: { p: ProviderOut }) {
       footerEnd={
         <>
           {p.active ? (
-            <Button size="small" onClick={() => sync.mutate()} disabled={sync.isPending}>
-              {sync.isPending ? "Syncing..." : "Sync now"}
+            <Button size="small" onClick={() => sync.mutate()} loading={sync.isPending}>
+              Sync now
             </Button>
           ) : (
-            <Button size="small" onClick={() => check.mutate()} disabled={check.isPending}>
-              {check.isPending ? "Checking..." : "Check again"}
+            <Button size="small" onClick={() => check.mutate()} loading={check.isPending}>
+              Check again
             </Button>
           )}
         </>
@@ -194,11 +206,6 @@ export function ProviderCard({ p }: { p: ProviderOut }) {
           <Code>{p.rate_env}</Code>
         </Typography>
       </CardSection>
-      {error && (
-        <Alert severity="error" sx={{ mt: 2 }}>
-          {error.message}
-        </Alert>
-      )}
       {p.active && p.last_error && (
         <Alert severity="warning" sx={{ mt: 2 }}>
           {p.last_error}

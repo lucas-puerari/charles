@@ -31,6 +31,12 @@ export function AgentCliCards() {
   });
   const toggle = useMutation({
     mutationFn: ({ cli, enabled }: { cli: string; enabled: boolean }) => api.setCliEnabled(cli, enabled),
+    meta: {
+      success: (_data, v) => {
+        const { cli, enabled } = v as { cli: string; enabled: boolean };
+        return `${cli} ${enabled ? "turned on" : "turned off"}`;
+      },
+    },
     onSuccess: (statuses) => {
       queryClient.setQueryData<AgentCliStatus[]>(STATUS_KEY, statuses);
       // What can be started changed: the start dialogs and pickers read it again.
@@ -41,7 +47,6 @@ export function AgentCliCards() {
   if (error) return <Alert severity="error">{error.message}</Alert>;
   return (
     <>
-      {toggle.error && <Alert severity="error">{toggle.error.message}</Alert>}
       {(data ?? []).map((item) => {
         const docs = DOCS[item.cli];
         return (

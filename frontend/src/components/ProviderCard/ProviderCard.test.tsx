@@ -1,7 +1,5 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   fireEvent,
-  render,
   screen,
   waitFor,
   within,
@@ -10,6 +8,7 @@ import {
 import type { ProviderOut } from "@/lib/api";
 
 import { ProviderCard, providerStatus, workspaceOf } from "@/components/ProviderCard";
+import { wrap } from "@/test-utils/render";
 import { requestBody, requestUrl } from "@/test-utils/fetch";
 
 const provider = (over: Partial<ProviderOut> = {}): ProviderOut => ({
@@ -67,14 +66,7 @@ function mockFetch(handler: Handler) {
 }
 
 function renderCard(p: ProviderOut) {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  });
-  return render(
-    <QueryClientProvider client={client}>
-      <ProviderCard p={p} />
-    </QueryClientProvider>,
-  );
+  return wrap(<ProviderCard p={p} />);
 }
 
 describe("providerStatus", () => {
@@ -425,35 +417,60 @@ describe("Check every", () => {
 describe("Pending checks", () => {
   afterEach(() => vi.restoreAllMocks());
 
-  /** Holds every request until `release` is called. */
-  function holdFetch() {
+  /** Holds every request until `release` is called; then answers with `answer`. */
+  function holdFetch(answer: ProviderOut) {
     let release = () => {};
     const held = new Promise<void>((resolve) => {
       release = resolve;
     });
     vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
       await held;
-      return new Response(JSON.stringify({}), { status: 200 });
+      return new Response(JSON.stringify(answer), { status: 200 });
     });
     return () => release();
   }
 
-  it("shows a sync in progress", async () => {
-    const release = holdFetch();
-    renderCard(provider({ enabled: true, active: true }));
+  it("spins on Sync now while it syncs, then says it is done", async () => {
+    const active = provider({ enabled: true, active: true });
+    const release = holdFetch(active);
+    renderCard(active);
     fireEvent.click(screen.getByRole("button", { name: "Sync now" }));
-    expect(await screen.findByRole("button", { name: "Syncing..." })).toBeDisabled();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Sync now" })).toBeDisabled());
+    expect(screen.getByRole("progressbar")).toBeInTheDocument();
     release();
-    expect(await screen.findByRole("button", { name: "Sync now" })).toBeEnabled();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Sync now" })).toBeEnabled());
+    expect(await screen.findByText(`${active.name} synced`)).toBeInTheDocument();
   });
 
-  it("shows a check in progress", async () => {
-    const release = holdFetch();
+  it("does not say a sync worked when it failed: the card shows why", async () => {
+    const failed = provider({ enabled: true, active: true, last_error: "glab: 401" });
+    const release = holdFetch(failed);
+    renderCard(provider({ enabled: true, active: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Sync now" }));
+    release();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Sync now" })).toBeEnabled());
+    expect(screen.queryByRole("alert", { name: /synced/ })).toBeNull();
+    expect(screen.queryByText(/ synced$/)).toBeNull();
+  });
+
+  it("spins on Check again while it checks, then says it is done unless the CLI still fails", async () => {
+    const release = holdFetch(provider());
     renderCard(provider());
     fireEvent.click(screen.getByRole("button", { name: "Check again" }));
-    expect(await screen.findByRole("button", { name: "Checking..." })).toBeDisabled();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Check again" })).toBeDisabled());
     release();
-    expect(await screen.findByRole("button", { name: "Check again" })).toBeEnabled();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Check again" })).toBeEnabled());
+    expect(await screen.findByText(`${provider().name} checked`)).toBeInTheDocument();
+  });
+
+  it("does not say a check worked when the CLI still fails", async () => {
+    const broken = provider();
+    const release = holdFetch({ ...broken, cli_status: { ...broken.cli_status, error: "not logged in" } });
+    renderCard(broken);
+    fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+    release();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Check again" })).toBeEnabled());
+    expect(screen.queryByText(/ checked$/)).toBeNull();
   });
 });
 

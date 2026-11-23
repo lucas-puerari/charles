@@ -1,7 +1,7 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 
 import { WorkspaceSettings } from "@/components/WorkspaceSettings";
+import { wrap } from "@/test-utils/render";
 import { requestBody, requestUrl } from "@/test-utils/fetch";
 
 const HOME = "/Users/me";
@@ -31,11 +31,7 @@ function mockApi(initial: string[]) {
 }
 
 function renderBlock() {
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <WorkspaceSettings />
-    </QueryClientProvider>,
-  );
+  wrap(<WorkspaceSettings />);
 }
 
 describe("WorkspaceSettings", () => {
@@ -79,6 +75,12 @@ describe("WorkspaceSettings", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Add folder" }));
     expect(await screen.findByText("Permission denied")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Use this folder" })).toBeDisabled();
+  });
+
+  it("shows why the folders could not be loaded", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(JSON.stringify({ detail: "Database locked" }), { status: 500 }));
+    renderBlock();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Database locked");
   });
 
   it("shows why the folders could not be saved", async () => {
