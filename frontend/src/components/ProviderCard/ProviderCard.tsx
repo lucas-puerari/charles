@@ -73,7 +73,7 @@ function AutoMergeBots({ provider, onSave }: { provider: ProviderOut; onSave: (c
       />
       <Typography variant="caption" color="text.secondary">
         After each sync, as you: a rebase when one is behind, a merge once its pipeline passed. Only updates by
-        an access-token bot or exactly one of the bots above; never with conflicts or a failed pipeline.
+        an access-token bot or exactly one of the bots above. With conflicts it asks Renovate to recreate the branch; a failed pipeline waits for you.
       </Typography>
     </Stack>
   );

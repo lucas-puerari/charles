@@ -72,7 +72,8 @@ def test_a_mergeable_update_behind_its_target_is_merged_not_rebased(gitlab_mr):
     [
         {"state": "merged"},
         {"draft": True},
-        {"has_conflicts": True},
+        {"has_conflicts": True},  # not Renovate's: no checkbox to tick
+        {"has_conflicts": True, "description": "Update x.\n - [x] <!-- rebase-check -->If you want to rebase"},
         {"rebase_in_progress": True},
         {"head_pipeline": {"status": "running", "sha": "abc"}},
         {"head_pipeline": {"status": "failed", "sha": "abc"}},
@@ -87,6 +88,15 @@ def test_leaves_alone_what_is_not_safe(gitlab_mr, change):
     gitlab_mr["mr"] |= change
     assert autopilot.advance("gl", "g/app!7", may_merge=True) is None
     assert gitlab_mr["writes"] == []
+
+
+def test_asks_renovate_to_recreate_a_conflicting_branch_once(gitlab_mr):
+    body = "Bump x.\n\n - [ ] <!-- rebase-check -->If you want to rebase/retry this MR, check this box\n - [ ] other"
+    gitlab_mr["mr"] |= {"has_conflicts": True, "description": body, "head_pipeline": {"status": "running"}}
+    assert autopilot.advance("gl", "g/app!7", may_merge=True) is Step.RECREATE_ASKED
+    ticked = body.replace("- [ ] <!-- rebase-check -->", "- [x] <!-- rebase-check -->")
+    assert gitlab_mr["writes"] == [["-X", "PUT", BASE, "-f", f"description={ticked}"]]
+    assert "- [ ] other" in ticked  # only that line
 
 
 def test_one_merge_per_project_per_round(gitlab_mr):
