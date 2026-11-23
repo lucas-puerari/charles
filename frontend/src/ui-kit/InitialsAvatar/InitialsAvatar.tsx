@@ -27,7 +27,8 @@ export function AvatarStack({ names, max = 3, size = 22 }: { names: string[]; ma
     <AvatarGroup
       max={max}
       slotProps={{ surplus: { sx: { width: size, height: size, fontSize: size * 0.45 } } }}
-      sx={{ "& .MuiAvatar-root": { borderWidth: 1 } }}
+      // AvatarGroup lays its circles out in reverse, which pushes them to the right: start them on the left.
+      sx={{ justifyContent: "flex-end", "& .MuiAvatar-root": { borderWidth: 1 } }}
     >
       {names.map((n) => (
         <InitialsAvatar key={n} name={n} size={size} />
