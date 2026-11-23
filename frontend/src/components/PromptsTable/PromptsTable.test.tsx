@@ -33,6 +33,8 @@ describe("promptType", () => {
   it("is Session for a prompt that starts sessions from an item kind, Agent otherwise", () => {
     expect(promptType(REVIEW)).toBe("Agent");
     expect(promptType({ ...SPARE, use_for: "review_requested" })).toBe("Session");
+    expect(promptType({ ...SPARE, included_by: ["Reviewer prompt"] })).toBe("Shared");
+    expect(promptType({ ...REVIEW, included_by: ["Reviewer prompt"] })).toBe("Agent"); // an agent's own, included too
   });
 });
 
@@ -85,7 +87,7 @@ describe("PromptsTable", () => {
     await pick(/Type/, "Agent");
     expect(names()).toEqual(["Review", "Spare"]);
     fireEvent.click(screen.getByRole("button", { name: "Clear" }));
-    await pick(/Use/, "Used by an agent or sessions");
+    await pick(/Use/, "Used by an agent, sessions or prompts");
     expect(names()).toEqual(["Checks", "Odd", "Review"]);
     await pick(/Use/, "Not used");
     expect(names()).toEqual(["Spare"]);
@@ -103,6 +105,24 @@ describe("PromptsTable", () => {
     fireEvent.click(screen.getByRole("button", { name: "Delete Spare" }));
     expect(onDelete).toHaveBeenCalledWith(SPARE);
     expect(onEdit).toHaveBeenCalledTimes(2); // the delete button does not open the row
+  });
+
+  it("shows a shared block as used by the prompts that include it, which keeps it from being deleted", async () => {
+    const shell = { ...SPARE, id: 9, name: "Shared: shell", included_by: ["Fix checks", "Reviewer prompt"] };
+    show(<PromptsTable prompts={[shell, SPARE]} onEdit={vi.fn()} onDelete={vi.fn()} />);
+    const row = screen.getByText("Shared: shell").closest("tr")!;
+    expect(within(row).getByText("Shared")).toBeInTheDocument();
+    expect(within(row).getByTitle("Included by Fix checks, Reviewer prompt")).toHaveTextContent("In 2 prompts");
+    expect(within(row).getByRole("button", { name: "Delete Shared: shell" })).toBeDisabled();
+    await pick(/Use/, "Not used");
+    expect(names()).toEqual(["Spare"]);
+    await pick(/Use/, "Used by an agent, sessions or prompts");
+    expect(names()).toEqual(["Shared: shell"]);
+  });
+
+  it("says one prompt when one includes it", () => {
+    show(<PromptsTable prompts={[{ ...SPARE, included_by: ["Fix checks"] }]} onEdit={vi.fn()} onDelete={vi.fn()} />);
+    expect(screen.getByText("In 1 prompt")).toBeInTheDocument();
   });
 
   it("says when there are no prompts", () => {

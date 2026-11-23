@@ -27,8 +27,12 @@ router = APIRouter()
 
 
 def _out(session: Session, prompt: Prompt) -> PromptOut:
-    fields = {k: getattr(prompt, k) for k in PromptOut.model_fields if k != "used_by"}
-    return PromptOut(**fields, used_by=views.used_by(session, fields["id"]))
+    fields = {k: getattr(prompt, k) for k in PromptOut.model_fields if k not in {"used_by", "included_by"}}
+    return PromptOut(
+        **fields,
+        used_by=views.used_by(session, fields["id"]),
+        included_by=views.included_by(session, prompt.name, prompt.id),
+    )
 
 
 def _read(database: DatabaseDep, prompt_id: int) -> PromptOut:
