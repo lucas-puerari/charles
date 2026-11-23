@@ -1,7 +1,7 @@
 "use client";
 
 import Typography from "@mui/material/Typography";
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 
 import { DataTable, LinkChip, type Column } from "@/ui-kit";
 import { RowActions } from "@/ui-kit";
@@ -13,10 +13,13 @@ export function AgentsTable({
   agents,
   onEdit,
   onDelete,
+  actions,
 }: {
   agents: AgentOut[];
   onEdit: (a: AgentOut) => void;
   onDelete: (a: AgentOut) => void;
+  /** The page's main actions (New ...), on the right of the search and filters. */
+  actions?: ReactNode;
 }) {
   const columns: Column<AgentOut>[] = [
     {
@@ -101,6 +104,7 @@ export function AgentsTable({
 
   return (
     <DataTable
+      toolbar={actions}
       label="Agents"
       rows={agents}
       columns={columns}

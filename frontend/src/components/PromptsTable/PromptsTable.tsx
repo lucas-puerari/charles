@@ -3,7 +3,7 @@
 import Chip from "@mui/material/Chip";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 
 import { DataTable, type Column } from "@/ui-kit";
 import { RowActions } from "@/ui-kit";
@@ -40,10 +40,13 @@ export function PromptsTable({
   prompts,
   onEdit,
   onDelete,
+  actions,
 }: {
   prompts: PromptOut[];
   onEdit: (p: PromptOut) => void;
   onDelete: (p: PromptOut) => void;
+  /** The page's main actions (New ...), on the right of the search and filters. */
+  actions?: ReactNode;
 }) {
   const kindLabel = useItemKindLabel();
   const columns: Column<PromptOut>[] = [
@@ -159,6 +162,7 @@ export function PromptsTable({
 
   return (
     <DataTable
+      toolbar={actions}
       label="Prompts"
       rows={prompts}
       columns={columns}

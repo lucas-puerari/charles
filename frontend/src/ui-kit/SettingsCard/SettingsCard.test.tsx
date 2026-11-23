@@ -1,18 +1,15 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 
-import { PageHeader, SettingsCard } from "@/ui-kit";
+import { SettingsCard } from "@/ui-kit";
 
-describe("SettingsCard and PageHeader", () => {
-  it("lays out headers and cards", () => {
+describe("SettingsCard", () => {
+  it("lays out cards", () => {
     render(
       <>
-        <PageHeader actions={<button type="button">New</button>}>Intro</PageHeader>
-        <PageHeader>Only text</PageHeader>
         <SettingsCard icon="i" title="Card" status={{ label: "Off", tone: "default" }} footerEnd={<span>end</span>} />
         <SettingsCard icon="i" title="Bare" subtitle="sub" status={{ label: "Active", tone: "success" }} />
       </>,
     );
-    expect(screen.getByRole("button", { name: "New" })).toBeInTheDocument();
     expect(screen.getByRole("article", { name: "Card" })).toHaveTextContent("end");
     expect(screen.getByRole("article", { name: "Bare" })).toHaveTextContent("Active");
   });

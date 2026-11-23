@@ -48,7 +48,7 @@ Rules:
   - Inside `ui-kit`, components import each other relatively (`../SearchField`), not through the barrel, to avoid
     cycles.
 - **`ui-kit`** holds what knows nothing about Charles' domain: `DataTable`, `SidePanel`, `FormDialog`, `FormPanel`,
-  `ConfirmDialog`, `ConfirmDelete`, `SettingsCard`, `Section`, `Tiles`, `PageHeader`, `MarkdownView`, `Toaster` and
+  `ConfirmDialog`, `ConfirmDelete`, `SettingsCard`, `Section`, `Tiles`, `MarkdownView`, `Toaster` and
   similar.
   - Pages compose these instead of raw MUI layouts, so lists, dialogs and cards look and behave the same everywhere.
   - A building block may take callbacks and render props. It never imports `@/lib/api` types, except
@@ -93,7 +93,8 @@ Rules:
 - **Light and dark:** both come from the theme. Brand icons follow the text color (`components/BrandIcon`).
 - **Tables:** `ui-kit/DataTable` is the one list component: search, filters, sortable columns, 10 rows per page,
   pagination right-aligned, optional row click and row actions. A new list should use it rather than an MUI
-  `Table`.
+  `Table`. A list page has no intro text: its main action (New agent, New prompt, New schedule) sits on the
+  right of the search and filters (`toolbar`).
 - **Detail views and forms:** they open on the right. Detail views use a `SidePanel`, with tabs and prev/next
   navigation. Forms use `FormPanel`, to create or edit (agents, prompts, schedules, starting a session); it asks before
   discarding unsaved changes. `FormDialog` is the short modal form (the reply to a Notion comment).

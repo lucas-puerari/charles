@@ -15,7 +15,6 @@ export * from "./InitialsAvatar";
 export * from "./LinkChip";
 export * from "./MarkdownView";
 export * from "./OptionLabel";
-export * from "./PageHeader";
 export * from "./RowActions";
 export * from "./SearchField";
 export * from "./SearchableList";
