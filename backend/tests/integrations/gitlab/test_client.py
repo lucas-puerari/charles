@@ -175,7 +175,13 @@ class TestGitLab:
         assert GitLab({}).host == "gitlab.com"
 
     def test_approval_fields_malformed(self):
-        empty = {"approvals_required": None, "approvals_left": None, "approved": None, "approved_by": []}
+        empty = {
+            "approvals_required": None,
+            "approvals_left": None,
+            "approved": None,
+            "approved_by": [],
+            "approver_names": {},
+        }
         assert gitlab.approval_fields(None) == empty
         assert gitlab.approval_fields({}) == empty
         assert (
@@ -195,10 +201,17 @@ class TestGitLab:
                     {"user": None},
                     {"user": {}},
                     {"user": {"username": 2}},
-                    {"user": {"username": "sam"}},
+                    {"user": {"username": "sam", "name": "Sam Rossi"}},
+                    {"user": {"username": "ann", "name": "  "}},  # a blank name: the username stays
                 ],
             }
-        ) == {"approvals_required": 0, "approvals_left": 0, "approved": False, "approved_by": ["sam"]}
+        ) == {
+            "approvals_required": 0,
+            "approvals_left": 0,
+            "approved": False,
+            "approved_by": ["sam", "ann"],
+            "approver_names": {"sam": "Sam Rossi"},
+        }
 
     @pytest.mark.parametrize("failed", ["review", "own"])
     def test_approvals_error_keeps_mr(self, monkeypatch, failed):

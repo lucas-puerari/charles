@@ -289,10 +289,17 @@ export function draftOf(item: ItemOut): { draft: boolean; title: string } {
   return { draft: item.payload.draft === true || match !== null, title: match ? item.title.slice(match[0].length) : item.title };
 }
 
-/** Who approved a merge or pull request (usernames), in the host's order; none when unknown. */
+/**
+ * Who approved a merge or pull request, in the host's order: each one's full name when the host gave it
+ * (``approver_names``, GitLab), else their username; none when unknown.
+ */
 export function approversOf(item: ItemOut): string[] {
-  const names = item.payload.approved_by;
-  return Array.isArray(names) ? names.filter((n): n is string => typeof n === "string") : [];
+  const users = item.payload.approved_by;
+  const full = item.payload.approver_names;
+  const names: Record<string, unknown> = full !== null && typeof full === "object" ? (full as Record<string, unknown>) : {};
+  return Array.isArray(users)
+    ? users.filter((u): u is string => typeof u === "string").map((u) => (typeof names[u] === "string" ? names[u] : u))
+    : [];
 }
 
 export function labelsOf(item: ItemOut): string[] {

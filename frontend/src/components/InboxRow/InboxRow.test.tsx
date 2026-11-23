@@ -131,6 +131,11 @@ describe("InboxRow cells", () => {
     expect(await screen.findByRole("tooltip")).toHaveTextContent("ann.lee");
   });
 
+  it("takes the initials from the full name when the host gave it", () => {
+    render(<Approvals item={mr({ approvals_left: 0, approved_by: ["puerari"], approver_names: { puerari: "Lucas Puerari" } })} />);
+    expect(screen.getByRole("img", { name: "Lucas Puerari" })).toHaveTextContent("LP");
+  });
+
   it("shows no circles when nobody approved yet", () => {
     render(<Approvals item={mr({ approvals_left: 2, approved_by: [] })} />);
     expect(screen.getByText("2 left")).toBeInTheDocument();
