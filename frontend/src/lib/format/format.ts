@@ -66,3 +66,14 @@ export function untilTime(iso: string | null, now: Date = new Date()): string {
   if (diff < 86400) return `in ${Math.round(diff / 3600)}h`;
   return `in ${Math.round(diff / 86400)}d`;
 }
+
+/**
+ * Up to two initials of a person's name or username: "mario.rossi" and "Mario Rossi" are "MR", "puerari" is "P".
+ * Words are split on spaces, dots, dashes and underscores; an empty name is "?".
+ */
+export function initials(name: string): string {
+  const words = name.split(/[\s._-]+/).filter(Boolean);
+  const first = words[0] ?? "";
+  const last = words.slice(1).at(-1) ?? ""; // none for a single word
+  return (first.charAt(0) + last.charAt(0)).toUpperCase() || "?";
+}

@@ -185,17 +185,16 @@ describe("InboxList approvals", () => {
     expect(await screen.findByText("No approvals yet")).toBeInTheDocument();
     expect(within(row("Missing approvals")).getAllByRole("cell")[7]).toHaveTextContent(/^-$/);
     expect(screen.queryByRole("row", { name: "Open Issue" })).toBeNull();
-    fireEvent.mouseOver(within(row("Approved MR")).getByText("2/2"));
-    expect(await screen.findByText("Approved by: ana, bob")).toBeInTheDocument();
-    fireEvent.mouseOut(within(row("Approved MR")).getByText("2/2"));
-    await waitFor(() => expect(screen.queryByText("Approved by: ana, bob")).toBeNull());
-    fireEvent.mouseOver(within(row("Pending MR")).getByText("1 left"));
-    expect(await screen.findByText("Approved by: ana")).toBeInTheDocument();
+    expect(within(row("Approved MR")).getByRole("img", { name: "ana" })).toHaveTextContent("A");
+    expect(within(row("Approved MR")).getByRole("img", { name: "bob" })).toHaveTextContent("B");
+    expect(within(row("Pending MR")).getByRole("img", { name: "ana" })).toBeInTheDocument();
+    expect(within(within(row("Pending, nobody yet")).getAllByRole("cell")[7]!).queryByRole("img")).toBeNull(); // the Approvals cell
     fireEvent.click(row("Approved MR"));
     const panel = screen.getByRole("region", { name: "Item details" });
     expect(within(panel).getByText("Approvals needed")).toBeInTheDocument();
     expect(within(panel).getByText("Approved by")).toBeInTheDocument();
-    expect(within(panel).getByText("ana, bob")).toBeInTheDocument();
+    expect(within(panel).getByText("bob")).toBeInTheDocument();
+    expect(within(panel).getByRole("img", { name: "bob" })).toHaveTextContent("B");
     fireEvent.click(screen.getByRole("button", { name: "Close details" }));
     await waitFor(() => expect(screen.queryByRole("region", { name: "Item details" })).toBeNull());
     fireEvent.click(row("Missing approvals"));

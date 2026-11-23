@@ -1,4 +1,4 @@
-import { formatCompact, formatCost, formatFull, formatShare, modelName, relativeTime, sessionName, shortPath } from "@/lib/format";
+import { formatCompact, formatCost, formatFull, formatShare, initials, modelName, relativeTime, sessionName, shortPath } from "@/lib/format";
 
 describe("format", () => {
   it("names a session by its title, else its first prompt, else untitled", () => {
@@ -39,5 +39,13 @@ describe("format", () => {
     expect(shortPath(null)).toBe("-");
     expect(shortPath("/Users/ada/Projects/acme/v2")).toBe("acme/v2");
     expect(shortPath("/")).toBe("/");
+  });
+
+  it("takes the initials of a name or a username", () => {
+    expect(initials("mario.rossi")).toBe("MR");
+    expect(initials("Mario De Rossi")).toBe("MR"); // first and last word
+    expect(initials("ana_b")).toBe("AB");
+    expect(initials("puerari")).toBe("P");
+    expect(initials(" -_. ")).toBe("?");
   });
 });

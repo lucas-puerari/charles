@@ -16,6 +16,7 @@ import type { MouseEvent, ReactNode } from "react";
 import type { ItemOut } from "@/lib/api";
 import { relativeTime } from "@/lib/format";
 import {
+  approversOf,
   branchState,
   draftOf,
   epicOf,
@@ -30,6 +31,7 @@ import {
   type InboxTab,
 } from "@/lib/items";
 
+import { AvatarStack } from "@/ui-kit";
 import { BrandIcon } from "@/components/BrandIcon";
 import { PrimaryAction, RowMenu, StatusPicker, type RowHandlers } from "@/components/FastActions";
 
@@ -127,17 +129,21 @@ export function Approvals({ item }: { item: ItemOut }) {
       (p.approved !== true && typeof p.approvals_left !== "number")) return <Muted>-</Muted>;
   const required = typeof p.approvals_required === "number" ? p.approvals_required : null;
   const left = typeof p.approvals_left === "number" ? p.approvals_left : 0;
-  const names = Array.isArray(p.approved_by) ? p.approved_by.filter((name): name is string => typeof name === "string") : [];
+  const names = approversOf(item);
   const done = names.length > 0 && left === 0;
   if (!done && left === 0) return <Tooltip title="No approvals yet"><span><Muted>None</Muted></span></Tooltip>;
   const label = done ? (required !== null && required > 0 ? `${required}/${required}` : "Approved") : `${left} left`;
   return (
-    <Tooltip title={names.length ? `Approved by: ${names.join(", ")}` : "No approvals yet"}>
-      <Stack direction="row" spacing={0.4} alignItems="center" sx={{ color: done ? "success.main" : "text.primary" }}>
-        {done && <Check sx={{ fontSize: 15 }} />}
-        <Typography variant="body2" fontWeight={done ? 600 : 400} noWrap>{label}</Typography>
-      </Stack>
-    </Tooltip>
+    <Stack direction="row" spacing={0.75} alignItems="center">
+      <Tooltip title={names.length ? "" : "No approvals yet"}>
+        <Stack direction="row" spacing={0.4} alignItems="center" sx={{ color: done ? "success.main" : "text.primary" }}>
+          {done && <Check sx={{ fontSize: 15 }} />}
+          <Typography variant="body2" fontWeight={done ? 600 : 400} noWrap>{label}</Typography>
+        </Stack>
+      </Tooltip>
+      {/* Who approved: their circles say it, each named on hover. */}
+      {names.length > 0 && <AvatarStack names={names} max={3} size={20} />}
+    </Stack>
   );
 }
 
@@ -289,7 +295,7 @@ export const TAB_COLUMNS: Record<InboxTab, InboxColumn[]> = {
     },
     { key: "ci", header: "CI/CD", width: 110, hide: HIDE_SM, render: (i) => <Pipeline item={i} /> },
     { key: "threads", header: "Threads", width: 80, hide: HIDE_SM, render: (i) => <Threads item={i} /> },
-    { key: "approvals", header: "Approvals", width: 80, hide: HIDE_SM, render: (i) => <Approvals item={i} /> },
+    { key: "approvals", header: "Approvals", width: 120, hide: HIDE_SM, render: (i) => <Approvals item={i} /> },
     { key: "branch", header: "Branch", width: 110, hide: HIDE_MD, render: (i) => <BranchState item={i} /> },
   ],
   mentions: [
