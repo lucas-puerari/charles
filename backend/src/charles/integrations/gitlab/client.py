@@ -63,19 +63,22 @@ def approval_fields(response: object) -> dict[str, Any]:
     left = data.get("approvals_left")
     approved = data.get("approved")
     users = data.get("approved_by")
+    people = (
+        [u["user"] for u in users if isinstance(u, dict) and isinstance(u.get("user"), dict)]
+        if isinstance(users, list)
+        else []
+    )
     return {
         "approvals_required": required if type(required) is int else None,
         "approvals_left": left if type(left) is int else None,
         "approved": approved if isinstance(approved, bool) else None,
-        "approved_by": [
-            user["user"]["username"]
-            for user in users
-            if isinstance(user, dict)
-            and isinstance(user.get("user"), dict)
-            and isinstance(user["user"].get("username"), str)
-        ]
-        if isinstance(users, list)
-        else [],
+        "approved_by": [p["username"] for p in people if isinstance(p.get("username"), str)],
+        # Full names, for initials and hover text; a user without one keeps their username.
+        "approver_names": {
+            p["username"]: p["name"]
+            for p in people
+            if isinstance(p.get("username"), str) and isinstance(p.get("name"), str) and p["name"].strip()
+        },
     }
 
 

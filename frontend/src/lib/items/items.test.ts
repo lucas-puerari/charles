@@ -316,6 +316,10 @@ describe("payload readers", () => {
     expect(labelsOf(full)).toEqual(["bug", "ui"]); // non-string labels are dropped
     expect(approversOf(item({ payload: { approved_by: ["ann", 7, "bob"] } }))).toEqual(["ann", "bob"]);
     expect(approversOf(item({ payload: { approved_by: "ann" } }))).toEqual([]);
+    // Full names when the host gave them, else the username.
+    const named = { approved_by: ["mrossi", "ann"], approver_names: { mrossi: "Mario Rossi", ann: 7 } };
+    expect(approversOf(item({ payload: named }))).toEqual(["Mario Rossi", "ann"]);
+    expect(approversOf(item({ payload: { approved_by: ["ann"], approver_names: null } }))).toEqual(["ann"]);
     const empty = item({ payload: { ref: 7, epic: "", due: "", pipeline_url: null, files: "12", labels: "bug" } });
     expect(refOf(empty)).toBeNull();
     expect(epicOf(empty)).toBeNull();
