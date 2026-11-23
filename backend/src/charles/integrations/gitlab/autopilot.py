@@ -1,0 +1,55 @@
+"""Dependency updates on their own: rebase one behind its target, merge one whose pipeline passed.
+
+What ``advance`` does is decided on the merge request as GitLab has it now, never on a synced copy. It never acts
+on conflicts, a failed or running pipeline, a draft, or a rebase in progress: those wait, in the inbox, for you.
+"""
+
+from enum import StrEnum
+
+from charles.integrations import runner
+from charles.integrations.gitlab.actions import _target
+
+_WAITING = {"created", "waiting_for_resource", "preparing", "pending", "running", "scheduled"}
+_MERGEABLE = {"mergeable", "not_approved"}
+
+
+class Step(StrEnum):
+    """What ``advance`` did."""
+
+    REBASED = "rebased"
+    MERGED = "merged"
+
+
+def advance(host: str, ref: str, *, may_merge: bool) -> Step | None:
+    """Rebase or merge the dependency update ``ref`` (``group/project!iid``) when it is safe; what it did, if any.
+
+    ``may_merge``: ``False`` once the project had a merge this round (fast-forward projects: the other updates
+    need a rebase first). The merge names the head it checked, so GitLab refuses it if the branch moved; it
+    approves first only when GitLab lets the user approve and an approval is missing.
+    """
+    glab, _, base = _target(host, ref)
+    mr = runner.run_json([*glab, f"{base}?include_rebase_in_progress=true"])
+    pipeline = mr.get("head_pipeline") or {}
+    if (
+        mr.get("state") != "opened"
+        or mr.get("draft")
+        or mr.get("has_conflicts")
+        or mr.get("rebase_in_progress")
+        or pipeline.get("status") in _WAITING
+    ):
+        return None
+    status = mr.get("detailed_merge_status")
+    if status == "need_rebase":
+        runner.run([*glab, "-X", "PUT", f"{base}/rebase"])
+        return Step.REBASED
+    sha = mr.get("sha")
+    green = pipeline.get("status") == "success" and pipeline.get("sha") == sha
+    if not (may_merge and green and status in _MERGEABLE):
+        return None
+    approvals = runner.run_json([*glab, f"{base}/approvals"])
+    if not approvals.get("user_has_approved") and approvals.get("approvals_left"):
+        if approvals.get("user_can_approve") is not True:
+            return None
+        runner.run([*glab, "-X", "POST", f"{base}/approve", "-f", f"sha={sha}"])
+    runner.run([*glab, "-X", "PUT", f"{base}/merge", "-f", f"sha={sha}", "-F", "should_remove_source_branch=true"])
+    return Step.MERGED

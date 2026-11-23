@@ -116,6 +116,14 @@ def test_bot_merge_approves_first(monkeypatch):
     assert writes == [["-X", "PUT", "projects/grp%2Fapp/merge_requests/3/merge"]]
 
 
+def test_merge_names_the_head_it_read(monkeypatch):
+    writes = []
+    monkeypatch.setattr(cli, "run_json", lambda argv, **_k: {"state": "opened", "sha": "abc123"})
+    monkeypatch.setattr(cli, "run", lambda argv, **_k: writes.append(argv[-5:]))
+    perform(mr_item("ready_to_merge"), "merge", {}, {})
+    assert writes == [["-X", "PUT", "projects/grp%2Fapp/merge_requests/3/merge", "-f", "sha=abc123"]]
+
+
 def test_merge_already_merged_is_quiet(monkeypatch):
     writes = fake_gitlab(monkeypatch, {"user_has_approved": True}, state="merged")
     perform(mr_item("ready_to_merge"), "merge", {}, {})

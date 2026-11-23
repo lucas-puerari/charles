@@ -59,9 +59,12 @@ def merge(host: str, ref: str, *, approve_first: bool) -> None:
     glab, _, base = _target(host, ref)
     if approve_first:
         _approve(glab, base, required=False)
-    if runner.run_json([*glab, base]).get("state") == "merged":
+    mr = runner.run_json([*glab, base])
+    if mr.get("state") == "merged":
         return
-    runner.run([*glab, "-X", "PUT", f"{base}/merge"])
+    # The head just read: GitLab refuses the merge if the branch moved since (a commit nobody saw).
+    head = ["-f", f"sha={mr['sha']}"] if mr.get("sha") else []
+    runner.run([*glab, "-X", "PUT", f"{base}/merge", *head])
 
 
 def rebase(host: str, ref: str) -> None:
