@@ -15,6 +15,7 @@ import { relativeTime, untilTime } from "@/lib/format";
 import { optionsFrom, type FilterDef } from "@/lib/query";
 import { timingLabel } from "@/lib/schedule";
 import { sessionsUrl } from "@/lib/urls";
+import { RunScheduleButton } from "@/components/RunScheduleButton";
 
 const RUN: Record<
   RunOut["status"],
@@ -207,11 +208,14 @@ export function SchedulesTable({
       empty="Nothing scheduled."
       onRowClick={onEdit}
       rowActions={(s) => (
-        <RowActions
-          what={`schedule of ${s.agent_name}`}
-          onEdit={() => onEdit(s)}
-          onDelete={() => onDelete(s)}
-        />
+        <>
+          <RunScheduleButton schedule={s} />
+          <RowActions
+            what={`schedule of ${s.agent_name}`}
+            onEdit={() => onEdit(s)}
+            onDelete={() => onDelete(s)}
+          />
+        </>
       )}
     />
   );

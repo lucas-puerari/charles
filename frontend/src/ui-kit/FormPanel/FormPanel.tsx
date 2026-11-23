@@ -1,5 +1,6 @@
 "use client";
 
+import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Stack from "@mui/material/Stack";
 import { useId, type ReactNode } from "react";
@@ -24,6 +25,7 @@ export function FormPanel({
   submitLabel = "Save",
   allowUnchanged = false,
   size = "md",
+  footerStart,
   children,
 }: {
   title: string;
@@ -40,6 +42,8 @@ export function FormPanel({
   allowUnchanged?: boolean;
   /** Panel width: "lg" for long text such as a prompt. */
   size?: keyof typeof PANEL_WIDTH;
+  /** An action of the thing being edited, on the left of the footer (e.g. run it now). */
+  footerStart?: ReactNode;
   children: ReactNode;
 }) {
   const formId = useId();
@@ -63,6 +67,7 @@ export function FormPanel({
         title={title}
         footer={
           <Stack direction="row" spacing={1} justifyContent="flex-end">
+            {footerStart && <Box sx={{ mr: "auto" }}>{footerStart}</Box>}
             <Button onClick={requestClose} disabled={submitting}>
               Cancel
             </Button>

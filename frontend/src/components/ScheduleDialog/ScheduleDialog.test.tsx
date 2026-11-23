@@ -88,4 +88,16 @@ describe("ScheduleDialog", () => {
     expect(setup().getByText("Opus 5.5")).toBeInTheDocument();
     expect(setup().getByText("Effort high")).toBeInTheDocument();
   });
+
+  it("runs the saved schedule now from its panel; a new one has nothing to run yet", async () => {
+    const sent = mockAgentsApi();
+    const { unmount } = wrap(<ScheduleDialog schedule={null} onClose={() => {}} />);
+    expect(screen.queryByRole("button", { name: "Run now" })).toBeNull();
+    unmount();
+    wrap(<ScheduleDialog schedule={SCHEDULE} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Run now" }));
+    await waitFor(() => expect(sent).toContainEqual({ method: "POST", url: `/api/schedules/${SCHEDULE.id}/run`, body: null }));
+    expect(await screen.findByText(`Run of ${SCHEDULE.agent_name} queued: it shows up in Sessions`)).toBeInTheDocument();
+  });
 });
+
