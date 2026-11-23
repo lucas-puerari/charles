@@ -18,12 +18,11 @@ function renderPanel(props: Props = {}) {
 }
 
 describe("FormPanel", () => {
-  it("shows the title, the server error and the fields, and submits with the button or Enter", () => {
-    const { onSubmit } = renderPanel({ error: new Error("Name taken"), submitLabel: "Create", overline: "Prompts" });
+  it("shows the title and the fields, and submits with the button or Enter", () => {
+    const { onSubmit } = renderPanel({ submitLabel: "Create", overline: "Prompts" });
     const panel = within(screen.getByRole("dialog", { name: "New prompt" }));
     expect(panel.getByRole("heading", { name: "New prompt" })).toBeInTheDocument();
     expect(panel.getByText("Prompts")).toBeInTheDocument();
-    expect(panel.getByRole("alert")).toHaveTextContent("Name taken");
     fireEvent.click(panel.getByRole("button", { name: "Create" }));
     expect(onSubmit).toHaveBeenCalledTimes(1);
     fireEvent.submit(panel.getByLabelText("Name"));
@@ -40,6 +39,10 @@ describe("FormPanel", () => {
     fireEvent.submit(screen.getByLabelText("Name"));
     rerender({ canSubmit: true, dirty: true, submitting: true });
     expect(save()).toBeDisabled();
+    expect(screen.getByRole("progressbar")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+    fireEvent.keyDown(screen.getByRole("dialog", { name: "New prompt" }), { key: "Escape" });
+    expect(screen.getByRole("dialog", { name: "New prompt" })).toBeInTheDocument(); // nothing closes it while it saves
     fireEvent.submit(screen.getByLabelText("Name"));
     expect(onSubmit).not.toHaveBeenCalled();
     // A form prefilled with something to run can be submitted as it is.

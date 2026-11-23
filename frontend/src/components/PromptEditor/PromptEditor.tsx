@@ -83,6 +83,7 @@ export function PromptEditor({
 
   const save = useMutation({
     mutationFn: (body: PromptIn) => (prompt ? api.updatePrompt(prompt.id, body) : api.createPrompt(body)),
+    meta: { success: prompt ? "Prompt saved" : "Prompt created" },
     onSuccess: (saved) => {
       updateSaved(saved);
       if (prompt) void queryClient.invalidateQueries({ queryKey: revisionsKey });
@@ -90,6 +91,7 @@ export function PromptEditor({
   });
   const restore = useMutation({
     mutationFn: ({ id, version: revision }: { id: number; version: number }) => api.restorePrompt(id, revision),
+    meta: { success: (_data, v) => `Version ${(v as { version: number }).version} restored` },
     onSuccess: (saved) => {
       updateSaved(saved);
       setSelectedVersion(null);
@@ -123,7 +125,6 @@ export function PromptEditor({
       onSubmit={() => save.mutate(form)}
       canSubmit={valid}
       submitting={save.isPending}
-      error={save.error}
       dirty={dirty}
     >
       <Stack spacing={2} onKeyDown={onKeyDown}>
@@ -281,7 +282,6 @@ export function PromptEditor({
         title={`Restore version ${restoring.version}?`}
         confirmLabel="Restore"
         busy={restore.isPending}
-        error={restore.error}
         onConfirm={() => { if (!dirty) restore.mutate(restoring); }}
         onClose={() => { setRestoring(null); restore.reset(); }}
       >

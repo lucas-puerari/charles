@@ -53,11 +53,6 @@ export function ReadOnlyNotice({ session }: { session: Pick<SessionOut, "activit
   );
 }
 
-/** What went wrong typing into a session: the platform's reason (read-only, working, someone typing). */
-export function SendError({ error }: { error: Error | null }) {
-  return error ? <Alert severity="warning">{error.message}</Alert> : null;
-}
-
 /** Send a message to a session in Charles' terminal; held while its agent works. */
 export function SessionComposer({ session }: { session: Pick<SessionOut, "id" | "status" | "controllable"> }) {
   const [text, setText] = useState("");
@@ -74,7 +69,6 @@ export function SessionComposer({ session }: { session: Pick<SessionOut, "id" | 
   const submit = () => text.trim() && !working && send.mutate(text);
   return (
     <Stack spacing={1} role="form" aria-label="Message the session">
-      <SendError error={send.error} />
       <Stack direction="row" spacing={1} alignItems="flex-end">
         <TextField
           multiline
@@ -95,7 +89,8 @@ export function SessionComposer({ session }: { session: Pick<SessionOut, "id" | 
         <Button
           variant="contained"
           endIcon={<SendOutlined />}
-          disabled={!text.trim() || working || send.isPending}
+          disabled={!text.trim() || working}
+          loading={send.isPending}
           onClick={submit}
         >
           Send
@@ -120,6 +115,7 @@ export function EndSessionButton({ session }: { session: Pick<SessionOut, "id" |
   const queryClient = useQueryClient();
   const end = useMutation({
     mutationFn: () => api.closeSession(session.id),
+    meta: { success: "Session ended" },
     onSuccess: () => {
       setOpen(false);
       void queryClient.invalidateQueries({ queryKey: ["sessions"] });
@@ -137,7 +133,6 @@ export function EndSessionButton({ session }: { session: Pick<SessionOut, "id" |
         confirmLabel="End session"
         color="error"
         busy={end.isPending}
-        error={end.error}
         onConfirm={() => end.mutate()}
         onClose={() => setOpen(false)}
       >
@@ -204,7 +199,6 @@ export function ScreenPrompt({ session }: { session: Pick<SessionOut, "id" | "st
           ))}
         </Stack>
       )}
-      <SendError error={choose.error} />
       <Typography variant="caption" color="text.secondary">
         Pick an option, or write your answer below.
       </Typography>

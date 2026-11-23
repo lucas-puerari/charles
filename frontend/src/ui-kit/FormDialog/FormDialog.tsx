@@ -1,6 +1,5 @@
 "use client";
 
-import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
 import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
@@ -12,16 +11,16 @@ import type { ReactNode } from "react";
 import { useDiscardChanges } from "../DiscardChanges";
 
 /**
- * The shell of every create/edit dialog: title, server error, fields, Cancel and a submit button.
+ * The shell of every create/edit dialog: title, fields, Cancel and a submit button.
  * The form submits on Enter in a single-line field, so ``canSubmit`` must say when it is valid.
+ * While ``submitting`` the submit button spins and the dialog stays; how it ended is a toast (the query client's).
  */
 export function FormDialog({
   title,
   onClose,
   onSubmit,
   canSubmit,
-  submitting,
-  error,
+  submitting = false,
   dirty = false,
   submitLabel = "Save",
   maxWidth = "sm",
@@ -32,14 +31,15 @@ export function FormDialog({
   onSubmit: () => void;
   canSubmit: boolean;
   submitting?: boolean;
-  error?: Error | null;
   dirty?: boolean;
   submitLabel?: string;
   maxWidth?: "xs" | "sm" | "md" | "lg";
   children: ReactNode;
 }) {
-  const disabled = !canSubmit || Boolean(submitting);
-  const { requestClose, confirming, confirmation } = useDiscardChanges(dirty, onClose);
+  const disabled = !canSubmit || submitting;
+  const discard = useDiscardChanges(dirty, onClose);
+  const { confirming, confirmation } = discard;
+  const requestClose = () => !submitting && discard.requestClose();
   return (
     <>
       <Dialog open={!confirming} onClose={requestClose} fullWidth maxWidth={maxWidth}>
@@ -53,13 +53,14 @@ export function FormDialog({
           <DialogTitle>{title}</DialogTitle>
           <DialogContent>
             <Stack spacing={2} sx={{ mt: 1 }}>
-              {error && <Alert severity="error">{error.message}</Alert>}
               {children}
             </Stack>
           </DialogContent>
           <DialogActions>
-            <Button onClick={requestClose}>Cancel</Button>
-            <Button type="submit" variant="contained" disabled={disabled}>
+            <Button onClick={requestClose} disabled={submitting}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="contained" disabled={!canSubmit} loading={submitting}>
               {submitLabel}
             </Button>
           </DialogActions>

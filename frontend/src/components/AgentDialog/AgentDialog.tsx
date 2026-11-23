@@ -54,6 +54,7 @@ export function AgentDialog({
   const save = useMutation({
     mutationFn: (body: AgentIn) =>
       agent ? api.updateAgent(agent.id, body) : api.createAgent(body),
+    meta: { success: agent ? "Agent saved" : "Agent created" },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["agents"] });
       void queryClient.invalidateQueries({ queryKey: ["schedules"] });
@@ -81,7 +82,6 @@ export function AgentDialog({
       onSubmit={() => save.mutate(form)}
       canSubmit={valid}
       submitting={save.isPending}
-      error={save.error}
       dirty={dirty}
     >
       <TextField
