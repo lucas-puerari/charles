@@ -289,6 +289,12 @@ export function draftOf(item: ItemOut): { draft: boolean; title: string } {
   return { draft: item.payload.draft === true || match !== null, title: match ? item.title.slice(match[0].length) : item.title };
 }
 
+/** Who approved a merge or pull request (usernames), in the host's order; none when unknown. */
+export function approversOf(item: ItemOut): string[] {
+  const names = item.payload.approved_by;
+  return Array.isArray(names) ? names.filter((n): n is string => typeof n === "string") : [];
+}
+
 export function labelsOf(item: ItemOut): string[] {
   return Array.isArray(item.payload.labels) ? item.payload.labels.filter((l): l is string => typeof l === "string") : [];
 }

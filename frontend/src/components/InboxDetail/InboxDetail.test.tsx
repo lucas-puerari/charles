@@ -86,12 +86,14 @@ describe("InboxDetail", () => {
       "Merge state": "Rebase needed: 2 commits behind main",
       Pipeline: "Open pipeline",
       "Approvals needed": "1",
-      "Approved by": "ann",
       Branch: "fix/login → main",
       "Changed files": "4",
       Labels: "bug, auth",
     });
     expect(panel().getByRole("link", { name: "Open pipeline" })).toHaveAttribute("href", "https://gl/p/9");
+    // Who approved: a circle with the initials and the name (non-string entries dropped).
+    expect(panel().getByRole("img", { name: "ann" })).toHaveTextContent("A");
+    expect(facts()["Approved by"]).toContain("ann");
     expect(Object.keys(facts())).toEqual(expect.arrayContaining(["Changed", "In Charles since"]));
     expect(Object.keys(facts())).not.toContain("Task");
   });

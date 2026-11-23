@@ -12,10 +12,11 @@ import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import NextLink from "next/link";
 
-import { CardSection, CopyButton, FactList, SidePanel, type PanelNav } from "@/ui-kit";
+import { CardSection, CopyButton, FactList, PeopleList, SidePanel, type PanelNav } from "@/ui-kit";
 import type { ItemOut, ProposalOut, RunOut } from "@/lib/api";
 import { relativeTime } from "@/lib/format";
 import {
+  approversOf,
   dueOf,
   branchState,
   epicOf,
@@ -199,8 +200,7 @@ export function InboxDetail({
             branch ? { label: "Merge state", value: branch.detail } : null,
             pipeline ? { label: "Pipeline", value: <Link href={pipeline} target="_blank" rel="noopener noreferrer">Open pipeline</Link> } : null,
             typeof p.approvals_left === "number" ? { label: "Approvals needed", value: p.approvals_left } : null,
-            Array.isArray(p.approved_by) && p.approved_by.length > 0
-              ? { label: "Approved by", value: p.approved_by.filter((name): name is string => typeof name === "string").join(", ") } : null,
+            approversOf(item).length > 0 ? { label: "Approved by", value: <PeopleList names={approversOf(item)} /> } : null,
             typeof p.source_branch === "string"
               ? { label: "Branch", value: `${p.source_branch} → ${typeof p.target_branch === "string" ? p.target_branch : "?"}` }
               : null,

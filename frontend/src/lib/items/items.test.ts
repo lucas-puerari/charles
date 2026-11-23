@@ -14,6 +14,7 @@ import {
   itemTime,
   kindLabel,
   labelsOf,
+  approversOf,
   linkedItems,
   pipelineUrl,
   primaryAction,
@@ -313,6 +314,8 @@ describe("payload readers", () => {
     expect(pipelineUrl(full)).toBe("https://gl/p/-/pipelines/9");
     expect(filesOf(full)).toBe(12);
     expect(labelsOf(full)).toEqual(["bug", "ui"]); // non-string labels are dropped
+    expect(approversOf(item({ payload: { approved_by: ["ann", 7, "bob"] } }))).toEqual(["ann", "bob"]);
+    expect(approversOf(item({ payload: { approved_by: "ann" } }))).toEqual([]);
     const empty = item({ payload: { ref: 7, epic: "", due: "", pipeline_url: null, files: "12", labels: "bug" } });
     expect(refOf(empty)).toBeNull();
     expect(epicOf(empty)).toBeNull();
