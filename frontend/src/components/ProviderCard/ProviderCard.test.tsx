@@ -233,6 +233,26 @@ describe("ProviderCard", () => {
     await waitFor(() => expect(calls.map((c) => c.body)).toEqual([{ config: { bot_authors: "renovate" } }]));
   });
 
+  it("turns the dependency updates autopilot on for GitLab only", async () => {
+    const calls = mockFetch((_url, init) => (init?.method === "PATCH" ? provider() : {}));
+    const st = provider().cli_status;
+    const gitlab = provider({ kind: "gitlab", name: "GitLab", cli: "glab", cli_status: { ...st, hosts: ["gl.example"] } });
+    const { unmount } = renderCard(gitlab);
+    const autopilot = screen.getByRole("switch", { name: "Rebase and merge dependency updates on their own" });
+    expect(autopilot).not.toBeChecked();
+    fireEvent.click(autopilot);
+    await waitFor(() => expect(calls.map((c) => c.body)).toEqual([{ config: { auto_merge_bots: true } }]));
+    unmount();
+    renderCard({ ...gitlab, config: { auto_merge_bots: true } });
+    expect(screen.getByRole("switch", { name: "Rebase and merge dependency updates on their own" })).toBeChecked();
+  });
+
+  it("offers no autopilot where Charles cannot run it", () => {
+    mockFetch(() => ({}));
+    renderCard(provider({ kind: "github", name: "GitHub", cli: "gh" }));
+    expect(screen.queryByRole("switch", { name: /dependency updates on their own/ })).toBeNull();
+  });
+
   it("reads dependency bots saved as one line", () => {
     mockFetch(() => ({}));
     renderCard(provider({ config: { bot_authors: "renovate, dependabot" } }));
