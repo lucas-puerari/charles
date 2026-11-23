@@ -65,7 +65,8 @@ def queue_run_command(  # ruff: ignore[too-many-arguments]
     prompt version it starts from: the agent's, otherwise the one for the item's kind.
 
     ``NotFoundError`` for an unknown inbox item or agent (the item is checked first), ``DomainValidationError``
-    for a CLI turned off in Settings, or a model or effort the CLI cannot take (checked before the agent).
+    for a CLI turned off in Settings, a model or effort the CLI cannot take (checked before the agent), or an
+    include (``{{> Name}}``) that does not expand. The run gets the prompt with its includes expanded.
     """
     if cli in workspace_views.disabled_clis(session):
         raise DomainValidationError(disabled_message(cli))
@@ -84,7 +85,7 @@ def queue_run_command(  # ruff: ignore[too-many-arguments]
     prompt_id, prompt_version = prompt_views.attribution(session, agent_id=agent_id, source_item_id=source_item_id)
     return QueueRun(
         title=title,
-        prompt=prompt,
+        prompt=prompt_views.expand_includes(session, prompt),
         project_dir=project_dir,
         cli=cli,
         context=run_context(session),

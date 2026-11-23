@@ -69,6 +69,8 @@ def delete_prompt(cmd: DeletePrompt, prompts_uow: PromptsUnitOfWork) -> None:
     with prompts_uow:
         repository = prompts_uow.repository
         prompt = repository.get(cmd.prompt_id)
-        prompt.delete(used_by=repository.used_by(cmd.prompt_id))
+        prompt.delete(
+            used_by=repository.used_by(cmd.prompt_id), included_by=repository.included_by(prompt.name, prompt.id)
+        )
         repository.delete(prompt)
         prompts_uow.commit()

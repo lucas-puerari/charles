@@ -7,6 +7,8 @@ from charles.core.exceptions import NotFoundError
 from charles.core.repository import AbstractRepository
 from charles.database.orm.tables.prompt import prompt_table
 from charles.modules.prompts.domain.model import Prompt
+from charles.modules.prompts.views import body_of
+from charles.modules.prompts.views import included_by
 from charles.modules.prompts.views import used_by
 
 
@@ -59,6 +61,14 @@ class PromptRepository(AbstractRepository[Prompt]):
         query = select(prompt_table.c.id).where(prompt_table.c.name == name, prompt_table.c.id != prompt_id)
         return self.session.scalar(query) is not None
 
+    def body_of(self, name: str) -> str | None:
+        """The stored text of the prompt called ``name``, if any."""
+        return body_of(self.session, name)
+
+    def included_by(self, name: str, prompt_id: int | None) -> list[str]:
+        """Names of the prompts other than ``prompt_id`` that include ``name``, sorted."""
+        return included_by(self.session, name, prompt_id)
+
 
 class PromptChecks:
     """The ``PromptLookups`` of one command: the repository's, and the item kinds the command carries."""
@@ -75,3 +85,11 @@ class PromptChecks:
     def known_item_kind(self, kind: str) -> bool:
         """Whether ``kind`` is an inbox item kind of the provider catalog."""
         return kind in self.item_kinds
+
+    def body_of(self, name: str) -> str | None:
+        """The stored text of the prompt called ``name``, if any."""
+        return self.repository.body_of(name)
+
+    def included_by(self, name: str, prompt_id: int | None) -> list[str]:
+        """Names of the prompts other than ``prompt_id`` that include ``name``, sorted."""
+        return self.repository.included_by(name, prompt_id)

@@ -8,6 +8,8 @@ from charles.database.orm.tables.agent import agent_table
 from charles.database.orm.tables.inbox import attention_item_table
 from charles.database.orm.tables.prompt import prompt_revision_table
 from charles.database.orm.tables.prompt import prompt_table
+from charles.modules.prompts.domain.includes import expand
+from charles.modules.prompts.domain.includes import included
 from charles.modules.prompts.domain.model import Prompt
 from charles.modules.prompts.domain.model import PromptRevision
 
@@ -24,6 +26,27 @@ def used_by(session: Session, prompt_id: int) -> list[str]:
             select(agent_table.c.name).where(agent_table.c.prompt_id == prompt_id).order_by(agent_table.c.name)
         )
     )
+
+
+def body_of(session: Session, name: str) -> str | None:
+    """The text of the prompt called ``name``, if any."""
+    return session.scalar(select(prompt_table.c.body).where(prompt_table.c.name == name))
+
+
+def included_by(session: Session, name: str, prompt_id: int | None) -> list[str]:
+    """Names of the prompts other than ``prompt_id`` that include ``name`` (``{{> name}}``), sorted."""
+    query = select(prompt_table.c.name, prompt_table.c.body).where(
+        prompt_table.c.body.contains("{{>"), prompt_table.c.id != prompt_id
+    )
+    return sorted(row.name for row in session.execute(query) if name in included(row.body))
+
+
+def expand_includes(session: Session, text: str) -> str:
+    """``text`` with every ``{{> Name}}`` replaced by that prompt's text, nested includes too.
+
+    An include that does not expand is a ``DomainValidationError`` (``includes.expand``).
+    """
+    return expand(text, lambda name: body_of(session, name))
 
 
 def get_prompt(session: Session, prompt_id: int) -> Prompt:

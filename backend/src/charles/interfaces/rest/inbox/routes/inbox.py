@@ -119,7 +119,7 @@ def item_statuses(item_id: int, request: Request) -> list[str]:
 
 
 @router.post("/{item_id}/actions/{action}")
-def run_action(
+def run_action(  # ruff: ignore[too-many-arguments] - FastAPI injects each dependency as an argument
     item_id: int, action: str, body: ActionIn, request: Request, bus: MessageBusDep, background: BackgroundTasks
 ) -> ItemOut:
     """Approve, merge, change status or reply, through the provider's CLI; then refresh that provider.
