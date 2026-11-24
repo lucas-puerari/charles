@@ -56,3 +56,22 @@ def test_cli(settings, monkeypatch, capsys):
     assert "proposal 3 (open)" in out
     assert "3 open     g/app!7 Rollout" in out
     assert "proposal 3 resolved" in out
+
+
+def test_draft(settings, monkeypatch, capsys):
+    monkeypatch.setattr(cli, "get_settings", lambda: settings)
+    sent = []
+    monkeypatch.setattr(
+        Client, "request", lambda _self, method, path, payload=None: sent.append((method, path, payload))
+    )
+    monkeypatch.setenv(launcher.RUN_ENV, "12")
+    assert cli.main(["draft", "  Stored, with the ids.  "]) == 0
+    assert sent == [("POST", "/api/inbox/drafts", {"run_id": 12, "text": "Stored, with the ids."})]
+    monkeypatch.setattr("sys.stdin", __import__("io").StringIO("From stdin\n"))
+    assert cli.main(["draft", "-"]) == 0
+    assert sent[-1][2]["text"] == "From stdin"
+    assert cli.main(["draft", "   "]) == 2  # nothing to save
+    monkeypatch.setenv(launcher.RUN_ENV, "")
+    assert cli.main(["draft", "x"]) == 2  # outside a run there is no item to put it on
+    assert len(sent) == 2
+    assert "draft saved" in capsys.readouterr().out

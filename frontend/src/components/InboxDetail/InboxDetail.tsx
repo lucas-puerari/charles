@@ -12,6 +12,7 @@ import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import NextLink from "next/link";
 
+import { CommentThread } from "@/components/CommentThread";
 import { AvatarStack, CardSection, CopyButton, FactList, SidePanel } from "@/ui-kit";
 import type { ItemOut, ProposalOut, RunOut } from "@/lib/api";
 import { relativeTime } from "@/lib/format";
@@ -29,6 +30,7 @@ import {
   priorityOf,
   shortRef,
   sourceLabel,
+  threadOf,
 } from "@/lib/items";
 import { sessionsUrl } from "@/lib/urls";
 
@@ -179,6 +181,11 @@ export function InboxDetail({
           {proposals.map((p) => (
             <ProposalChat key={p.id} proposal={p} />
           ))}
+        </CardSection>
+      )}
+      {threadOf(item).length > 0 && (
+        <CardSection title="Thread">
+          <CommentThread comments={threadOf(item)} />
         </CardSection>
       )}
       <CardSection title="Details">

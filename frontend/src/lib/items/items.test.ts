@@ -1,5 +1,8 @@
 import type { ItemOut } from "@/lib/api";
 import {
+  drafting,
+  replyDraftOf,
+  threadOf,
   branchState,
   sourceLabel,
   buildSections,
@@ -166,6 +169,8 @@ describe("inbox items", () => {
     const delegated = item({ id: 13, kind: "checks_failed", run: { ...run, status: "running" } });
     const finished = item({ id: 14, kind: "checks_failed", run: { ...run, status: "done" } });
     expect(sectionOf(delegated)).toBe("sessions");
+    // A comment whose reply an agent drafts stays where you answer it: the reply is still yours to send.
+    expect(sectionOf(item({ id: 15, kind: "notion_comment", work: "reply", run: { ...run, status: "running" } }))).toBe("reply");
     expect(sectionOf(finished)).toBe("author"); // back to you once the session ends
     const snoozed = [item({ id: 20, state: "snoozed" })];
     const sections = buildSections([...items, delegated, finished], snoozed);
@@ -343,5 +348,23 @@ describe("payload readers", () => {
     expect(noRef.leads.map((i) => i.id)).toEqual([1, 2]);
     // Your own MR that can be approved but not merged: approve it.
     expect(primaryAction(item({ kind: "changes_requested", actions: ["approve"] }))).toBe("approve");
+  });
+});
+
+describe("comment threads and drafted replies", () => {
+  it("reads the thread, skipping what is not a comment", () => {
+    expect(threadOf(item({ payload: { thread: [null, { author: 1, at: 2, text: 3 }, { author: "Ana", at: "t", text: "hi" }] } }))).toEqual([
+      { author: null, at: null, text: "" },
+      { author: "Ana", at: "t", text: "hi" },
+    ]);
+    expect(threadOf(item({ payload: {} }))).toEqual([]);
+  });
+
+  it("reads a drafted reply and whether one is being drafted", () => {
+    expect(replyDraftOf(item({ payload: { draft: { text: "Stored." } } }))).toBe("Stored.");
+    expect(replyDraftOf(item({ payload: { draft: { text: 4 } } }))).toBeNull();
+    expect(replyDraftOf(item({ payload: { draft: true } }))).toBeNull(); // a merge request's draft flag
+    expect(replyDraftOf(item({ payload: { draft: null } }))).toBeNull();
+    expect(drafting(item({ run: null }))).toBe(false);
   });
 });

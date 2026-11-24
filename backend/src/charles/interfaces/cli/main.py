@@ -191,6 +191,24 @@ def cmd_proposal(settings: Settings, args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_draft(settings: Settings, args: argparse.Namespace) -> int:
+    """Save the reply this run drafted on its inbox item, for the user to edit and send (never posts it)."""
+    run = os.environ.get(RUN_ENV, "")
+    if not run.isdigit():
+        print(
+            "charles draft works inside a Charles run: the draft goes on the item the run started from.",
+            file=sys.stderr,
+        )
+        return 2
+    text = sys.stdin.read() if args.text == "-" else args.text
+    if not text.strip():
+        print("The draft is empty.", file=sys.stderr)
+        return 2
+    Client(settings).request("POST", "/api/inbox/drafts", {"run_id": int(run), "text": text.strip()})
+    print("draft saved: the user reviews and sends it")
+    return 0
+
+
 def _add_proposal_commands(sub: Any) -> None:  # ruff: ignore[any-type]
     """``charles propose`` (agents leave a decision to the user) and ``charles proposal list|resolve``."""
     propose = sub.add_parser("propose", help="leave a decision to the user, with options to pick from")
@@ -212,6 +230,10 @@ def _add_proposal_commands(sub: Any) -> None:  # ruff: ignore[any-type]
     propose.add_argument("--recommend", type=int, help="the option you recommend, from 1")
     propose.add_argument("--json", action="store_true")
     propose.set_defaults(func=cmd_propose)
+
+    draft = sub.add_parser("draft", help="save the reply this run drafted, for the user to send")
+    draft.add_argument("text", help="the reply, or - to read it from stdin")
+    draft.set_defaults(func=cmd_draft)
 
     proposal = sub.add_parser("proposal", help="list or resolve proposals")
     proposal_sub = proposal.add_subparsers(dest="action", required=True)
