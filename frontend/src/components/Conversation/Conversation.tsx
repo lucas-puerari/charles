@@ -802,7 +802,6 @@ export function ConversationDrawer({
 
   return (
     <SidePanel
-      size="lg"
       label="Session"
       closeLabel="Close conversation"
       onClose={onClose}

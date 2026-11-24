@@ -117,7 +117,6 @@ export function PromptEditor({
   return (
     <>
     <FormPanel
-      size="lg"
       overline={prompt ? `Prompt · v${version}` : "Prompt"}
       icon={<ArticleOutlined fontSize="small" />}
       title={prompt ? prompt.name : "New prompt"}

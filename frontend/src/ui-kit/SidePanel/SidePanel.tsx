@@ -13,7 +13,8 @@ import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import { useState, type ReactNode, type Ref } from "react";
 
-export const PANEL_WIDTH = { md: 520, lg: 760 } as const;
+/** One width for every side panel, so switching between them never shifts the layout. */
+export const PANEL_WIDTH = 760;
 
 export interface PanelTab {
   value: string;
@@ -43,7 +44,6 @@ export function SidePanel({
   toolbar,
   children,
   footer,
-  size = "md",
   bodyRole,
   bodyLabel,
   bodyRef,
@@ -72,7 +72,6 @@ export function SidePanel({
   toolbar?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
-  size?: keyof typeof PANEL_WIDTH;
   bodyRole?: string;
   bodyLabel?: string;
   /** The scrolling body, e.g. to scroll it to its end. */
@@ -105,7 +104,7 @@ export function SidePanel({
         },
         paper: {
           sx: {
-            width: { xs: "100%", sm: PANEL_WIDTH[size] },
+            width: { xs: "100%", sm: `min(${PANEL_WIDTH}px, 100%)` },
             borderLeft: 1,
             borderColor: "divider",
           },
