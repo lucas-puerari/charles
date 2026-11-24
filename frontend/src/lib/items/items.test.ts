@@ -176,11 +176,11 @@ describe("inbox items", () => {
     const sections = buildSections([...items, delegated, finished], snoozed);
     // tasks: one section per status, in progress first, then in review, then up next; alphabetical inside a group
     expect(sections.map((s) => s.key)).toEqual([
+      "sessions", // first: what a session is on now
       "author",
       "reviewer",
       "bots",
       "reply",
-      "sessions",
       "task:BLOCKED",
       "task:Doing",
       "task:In progress",

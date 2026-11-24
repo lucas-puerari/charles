@@ -98,13 +98,14 @@ export function workGroup(item: ItemOut): WorkKey {
   return "up_next";
 }
 
-/** Inbox sections, in the order you work through them: triage first, then delegated, tasks and snoozed. */
+/** Inbox sections: what sessions work on first, then triage in the order you work through it, tasks and snoozed. */
 export const SECTIONS = [
+  // First in every tab: what a session is working on now.
+  { key: "sessions", label: "With sessions", hint: "A session is on it; it comes back here when it ends", collapsed: false },
   { key: "author", label: "As author", hint: "Your merge and pull requests: fix CI, threads or conflicts, or merge", collapsed: false },
   { key: "reviewer", label: "As reviewer", hint: "Merge and pull requests by others waiting for your review", collapsed: false },
   { key: "bots", label: "Opened by bots", hint: "Dependency updates: merge when green, rebase or retry otherwise", collapsed: false },
   { key: "reply", label: "Waiting for your answer", hint: "Comments that mention you or answer you", collapsed: false },
-  { key: "sessions", label: "With sessions", hint: "A session is on it; it comes back here when it ends", collapsed: false },
   { key: "tasks", label: "Tasks", hint: "Your tasks: in progress, in review, up next", collapsed: false },
   { key: "snoozed", label: "Snoozed", hint: "Back at the time you chose", collapsed: true },
 ] as const;
