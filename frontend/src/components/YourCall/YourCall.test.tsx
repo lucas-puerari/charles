@@ -118,7 +118,7 @@ describe("YourCall", () => {
       items: [mr],
       sessions: [session(), session({ id: 4, status: "running", title: "Busy" })],
       proposals: [
-        proposal({ id: 8, kind: "run", ref: "run-12", project: "ops", url: "https://docs.example/plan", title: "Which format?", source: null, item_kind: null }),
+        proposal({ id: 8, kind: "run", ref: "run-12", project: "ops", url: "https://docs.example/plan", title: "Which format?", source: null, item_kind: null, run: { id: 7, cli: "claude", status: "done", session_id: 4, agent_id: null, prompt_id: null, prompt_version: null, created_at: "2026-11-17T09:00:00Z", finished_at: null, result: null } }),
         proposal({ id: 9, ref: "g/app!99", title: "MR that left the inbox", status: "answered", created_at: "2026-11-17T06:00:00Z", run: { id: 9, cli: "claude", status: "running", session_id: 4, agent_id: null, prompt_id: null, prompt_version: null, created_at: "2026-11-17T09:00:00Z", finished_at: null, result: null } }),
         proposal({ id: 10, kind: "run", ref: "page-1", project: "Ops", source: "notion_tasks", item_kind: "notion_task", title: "Task call", created_at: "2026-11-17T09:00:00Z" }),
         proposal({ id: 11, title: "On a listed MR", created_at: "2026-11-17T07:30:00Z" }),
@@ -126,21 +126,20 @@ describe("YourCall", () => {
     });
     const section = within(screen.getByRole("region", { name: "Your call" }));
     expect(section.getByText("4 waiting for you")).toBeInTheDocument();
-    // Oldest waiting first, across sources; what an agent is on comes last. A running session is no decision.
+    // Oldest first, across sources. One you answered left: an agent is on it. A running session is no decision.
     expect(section.getAllByRole("group").map((g) => g.getAttribute("aria-label"))).toEqual([
       "Decision: Fix login",
       "Decision: On a listed MR",
       "Decision: Which format?",
       "Decision: Task call",
-      "Decision: MR that left the inbox",
     ]);
     expect(decision("Fix login").getByText(/Session waiting for you · claude/)).toBeInTheDocument();
     expect(decision("Which format?").getByText("from a run, no inbox item")).toBeInTheDocument();
     expect(decision("Which format?").getByRole("link", { name: /Link/ })).toHaveAttribute("href", "https://docs.example/plan");
     expect(decision("Task call").getByText("its item left the inbox")).toBeInTheDocument();
-    expect(decision("MR that left the inbox").getByText("Agent on it")).toBeInTheDocument();
-    expect(decision("MR that left the inbox").getByText("g/app!99 (not in the inbox)")).toBeInTheDocument();
-    expect(decision("MR that left the inbox").getByRole("link", { name: "Session" })).toHaveAttribute("href", expect.stringContaining("4"));
+    expect(section.queryByText(/Mark resolved/)).toBeNull();
+    // The session of the run that asked.
+    expect(decision("Which format?").getByRole("link", { name: "Session" })).toHaveAttribute("href", expect.stringContaining("4"));
     expect(decision("On a listed MR").getByRole("link", { name: /Thread/ })).toHaveAttribute("href", "https://gl/g/app/-/merge_requests/60#note_1");
     // A reference to a listed item opens it in the work list.
     fireEvent.click(decision("On a listed MR").getByRole("button", { name: "!60 feat: new shape" }));
@@ -162,11 +161,9 @@ describe("YourCall", () => {
     fireEvent.click(panel.getByRole("radio", { name: /Hard cutover/ }));
     fireEvent.click(panel.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(calls).toContainEqual({ method: "POST", url: "/api/proposals/5/answer", body: { option: 1 } }));
-    fireEvent.click(panel.getByRole("button", { name: "Close details" }));
+    // Answered: the panel closes by itself.
     await waitFor(() => expect(screen.queryByRole("region", { name: "Proposal details" })).toBeNull());
-    // Not relevant anymore: one click on its row closes it.
-    fireEvent.click(decision("Rollout of the new shape").getByRole("button", { name: "Mark resolved: Rollout of the new shape" }));
-    await waitFor(() => expect(calls).toContainEqual({ method: "POST", url: "/api/proposals/5/resolve", body: { by: "user" } }));
+    expect(decision("Rollout of the new shape").queryByRole("button", { name: /Mark resolved/ })).toBeNull();
     fireEvent.click(decision("Fix login").getByRole("button", { name: "Answer" }));
     expect(await screen.findByRole("button", { name: /Close/ })).toBeInTheDocument();
   });

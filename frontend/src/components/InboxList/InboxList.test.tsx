@@ -516,8 +516,7 @@ describe("InboxList proposals", () => {
     fireEvent.click(chat.getByRole("radio", { name: /Hard cutover/ }));
     fireEvent.click(chat.getByRole("radio", { name: /Hard cutover/ }));  // a second click clears the pick
     expect(chat.getByLabelText("Your answer or a question")).toBeInTheDocument();
-    fireEvent.click(chat.getByRole("button", { name: "Mark resolved" }));
-    await waitFor(() => expect(calls).toContainEqual({ method: "POST", url: "/api/proposals/5/resolve", body: { by: "user" } }));
+    expect(chat.queryByRole("button", { name: "Mark resolved" })).toBeNull();
     // Done on the MR closes its open proposals too, so nothing waits unseen.
     fireEvent.click(screen.getByRole("button", { name: "Close details" }));
     await waitFor(() => expect(screen.queryByRole("region", { name: "Item details" })).toBeNull());

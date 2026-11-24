@@ -1,25 +1,21 @@
 "use client";
 
-import DoneOutlined from "@mui/icons-material/DoneOutlined";
 import OpenInNewOutlined from "@mui/icons-material/OpenInNewOutlined";
 import SmartToyOutlined from "@mui/icons-material/SmartToyOutlined";
 import TerminalOutlined from "@mui/icons-material/TerminalOutlined";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import Chip from "@mui/material/Chip";
 import Divider from "@mui/material/Divider";
-import IconButton from "@mui/material/IconButton";
 import Link from "@mui/material/Link";
 import Paper from "@mui/material/Paper";
 import Stack from "@mui/material/Stack";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import NextLink from "next/link";
 import { Fragment, useState, type ReactNode } from "react";
 
 import { CardSection, Section, SidePanel } from "@/ui-kit";
-import { api, type ItemOut, type ProposalOut, type SessionOut } from "@/lib/api";
+import type { ItemOut, ProposalOut, SessionOut } from "@/lib/api";
 import { modelName, relativeTime, sessionName, shortPath } from "@/lib/format";
 import { groupByMr, refOf, shortRef } from "@/lib/items";
 import { sessionsUrl } from "@/lib/urls";
@@ -108,14 +104,16 @@ function YourCallDetail({ proposal, item, onOpenItem, onClose }: { proposal: Pro
       title={proposal.title}
       chips={<References proposal={proposal} item={item} onOpenItem={onOpenItem} />}
     >
-      <CardSection title="Decide">
-        <ProposalChat proposal={proposal} header={false} />
-      </CardSection>
+      {(close) => (
+        <CardSection title="Decide">
+          <ProposalChat proposal={proposal} header={false} onAnswered={close} />
+        </CardSection>
+      )}
     </SidePanel>
   );
 }
 
-type Call = { kind: "proposal"; proposal: ProposalOut; waiting: boolean; at: string } | { kind: "session"; session: SessionOut; waiting: true; at: string };
+type Call = { kind: "proposal"; proposal: ProposalOut; at: string } | { kind: "session"; session: SessionOut; at: string };
 
 /** A session stopped on a permission or a question: open its conversation to answer. */
 function SessionCall({ session, onOpen }: { session: SessionOut; onOpen: () => void }) {
@@ -147,7 +145,7 @@ function SessionCall({ session, onOpen }: { session: SessionOut; onOpen: () => v
 /**
  * Everything waiting for a decision of yours, across sources, on top of the home: what agents left to you
  * (``charles propose``) and sessions stopped on a permission or a question. One line each, with where it comes
- * from (references); oldest waiting first, then the decisions an agent is already acting on.
+ * from (references); oldest first. A decision you answered leaves: an agent acts on it (its item's details follow it).
  */
 export function YourCall({
   proposals,
@@ -171,12 +169,13 @@ export function YourCall({
     return ref ? [[ref, i] as const] : [];
   }));
   const itemFor = (p: ProposalOut) => byRef.get(p.ref);
+  const open = proposals.filter((p) => p.status === "open");
   const calls: Call[] = [
-    ...proposals.map((p): Call => ({ kind: "proposal", proposal: p, waiting: p.status === "open", at: p.created_at })),
-    ...sessions.filter((s) => s.status === "waiting").map((s): Call => ({ kind: "session", session: s, waiting: true, at: s.last_event_at ?? "" })),
-  ].sort((a, b) => Number(b.waiting) - Number(a.waiting) || a.at.localeCompare(b.at));
+    ...open.map((p): Call => ({ kind: "proposal", proposal: p, at: p.created_at })),
+    ...sessions.filter((s) => s.status === "waiting").map((s): Call => ({ kind: "session", session: s, at: s.last_event_at ?? "" })),
+  ].sort((a, b) => a.at.localeCompare(b.at));
   if (calls.length === 0) return null;
-  const waiting = calls.filter((c) => c.waiting).length;
+  // From all of them: an answered one stays in its panel until the panel has slid out.
   const opened = proposals.find((p) => p.id === openId);
   const session = sessions.find((s) => s.id === sessionId);
   const openItem = (item: ItemOut) => {
@@ -189,11 +188,9 @@ export function YourCall({
       title="Your call"
       count={calls.length}
       note={
-        waiting > 0 && (
-          <Typography variant="caption" color="warning.main">
-            {waiting} waiting for you
-          </Typography>
-        )
+        <Typography variant="caption" color="warning.main">
+          {calls.length} waiting for you
+        </Typography>
       }
     >
       <Paper variant="outlined" sx={{ overflow: "hidden" }}>
@@ -228,36 +225,18 @@ function ProposalCall({
   onOpen: () => void;
   onOpenItem: (item: ItemOut) => void;
 }) {
-  const isOpen = p.status === "open";
-  const queryClient = useQueryClient();
-  const resolve = useMutation({
-    mutationFn: () => api.dismissProposal(p.id),
-    meta: { success: "Marked resolved" },
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["proposals"] }),
-  });
   return (
     <Stack direction="row" spacing={1.5} alignItems="center" sx={{ px: 2, py: 0.75, bgcolor: active ? "action.selected" : undefined }} aria-label={`Decision: ${p.title}`} role="group">
       <SourceIcon proposal={p} />
       <Box sx={{ flex: 1, minWidth: 0 }}>
-        <Link component="button" type="button" color="text.primary" underline="hover" onClick={onOpen} sx={{ display: "block", maxWidth: "100%", textAlign: "left", fontSize: 14, fontWeight: isOpen ? 700 : 400, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        <Link component="button" type="button" color="text.primary" underline="hover" onClick={onOpen} sx={{ display: "block", maxWidth: "100%", textAlign: "left", fontSize: 14, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {p.title}
         </Link>
         <References proposal={p} item={item} onOpenItem={onOpenItem} />
       </Box>
-      {isOpen ? (
-        <Button size="small" variant="contained" color="warning" onClick={onOpen} sx={{ whiteSpace: "nowrap", textTransform: "none" }}>
-          Decide
-        </Button>
-      ) : (
-        <Chip size="small" color="info" variant="outlined" label="Agent on it" />
-      )}
-      <Tooltip title="Mark resolved: done, handled elsewhere or no longer relevant">
-        <span>
-          <IconButton size="small" aria-label={`Mark resolved: ${p.title}`} disabled={resolve.isPending} onClick={() => resolve.mutate()}>
-            <DoneOutlined fontSize="small" />
-          </IconButton>
-        </span>
-      </Tooltip>
+      <Button size="small" variant="contained" color="warning" onClick={onOpen} sx={{ whiteSpace: "nowrap", textTransform: "none" }}>
+        Decide
+      </Button>
     </Stack>
   );
 }
