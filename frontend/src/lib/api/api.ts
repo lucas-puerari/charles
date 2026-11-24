@@ -464,6 +464,7 @@ export const api = {
   itemsSeen: (ids: number[], seen = true) => requestJson<undefined>("POST", "/api/inbox/seen", { ids, seen }),
   itemAction: (id: number, action: string, body: { status?: string; text?: string } = {}) =>
     requestJson<ItemOut>("POST", `/api/inbox/${id}/actions/${action}`, body),
+  draftReply: (id: number) => requestJson<ItemOut>("POST", `/api/inbox/${id}/draft`),
   proposals: () => getJson<ProposalOut[]>("/api/proposals"),
   answerProposal: (id: number, body: { option?: number; text?: string }) =>
     requestJson<ProposalOut>("POST", `/api/proposals/${id}/answer`, body),

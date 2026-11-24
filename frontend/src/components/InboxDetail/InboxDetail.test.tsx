@@ -159,6 +159,17 @@ describe("InboxDetail", () => {
     expect(facts()).toMatchObject({ Page: "Roadmap", From: "ann", "Why you": "Mentions you" });
   });
 
+  it("shows a comment's whole thread, each comment in full", () => {
+    mockFetch();
+    const long = `Should similar events be stored? ${"x".repeat(300)}`;
+    renderDetail(
+      checksItem({ source: "notion_docs", kind: "notion_comment", title: "Roadmap: Should", payload: { page: "Roadmap", thread: [{ author: "Ana", at: null, text: long }] } }),
+    );
+    const thread = within(panel().getByRole("list", { name: "Thread" }));
+    expect(thread.getByText(long)).toBeInTheDocument();
+    expect(thread.getByText("Ana")).toBeInTheDocument();
+  });
+
   it("acts on the item: its next step, snooze, read state and done", () => {
     mockFetch();
     const item = checksItem({ actions: ["approve"] });

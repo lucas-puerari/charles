@@ -10,6 +10,7 @@ from charles.modules.inbox.domain.commands import DismissItem
 from charles.modules.inbox.domain.commands import MarkItemsSeen
 from charles.modules.inbox.domain.commands import ReconcileItems
 from charles.modules.inbox.domain.commands import RunItemAction
+from charles.modules.inbox.domain.commands import SaveItemDraft
 from charles.modules.inbox.domain.commands import SnoozeItem
 from charles.modules.inbox.domain.commands import UnsnoozeItem
 from charles.modules.inbox.domain.model import AttentionItem
@@ -86,6 +87,14 @@ def mark_items_seen(cmd: MarkItemsSeen, inbox_uow: InboxUnitOfWork) -> None:
         at = now() if cmd.seen else None
         for item in inbox_uow.repository.with_ids(cmd.item_ids):
             item.mark_seen(at)
+        inbox_uow.commit()
+
+
+@command_handler(SaveItemDraft)
+def save_item_draft(cmd: SaveItemDraft, inbox_uow: InboxUnitOfWork) -> None:
+    """Keep the drafted reply on the item; saving again replaces it."""
+    with inbox_uow:
+        _get(inbox_uow, cmd.item_id).save_draft(cmd.text, cmd.run_id)
         inbox_uow.commit()
 
 

@@ -8,6 +8,7 @@ from pydantic import Field
 from charles.interfaces.rest.runs.schemas.run import RunOut
 from charles.interfaces.rest.schemas import UtcDatetime
 from charles.interfaces.rest.sessions.schemas.sessions import SessionOut
+from charles.modules.inbox.domain.model import DRAFT_MAX
 
 
 class ItemOut(BaseModel):
@@ -53,6 +54,13 @@ class ActionIn(BaseModel):
 
     status: str | None = Field(default=None, max_length=100)
     text: str | None = Field(default=None, max_length=2000)
+
+
+class DraftIn(BaseModel):
+    """A reply an agent drafted in a Charles run (``charles draft``): it goes on the item the run started from."""
+
+    run_id: int
+    text: str = Field(min_length=1, max_length=DRAFT_MAX)
 
 
 class SnoozeIn(BaseModel):

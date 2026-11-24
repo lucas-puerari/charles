@@ -1,13 +1,16 @@
 "use client";
 
 import ArrowDropDown from "@mui/icons-material/ArrowDropDown";
+import AutoAwesomeOutlined from "@mui/icons-material/AutoAwesomeOutlined";
 import MoreHoriz from "@mui/icons-material/MoreHoriz";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
 import Divider from "@mui/material/Divider";
 import IconButton from "@mui/material/IconButton";
+import LinearProgress from "@mui/material/LinearProgress";
 import ListItemText from "@mui/material/ListItemText";
 import Menu from "@mui/material/Menu";
+import Stack from "@mui/material/Stack";
 import MenuItem from "@mui/material/MenuItem";
 import TextField from "@mui/material/TextField";
 import Tooltip from "@mui/material/Tooltip";
@@ -16,17 +19,21 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import NextLink from "next/link";
 import { useState, type MouseEvent, type ReactNode } from "react";
 
+import { CommentThread } from "@/components/CommentThread";
 import { api, type ItemOut } from "@/lib/api";
 import { sessionsUrl } from "@/lib/urls";
 import { ConfirmDialog, FormDialog } from "@/ui-kit";
 import {
+  drafting,
   isBot,
   pipelineUrl,
   primaryAction,
+  replyDraftOf,
   secondaryActions,
   sessionLabel,
   shortRef,
   sourceLabel,
+  threadOf,
   workGroup,
   type ConfirmAction,
   type WriteAction,
@@ -107,17 +114,28 @@ function confirmation(item: ItemOut, action: ConfirmAction): Pending {
 function useItemActions(item: ItemOut) {
   const queryClient = useQueryClient();
   const [pending, setPending] = useState<Pending | null>(null);
-  const [reply, setReply] = useState<string | null>(null);
+  const [replying, setReplying] = useState(false);
+  // What you typed; until you type, the box shows the agent's draft (it fills in once the draft lands).
+  const [typed, setTyped] = useState<string | null>(null);
   const [menu, setMenu] = useState<HTMLElement | null>(null);
   const statuses = useStatusOptions(item, menu !== null);
   const current = typeof item.payload.status === "string" ? item.payload.status : null;
-  const draft = reply ?? "";
+  const agentDraft = replyDraftOf(item);
+  const text = typed ?? agentDraft ?? "";
+  const thread = threadOf(item);
+  const busyDrafting = drafting(item);
+  const askDraft = useMutation({
+    mutationFn: () => api.draftReply(item.id),
+    meta: { success: "Drafting a reply: it shows up here when ready" },
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["inbox"] }),
+  });
   const run = useMutation({
     mutationFn: (w: Write) => api.itemAction(item.id, w.action, w.body),
     meta: { success: (_data, w) => (w as Write).done },
     onSuccess: () => {
       setPending(null);
-      setReply(null);
+      setReplying(false);
+      setTyped(null);
       void queryClient.invalidateQueries({ queryKey: ["inbox"] });
     },
   });
@@ -159,27 +177,66 @@ function useItemActions(item: ItemOut) {
         {pending?.text}
       </ConfirmDialog>
 
-      {reply !== null && (
+      {replying && (
         <FormDialog
           title="Reply on Notion"
           submitLabel="Send reply"
-          canSubmit={draft.trim() !== ""}
+          canSubmit={text.trim() !== ""}
           submitting={run.isPending}
-          dirty={draft.trim() !== ""}
-          onSubmit={() => run.mutate({ action: "reply", body: { text: draft }, done: "Reply sent" })}
-          onClose={() => setReply(null)}
+          dirty={(typed ?? "").trim() !== ""}
+          onSubmit={() => run.mutate({ action: "reply", body: { text }, done: "Reply sent" })}
+          onClose={() => setReplying(false)}
         >
-          <Typography variant="body2" color="text.secondary">
-            {item.title}
-          </Typography>
+          <Typography variant="subtitle2">{typeof item.payload.page === "string" ? item.payload.page : item.title}</Typography>
+          {thread.length > 0 ? (
+            <CommentThread comments={thread} />
+          ) : (
+            <Typography variant="body2" color="text.secondary">
+              {item.title}
+            </Typography>
+          )}
+          <Stack direction="row" spacing={1} alignItems="center" sx={{ flexWrap: "wrap" }}>
+            <Button
+              size="small"
+              variant="outlined"
+              startIcon={<AutoAwesomeOutlined />}
+              disabled={busyDrafting || askDraft.isPending}
+              loading={askDraft.isPending}
+              onClick={() => askDraft.mutate()}
+              sx={{ textTransform: "none" }}
+            >
+              {agentDraft ? "Draft again" : "Draft with agent"}
+            </Button>
+            {typed !== null && agentDraft !== null && typed !== agentDraft && (
+              <Button size="small" onClick={() => setTyped(null)} sx={{ textTransform: "none" }}>
+                Use the agent&apos;s draft
+              </Button>
+            )}
+          </Stack>
+          {!busyDrafting && !agentDraft && item.run?.finished_at && (
+            <Typography variant="caption" color="text.secondary" role="note">
+              The agent&apos;s last run ended without a draft{item.run.result ? `: ${item.run.result.slice(-300)}` : "."}
+            </Typography>
+          )}
+          {busyDrafting && (
+            <Stack spacing={0.5} role="status" aria-label="Drafting">
+              <LinearProgress />
+              <Typography variant="caption" color="text.secondary">
+                An agent reads the page and, when the thread asks, the code; it never posts. The draft lands here.
+              </Typography>
+            </Stack>
+          )}
           <TextField
             autoFocus
             fullWidth
             multiline
             minRows={3}
+            maxRows={14}
             label="Your reply"
-            value={draft}
-            onChange={(e) => setReply(e.target.value)}
+            value={text}
+            onChange={(e) => setTyped(e.target.value)}
+            slotProps={{ htmlInput: { maxLength: 2000 } }}
+            helperText={`${text.length}/2000`}
           />
         </FormDialog>
       )}
@@ -190,7 +247,10 @@ function useItemActions(item: ItemOut) {
     current,
     dialogs,
     ask: (action: ConfirmAction) => setPending(confirmation(item, action)),
-    reply: () => setReply(""),
+    reply: () => {
+      setTyped(null);
+      setReplying(true);
+    },
     pickStatus: (anchor: HTMLElement) => setMenu(anchor),
   };
 }

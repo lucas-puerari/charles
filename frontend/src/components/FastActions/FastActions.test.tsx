@@ -1,12 +1,17 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 
-import type { ItemOut } from "@/lib/api";
+import type { ItemOut, RunOut } from "@/lib/api";
 import { presented } from "@/test-utils/items";
 
 import { PrimaryAction, RowMenu, SecondaryButtons, StatusPicker } from "@/components/FastActions";
 import { clearToasts } from "@/lib/toast";
 import { mockFetch, requestUrl } from "@/test-utils/fetch";
-import { wrap } from "@/test-utils/render";
+import { inApp, testClient, wrap } from "@/test-utils/render";
+
+const RUN: RunOut = {
+  id: 9, cli: "claude", status: "queued", session_id: null, agent_id: null, prompt_id: null, prompt_version: null,
+  created_at: "2026-11-17T10:00:00Z", finished_at: null, result: null,
+};
 
 const item = (over: Partial<ItemOut> = {}): ItemOut => presented({
   id: 4,
@@ -76,6 +81,66 @@ describe("PrimaryAction", () => {
     fireEvent.change(screen.getByLabelText("Your reply"), { target: { value: "Done, see the PR" } });
     fireEvent.click(screen.getByRole("button", { name: "Send reply" }));
     await waitFor(() => expect(calls[0]).toMatchObject({ url: "/api/inbox/4/actions/reply", body: { text: "Done, see the PR" } }));
+  });
+
+  it("shows the whole thread, asks an agent for a draft and prefills the reply with it", async () => {
+    const long = `Should similar events be stored? ${"x".repeat(300)}`;
+    const thread = [
+      { author: "Ana", at: "2026-11-17T10:00:00Z", text: long },
+      { author: null, at: null, text: "" },
+      "not a comment",
+    ];
+    const comment = (payload: Record<string, unknown>, over: Partial<ItemOut> = {}) =>
+      item({ source: "notion_docs", kind: "notion_comment", actions: ["reply"], payload: { ref: "d1", page: "15. Similar events", thread, ...payload }, ...over });
+    const calls = mockFetch();
+    const client = testClient();
+    const view = wrap(<PrimaryAction item={comment({})} onStartSession={vi.fn()} />, client);
+    fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Reply on Notion" }));
+    expect(dialog.getByText(long)).toBeInTheDocument(); // in full, not cut
+    expect(dialog.getByText("(no text)")).toBeInTheDocument();
+    expect(dialog.getByText("Someone")).toBeInTheDocument();
+    fireEvent.click(dialog.getByRole("button", { name: "Draft with agent" }));
+    await waitFor(() => expect(calls[0]).toMatchObject({ url: "/api/inbox/4/draft", method: "POST" }));
+    // The run works: the button waits, the dialog says so.
+    view.rerender(inApp(<PrimaryAction item={comment({}, { run: { ...RUN, status: "running" } })} onStartSession={vi.fn()} />, client));
+    expect(screen.getByRole("status", { name: "Drafting" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Draft with agent" })).toBeDisabled();
+    // The draft lands while the box is untouched: it fills in.
+    view.rerender(
+      inApp(<PrimaryAction item={comment({ draft: { text: "Stored, with the ids." } }, { run: { ...RUN, status: "done" } })} onStartSession={vi.fn()} />, client),
+    );
+    expect(screen.getByLabelText("Your reply")).toHaveValue("Stored, with the ids.");
+    fireEvent.change(screen.getByLabelText("Your reply"), { target: { value: "Mine instead" } });
+    fireEvent.click(screen.getByRole("button", { name: "Use the agent's draft" }));
+    expect(screen.getByLabelText("Your reply")).toHaveValue("Stored, with the ids.");
+    expect(screen.getByRole("button", { name: "Draft again" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Send reply" }));
+    await waitFor(() => expect(calls.at(-1)).toMatchObject({ url: "/api/inbox/4/actions/reply", body: { text: "Stored, with the ids." } }));
+  });
+
+  it("falls back to the title without a thread, and ignores a blank draft", () => {
+    mockFetch();
+    wrap(<PrimaryAction item={item({ source: "notion_docs", kind: "notion_comment", actions: ["reply"], title: "Spec: why?", payload: { ref: "d1", thread: "?", draft: { text: " " } } })} onStartSession={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Reply on Notion" }));
+    expect(dialog.getAllByText("Spec: why?")).toHaveLength(2); // as the heading and in place of the thread
+    expect(dialog.getByLabelText("Your reply")).toHaveValue("");
+    expect(dialog.getByRole("button", { name: "Draft with agent" })).toBeEnabled();
+    expect(dialog.queryByRole("note")).toBeNull(); // no run yet
+  });
+
+  it("says when the agent's run ended without a draft", () => {
+    mockFetch();
+    const ended = (result: string | null) =>
+      item({ source: "notion_docs", kind: "notion_comment", actions: ["reply"], payload: { ref: "d1" }, run: { ...RUN, status: "done", finished_at: "2026-11-17T10:05:00Z", result } });
+    const first = wrap(<PrimaryAction item={ended("I could not open the page.")} onStartSession={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+    expect(screen.getByRole("note")).toHaveTextContent("The agent's last run ended without a draft: I could not open the page.");
+    first.unmount();
+    wrap(<PrimaryAction item={ended(null)} onStartSession={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+    expect(screen.getByRole("note")).toHaveTextContent("The agent's last run ended without a draft.");
   });
 
   it("rebases and retries a pipeline with their own confirmations; waits on a dependency update in CI", async () => {

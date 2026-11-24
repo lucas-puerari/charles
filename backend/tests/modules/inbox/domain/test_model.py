@@ -163,3 +163,21 @@ def test_check_action():
     item.check_action("merge", ITEM_RULES)
     with pytest.raises(DomainValidationError, match="'approve' is not available for this item"):
         item.check_action("approve", ITEM_RULES)
+
+
+def test_a_draft_lasts_while_the_thread_does_not_move():
+    thread = {"updated_at": "2026-11-17T10:00:00Z", "thread": [{"author": "Ana", "at": None, "text": "why?"}]}
+    comment = reported(kind="notion_comment", ref="d1", payload=thread)
+    item = AttentionItem.report(provider_id=7, source="notion_docs", reported=comment, at=AT)
+    item.save_draft("  Because of X.  ", run_id=4)
+    assert item.payload["draft"] == {"text": "Because of X.", "run_id": 4, "for": "2026-11-17T10:00:00Z"}
+    item.refresh(comment, LATER)  # the same thread, polled again
+    assert item.payload["draft"]["text"] == "Because of X."
+    item.refresh(
+        reported(kind="notion_comment", ref="d1", payload={**thread, "updated_at": "2026-11-17T11:00:00Z"}), LATER
+    )
+    assert "draft" not in item.payload  # a new comment: the draft no longer answers the thread
+    with pytest.raises(DomainValidationError):
+        item.save_draft("   ", run_id=4)
+    with pytest.raises(DomainValidationError):
+        item.save_draft("x" * 2001, run_id=4)

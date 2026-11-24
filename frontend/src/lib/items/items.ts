@@ -132,9 +132,12 @@ export function refOf(item: ItemOut): string | null {
   return typeof item.payload.ref === "string" ? item.payload.ref : null;
 }
 
-/** Where an open item goes: a running session takes it out of the triage sections. */
+/**
+ * Where an open item goes: a running session takes it out of the triage sections. Not a comment: its run only
+ * drafts the reply, which you still send (and moving the row would close the reply box open on it).
+ */
 export function sectionOf(item: ItemOut): SectionKey {
-  if (item.run && (item.run.status === "queued" || item.run.status === "running")) return "sessions";
+  if (item.work !== "reply" && item.run && (item.run.status === "queued" || item.run.status === "running")) return "sessions";
   const work = workGroup(item);
   return isTaskWork(work) ? "tasks" : work;
 }
@@ -383,4 +386,39 @@ export const FUNCTION_LABEL: Record<string, string> = { code_host: "Code", tasks
 export function providerTitle(p: { name: string; category: string }): string {
   const fn = FUNCTION_LABEL[p.category];
   return fn ? `${fn} · ${p.name}` : p.name;
+}
+
+/** A comment of a thread, as the provider reported it. */
+export interface ThreadComment {
+  author: string | null;
+  at: string | null;
+  text: string;
+}
+
+/** Every comment of the item's thread in full, oldest first; empty when the provider does not report one. */
+export function threadOf(item: ItemOut): ThreadComment[] {
+  const raw = item.payload.thread;
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((c: unknown) => {
+    if (typeof c !== "object" || c === null) return [];
+    const { author, at, text } = c as Record<string, unknown>;
+    return [{
+      author: typeof author === "string" ? author : null,
+      at: typeof at === "string" ? at : null,
+      text: typeof text === "string" ? text : "",
+    }];
+  });
+}
+
+/** The reply an agent drafted for the item, while the thread has not moved since; null without one. */
+export function replyDraftOf(item: ItemOut): string | null {
+  const draft = item.payload.draft;
+  if (typeof draft !== "object" || draft === null) return null;
+  const text = (draft as Record<string, unknown>).text;
+  return typeof text === "string" && text.trim() ? text : null;
+}
+
+/** An agent is drafting a reply to the item now (its run is queued or working). */
+export function drafting(item: ItemOut): boolean {
+  return item.run?.status === "queued" || item.run?.status === "running";
 }
