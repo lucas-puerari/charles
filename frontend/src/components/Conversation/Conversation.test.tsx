@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 
 import type { ConversationEntry, ConversationPage, SessionOut } from "@/lib/api";
 
-import { ConversationDrawer, EntryView, TriggerChips, pendingCalls, questionsOf, slashCommand, toolSummary, visibleEntries } from "@/components/Conversation";
+import { ConversationDrawer, EntryView, TriggerChips, pendingCalls, questionsOf, slashCommand, taskNotifications, toolSummary, visibleEntries } from "@/components/Conversation";
 import { SessionsTable } from "@/components/SessionsTable";
 import { requestBody, requestUrl } from "@/test-utils/fetch";
 import { inApp } from "@/test-utils/render";
@@ -131,6 +131,26 @@ describe("Conversation", () => {
     render(<EntryView entry={{ kind: "user", text: "<command-name>/clear</command-name><command-args></command-args>", ts: null } as ConversationEntry} />);
     expect(screen.getByText("/clear")).toBeInTheDocument();
     expect(screen.queryByText(/command-name/)).toBeNull();
+  });
+
+  it("shows a background task's notification as a card, with the words typed after it", () => {
+    const done = "<task-notification> <task-id>bdv337lg6</task-id> <output-file>/tmp/tasks/bdv337lg6.output</output-file> <status>completed</status> <summary>Background command \"Build\" completed (exit code 0)</summary> </task-notification>";
+    expect(taskNotifications("plain words")).toBeNull();
+    expect(taskNotifications(`${done}\n\nrender this in the UI`)).toEqual({
+      notifications: [{ taskId: "bdv337lg6", status: "completed", summary: 'Background command "Build" completed (exit code 0)', outputFile: "/tmp/tasks/bdv337lg6.output" }],
+      rest: "render this in the UI",
+    });
+    const { unmount } = render(<EntryView entry={entry({ kind: "user", text: `${done}\n\nrender this in the UI` })} />);
+    expect(screen.getByRole("alert")).toHaveTextContent('Background command "Build" completed (exit code 0)');
+    expect(screen.getByText("/tmp/tasks/bdv337lg6.output")).toBeInTheDocument();
+    expect(screen.getByText("render this in the UI")).toBeInTheDocument();
+    expect(screen.queryByText(/task-notification/)).toBeNull();
+    unmount();
+    // Alone, and with no summary or output file: what is known, under its own label.
+    render(<EntryView entry={entry({ kind: "user", text: "<task-notification><status>killed</status></task-notification><task-notification></task-notification>" })} />);
+    expect(screen.getByText("Background task")).toBeInTheDocument();
+    expect(screen.getByText("Background task killed")).toBeInTheDocument();
+    expect(screen.getByText("Background task ended")).toBeInTheDocument();
   });
 
   it("renders every kind of entry", () => {

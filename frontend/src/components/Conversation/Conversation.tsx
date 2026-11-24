@@ -391,10 +391,64 @@ export function slashCommand(text: string): string | null {
   return args ? `${command} ${args}` : command;
 }
 
+/** A background task the CLI reports done, as it writes it into the conversation (``<task-notification>``). */
+export interface TaskNotification {
+  taskId: string | null;
+  status: string | null;
+  summary: string | null;
+  outputFile: string | null;
+}
+
+const NOTIFICATION = /<task-notification>([\s\S]*?)<\/task-notification>/g;
+
+/**
+ * The task notifications in a message, and what else it says (the words you typed with them); ``null`` for a
+ * message without any.
+ */
+export function taskNotifications(text: string): { notifications: TaskNotification[]; rest: string } | null {
+  const notifications = [...text.matchAll(NOTIFICATION)].map(([, body = ""]) => ({
+    taskId: tagText(body, "task-id"),
+    status: tagText(body, "status"),
+    summary: tagText(body, "summary"),
+    outputFile: tagText(body, "output-file"),
+  }));
+  if (notifications.length === 0) return null;
+  return { notifications, rest: text.replace(NOTIFICATION, "").trim() };
+}
+
+const TASK_SEVERITY: Record<string, "success" | "error" | "warning"> = { completed: "success", failed: "error", killed: "warning" };
+
+/** A background task's end: its status, what it did, and where its output went. */
+function NotificationView({ notification: n }: { notification: TaskNotification }) {
+  return (
+    <Alert severity={TASK_SEVERITY[n.status ?? ""] ?? "info"} variant="outlined" sx={{ py: 0, "& .MuiAlert-message": { minWidth: 0 } }}>
+      <Typography variant="body2">{n.summary ?? `Background task ${n.status ?? "ended"}`}</Typography>
+      {n.outputFile && (
+        <Typography variant="caption" color="text.secondary" component="div" sx={{ fontFamily: MONO, overflowWrap: "anywhere" }}>
+          {n.outputFile}
+        </Typography>
+      )}
+    </Alert>
+  );
+}
+
 /** One entry of the conversation, boxed and coloured by who said it. */
 export function EntryView({ entry }: { entry: ConversationEntry }) {
   switch (entry.kind) {
     case "user": {
+      const tasks = taskNotifications(entry.text);
+      if (tasks) {
+        return (
+          <EntryBox entry={entry} label={tasks.rest ? undefined : "Background task"}>
+            <Stack spacing={1}>
+              {tasks.notifications.map((n, i) => (
+                <NotificationView key={n.taskId ?? i} notification={n} />
+              ))}
+              {tasks.rest && <MarkdownView source={tasks.rest} />}
+            </Stack>
+          </EntryBox>
+        );
+      }
       const command = slashCommand(entry.text);
       if (command) {
         return (
