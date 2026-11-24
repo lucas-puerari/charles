@@ -207,6 +207,10 @@ describe("Conversation", () => {
     expect(screen.getByText("auth.py")).toBeInTheDocument(); // a tool call shows what it is about, not raw JSON
     const log = screen.getByRole("log", { name: "Conversation" });
     log.scrollTo = vi.fn();
+    expect(screen.queryByRole("button", { name: "Scroll to the last loaded message" })).toBeNull(); // at the end
+    Object.defineProperty(log, "scrollHeight", { configurable: true, value: 2000 });
+    Object.defineProperty(log, "clientHeight", { configurable: true, value: 500 });
+    fireEvent.scroll(log);
     fireEvent.click(screen.getByRole("button", { name: "Scroll to the last loaded message" }));
     expect(log.scrollTo).toHaveBeenCalled();
     fireEvent.change(screen.getByRole("textbox", { name: "Search the conversation" }), { target: { value: "nothing-like-this" } });

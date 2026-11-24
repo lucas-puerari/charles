@@ -711,6 +711,17 @@ export function ConversationDrawer({
     setNewCount(0);
   };
 
+  // Whether the log is scrolled away from its end: only then the scroll-down button shows.
+  const [away, setAway] = useState(false);
+  useEffect(() => {
+    const el = body.current;
+    if (!talking || !el) return;
+    const update = () => setAway(el.scrollHeight - el.scrollTop - el.clientHeight > 80);
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    return () => el.removeEventListener("scroll", update);
+  }, [talking, loaded]);
+
   useLayoutEffect(() => {
     if (follow.current) {
       follow.current = false;
@@ -857,6 +868,15 @@ export function ConversationDrawer({
                 fullWidth
               />
             </Box>
+            {first?.available && (
+              <Typography variant="caption" color="text.secondary">
+                {shown.length === entries.length
+                  ? `${entries.length}`
+                  : `${shown.length} of ${entries.length}`}
+                {entries.length < first.total ? ` (${first.total} in all)` : ""}{" "}
+                entries
+              </Typography>
+            )}
             <Stack direction="row" spacing={0.5} sx={{ ml: "auto" }}>
               <FormControlLabel
                 control={
@@ -882,41 +902,13 @@ export function ConversationDrawer({
           </>
         )
       }
-      footer={
-        talking &&
-        first?.available && (
-          <Stack direction="row" alignItems="center" spacing={1}>
-            <Typography
-              variant="caption"
-              color="text.secondary"
-              sx={{ flex: 1 }}
-            >
-              {shown.length === entries.length
-                ? `${entries.length}`
-                : `${shown.length} of ${entries.length}`}
-              {entries.length < first.total ? ` (${first.total} in all)` : ""}{" "}
-              entries
-            </Typography>
-            {newCount > 0 && (
-              <Chip size="small" color="info" label={`${newCount} new`} onClick={scrollToBottom} />
-            )}
-            <Tooltip title="Scroll to the last loaded message">
-              <IconButton
-                size="small"
-                aria-label="Scroll to the last loaded message"
-                onClick={scrollToBottom}
-              >
-                <KeyboardDoubleArrowDown />
-              </IconButton>
-            </Tooltip>
-          </Stack>
-        )
-      }
+      footer={talking && session.controllable && <SessionComposer session={session} />}
       bodyRef={body}
       bodyRole={talking ? "log" : undefined}
       bodyLabel={talking ? "Conversation" : undefined}
     >
       {talking ? (
+        <>
         <Stack spacing={1.5}>
           {pages.isLoading && (
             <Stack role="status" aria-label="Loading the conversation" spacing={1.5}>
@@ -953,7 +945,6 @@ export function ConversationDrawer({
             pending.length > 0 && <PendingCallCard calls={pending} resumeCommand={session.resume_command} />
           )}
           {session.activity === "online" && <ReadOnlyNotice session={session} />}
-          <SessionComposer session={session} />
           {first?.available && <Box ref={sentinel} data-testid="conversation-sentinel" aria-hidden="true" sx={{ height: 1 }} />}
           {pages.isFetchingNextPage && (
             <Box role="status" aria-label="Loading more messages">
@@ -961,6 +952,27 @@ export function ConversationDrawer({
             </Box>
           )}
         </Stack>
+        {first?.available && (away || newCount > 0) && (
+          // Zero-height and sticky: floats over the bottom of the log without taking room in it.
+          <Box sx={{ position: "sticky", bottom: 12, height: 0, display: "flex", justifyContent: "flex-end", alignItems: "flex-end" }}>
+            <Stack direction="row" spacing={1} alignItems="center">
+              {newCount > 0 && (
+                <Chip size="small" color="info" label={`${newCount} new`} onClick={scrollToBottom} sx={{ bgcolor: "background.paper", boxShadow: 2 }} />
+              )}
+              <Tooltip title="Scroll to the last loaded message">
+                <IconButton
+                  size="small"
+                  aria-label="Scroll to the last loaded message"
+                  onClick={scrollToBottom}
+                  sx={{ bgcolor: "background.paper", border: 1, borderColor: "divider", boxShadow: 2, "&:hover": { bgcolor: "background.paper" } }}
+                >
+                  <KeyboardDoubleArrowDown fontSize="small" />
+                </IconButton>
+              </Tooltip>
+            </Stack>
+          </Box>
+        )}
+        </>
       ) : (
         <SessionFacts session={session} />
       )}
