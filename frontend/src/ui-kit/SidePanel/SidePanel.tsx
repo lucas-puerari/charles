@@ -61,8 +61,11 @@ export function SidePanel({
   overline?: ReactNode;
   title: ReactNode;
   chips?: ReactNode;
-  /** Small icon buttons next to close (open elsewhere, copy). */
-  headerActions?: ReactNode;
+  /**
+   * Small icon buttons next to close (open elsewhere, copy). As a function it gets the panel's close, for an
+   * action that ends what the panel shows (it slides out as the close button does).
+   */
+  headerActions?: ReactNode | ((close: () => void) => ReactNode);
   /** The main buttons, under the title. */
   actions?: ReactNode;
   tabs?: PanelTab[];
@@ -70,7 +73,8 @@ export function SidePanel({
   onTab?: (value: string) => void;
   /** Controls above the body that stay put while it scrolls (search, switches). */
   toolbar?: ReactNode;
-  children: ReactNode;
+  /** The body; as a function it gets the panel's close too, for a step that ends what the panel is for. */
+  children: ReactNode | ((close: () => void) => ReactNode);
   footer?: ReactNode;
   bodyRole?: string;
   bodyLabel?: string;
@@ -140,7 +144,7 @@ export function SidePanel({
             >
               {overline}
             </Typography>
-            {headerActions}
+            {typeof headerActions === "function" ? headerActions(close) : headerActions}
             <Tooltip title="Close (Esc)">
               <IconButton
                 size="small"
@@ -231,7 +235,7 @@ export function SidePanel({
             "& > section:first-of-type": { mt: 0 },
           }}
         >
-          {children}
+          {typeof children === "function" ? children(close) : children}
         </Box>
         {footer && (
           <>

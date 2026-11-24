@@ -108,8 +108,14 @@ export function useChoose(sessionId: number) {
   });
 }
 
-/** End a session in Charles' terminal (its CLI exits; a run in it ends), after a confirmation. */
-export function EndSessionButton({ session }: { session: Pick<SessionOut, "id" | "controllable"> }) {
+/** End a session in Charles' terminal (its CLI exits; a run in it ends), after a confirmation; `onEnded` once it has. */
+export function EndSessionButton({
+  session,
+  onEnded,
+}: {
+  session: Pick<SessionOut, "id" | "controllable">;
+  onEnded?: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const queryClient = useQueryClient();
   const end = useMutation({
@@ -118,6 +124,7 @@ export function EndSessionButton({ session }: { session: Pick<SessionOut, "id" |
     onSuccess: () => {
       setOpen(false);
       void queryClient.invalidateQueries({ queryKey: ["sessions"] });
+      onEnded?.();
     },
   });
   if (!session.controllable) return null;
