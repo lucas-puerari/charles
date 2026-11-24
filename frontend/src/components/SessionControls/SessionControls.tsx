@@ -53,8 +53,8 @@ export function ReadOnlyNotice({ session }: { session: Pick<SessionOut, "activit
   );
 }
 
-/** Send a message to a session in Charles' terminal; held while its agent works. */
-export function SessionComposer({ session }: { session: Pick<SessionOut, "id" | "status" | "controllable"> }) {
+/** Send a message to a session in Charles' terminal; held while its agent works. Mount it only on a controllable one. */
+export function SessionComposer({ session }: { session: Pick<SessionOut, "id" | "status"> }) {
   const [text, setText] = useState("");
   const queryClient = useQueryClient();
   const send = useMutation({
@@ -64,7 +64,6 @@ export function SessionComposer({ session }: { session: Pick<SessionOut, "id" | 
       void queryClient.invalidateQueries({ queryKey: ["sessions"] });
     },
   });
-  if (!session.controllable) return null;
   const working = session.status === "running";
   const submit = () => text.trim() && !working && send.mutate(text);
   return (
@@ -84,7 +83,7 @@ export function SessionComposer({ session }: { session: Pick<SessionOut, "id" | 
             }
           }}
           placeholder={working ? "The agent is working: write once it stops or asks you" : "Message the session (Cmd/Ctrl+Enter sends)"}
-          label="Message"
+          slotProps={{ htmlInput: { "aria-label": "Message" } }}
         />
         <Button
           variant="contained"
