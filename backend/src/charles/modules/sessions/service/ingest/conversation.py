@@ -16,6 +16,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import sqlite3
 from threading import Lock
 from typing import TYPE_CHECKING
@@ -423,8 +424,24 @@ FIRST_PROMPT_MAX = 120
 FIRST_PROMPT_SCAN = 2 * 1024 * 1024
 """Bytes read at most looking for it: a transcript that opens with megabytes of other lines has none to show."""
 FIRST_PROMPT_CACHE = 512
-# What the CLI writes as a user message but the person did not type: slash commands, their output, reminders.
-_NOT_TYPED = ("<command-name>", "<command-message>", "<command-args>", "<local-command", "<system-reminder>", "Caveat:")
+# What the CLI writes as a user message but the person did not type: slash commands, their output, reminders,
+# a background task's end, a shell command run with ``!`` and its output, the summary of an earlier conversation.
+_NOT_TYPED = (
+    "<command-name>",
+    "<command-message>",
+    "<command-args>",
+    "<local-command",
+    "<system-reminder>",
+    "Caveat:",
+    "<task-notification>",
+    "<bash-input>",
+    "<bash-stdout>",
+    "<bash-stderr>",
+    "This session is being continued from a previous conversation",
+)
+# Reminders the CLI adds inside a message, and the tags around a paste (the paste itself is what was typed).
+_REMINDER = re.compile(r"<system-reminder>.*?</system-reminder>", re.DOTALL)
+_PASTE_TAG = re.compile(r"</?pasted_content(?:\s[^>]*)?>")
 
 _FIRST_USER_PARTS = """
 SELECT p.data
@@ -452,7 +469,7 @@ _first_prompts: OrderedDict[tuple[str, str], _FirstPrompt] = OrderedDict()
 
 def _as_prompt(text: str) -> str | None:
     """A typed prompt on one line, capped; ``None`` for what the person did not type."""
-    stripped = text.strip()
+    stripped = _PASTE_TAG.sub("", _REMINDER.sub("", text)).strip()
     if not stripped or stripped.startswith(_NOT_TYPED):
         return None
     line = " ".join(stripped.split())

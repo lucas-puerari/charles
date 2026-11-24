@@ -541,6 +541,25 @@ class TestFirstPrompt:
         )
         assert conversation.first_prompt("claude", str(path), "s", tmp_path / "oc.db") == "fix the login bug"
 
+    def test_claude_skips_what_the_cli_wraps_and_unwraps_a_paste(self, tmp_path):
+        def first(*texts):
+            conversation.first_prompts_clear()
+            path = jsonl(tmp_path / "w.jsonl", [claude_line("user", t) for t in texts])
+            return conversation.first_prompt("claude", str(path), "s", tmp_path / "oc.db")
+
+        assert (
+            first(
+                "<task-notification><status>completed</status></task-notification>",
+                "<bash-input>gcloud auth login</bash-input>",
+                "<bash-stdout>ok</bash-stdout><bash-stderr></bash-stderr>",
+                "This session is being continued from a previous conversation that ran out of context.",
+                '<pasted_content id="c0b9">Enza: <system-reminder>x</system-reminder>is the twin down?</pasted_content id="c0b9">',
+            )
+            == "Enza: is the twin down?"
+        )
+        summary = "This session is being continued from a previous conversation. <system-reminder>y</system-reminder>"
+        assert first(f'<pasted_content id="3fa2">{summary}</pasted_content id="3fa2">', "fix it") == "fix it"
+
     def test_pi_and_cap(self, tmp_path):
         long = "word " * 60
         path = jsonl(

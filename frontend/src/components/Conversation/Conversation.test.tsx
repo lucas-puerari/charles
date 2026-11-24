@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 
 import type { ConversationEntry, ConversationPage, SessionOut } from "@/lib/api";
 
-import { ConversationDrawer, EntryView, TriggerChips, pendingCalls, questionsOf, slashCommand, taskNotifications, toolSummary, visibleEntries } from "@/components/Conversation";
+import { ConversationDrawer, EntryView, TriggerChips, pendingCalls, questionsOf, messageSegments, segmentsLabel, slashCommand, toolSummary, visibleEntries } from "@/components/Conversation";
 import { SessionsTable } from "@/components/SessionsTable";
 import { requestBody, requestUrl } from "@/test-utils/fetch";
 import { inApp } from "@/test-utils/render";
@@ -133,24 +133,57 @@ describe("Conversation", () => {
     expect(screen.queryByText(/command-name/)).toBeNull();
   });
 
-  it("shows a background task's notification as a card, with the words typed after it", () => {
+  it("splits what the CLI wraps into a user message from what you typed, and shows each as what it is", () => {
     const done = "<task-notification> <task-id>bdv337lg6</task-id> <output-file>/tmp/tasks/bdv337lg6.output</output-file> <status>completed</status> <summary>Background command \"Build\" completed (exit code 0)</summary> </task-notification>";
-    expect(taskNotifications("plain words")).toBeNull();
-    expect(taskNotifications(`${done}\n\nrender this in the UI`)).toEqual({
-      notifications: [{ taskId: "bdv337lg6", status: "completed", summary: 'Background command "Build" completed (exit code 0)', outputFile: "/tmp/tasks/bdv337lg6.output" }],
-      rest: "render this in the UI",
-    });
-    const { unmount } = render(<EntryView entry={entry({ kind: "user", text: `${done}\n\nrender this in the UI` })} />);
+    const pasted = `<pasted_content id="3fa2">This session is being continued from a previous conversation that ran out of context.\n\n<system-reminder> <tools-used-before-summary>Bash</tools-used-before-summary> </system-reminder> Summary: done</pasted_content id="3fa2">`;
+    expect(messageSegments(`${done}\n\nrender this in the UI`)).toEqual([
+      { kind: "task", notification: { taskId: "bdv337lg6", status: "completed", summary: 'Background command "Build" completed (exit code 0)', outputFile: "/tmp/tasks/bdv337lg6.output" } },
+      { kind: "text", text: "render this in the UI" },
+    ]);
+    expect(messageSegments(pasted)).toEqual([
+      {
+        kind: "pasted",
+        text: expect.stringContaining("Summary: done") as string,
+        segments: [
+          { kind: "summary", text: "This session is being continued from a previous conversation that ran out of context." },
+          { kind: "reminder", text: "<tools-used-before-summary>Bash</tools-used-before-summary>" },
+          { kind: "text", text: "Summary: done" },
+        ],
+      },
+    ]);
+    expect(messageSegments("<bash-input>ls</bash-input><bash-stdout>a.txt</bash-stdout><bash-stderr></bash-stderr>")).toEqual([
+      { kind: "shell", text: "ls" },
+      { kind: "output", text: "a.txt", error: false },
+    ]);
+    expect(messageSegments("<local-command-caveat>Caveat: ignore</local-command-caveat><local-command-stderr>boom</local-command-stderr>")).toEqual([
+      { kind: "output", text: "boom", error: true },
+    ]);
+    expect(segmentsLabel(messageSegments(done))).toBe("Background task");
+    expect(segmentsLabel(messageSegments("<system-reminder>x</system-reminder>"))).toBe("System reminder");
+    expect(segmentsLabel(messageSegments(pasted))).toBeUndefined(); // you pasted it
+    expect(segmentsLabel([])).toBeUndefined();
+
+    const { unmount } = render(<EntryView entry={entry({ kind: "user", text: `${done}\n\nrender this in the UI\n\n${pasted}` })} />);
     expect(screen.getByRole("alert")).toHaveTextContent('Background command "Build" completed (exit code 0)');
     expect(screen.getByText("/tmp/tasks/bdv337lg6.output")).toBeInTheDocument();
     expect(screen.getByText("render this in the UI")).toBeInTheDocument();
-    expect(screen.queryByText(/task-notification/)).toBeNull();
+    expect(screen.getByLabelText("Pasted text")).toHaveTextContent("Summary: done");
+    expect(screen.getByText("Summary of the earlier conversation")).toBeInTheDocument();
+    expect(screen.getByText("System reminder")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/<\/?(task-notification|pasted_content|system-reminder)/);
     unmount();
-    // Alone, and with no summary or output file: what is known, under its own label.
-    render(<EntryView entry={entry({ kind: "user", text: "<task-notification><status>killed</status></task-notification><task-notification></task-notification>" })} />);
-    expect(screen.getByText("Background task")).toBeInTheDocument();
+    render(
+      <>
+        <EntryView entry={entry({ kind: "user", text: "<task-notification><status>killed</status></task-notification><task-notification></task-notification>" })} />
+        <EntryView entry={entry({ kind: "user", text: "<bash-input>ls</bash-input><bash-stdout>a.txt</bash-stdout><bash-stderr>denied</bash-stderr>" })} />
+        <EntryView entry={entry({ kind: "user", text: "   " })} />
+      </>,
+    );
     expect(screen.getByText("Background task killed")).toBeInTheDocument();
     expect(screen.getByText("Background task ended")).toBeInTheDocument();
+    expect(screen.getByText("Shell command")).toBeInTheDocument();
+    expect(screen.getByText("$ ls")).toBeInTheDocument();
+    expect(screen.getByText("denied")).toBeInTheDocument();
   });
 
   it("renders every kind of entry", () => {

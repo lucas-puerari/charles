@@ -399,21 +399,140 @@ export interface TaskNotification {
   outputFile: string | null;
 }
 
-const NOTIFICATION = /<task-notification>([\s\S]*?)<\/task-notification>/g;
+/** What the CLI wraps around what it writes into a user message: blocks a person did not type as such. */
+const BLOCK =
+  /<(task-notification|pasted_content|system-reminder|bash-input|bash-stdout|bash-stderr|local-command-stdout|local-command-stderr|local-command-caveat)(?:\s[^>]*)?>([\s\S]*?)<\/\1(?:\s[^>]*)?>/g;
+/** How Claude Code opens the summary it writes when a conversation runs out of context. */
+const SUMMARY_START = "This session is being continued from a previous conversation";
+
+/** A part of a user message, as the CLI wrote it. */
+export type Segment =
+  | { kind: "text"; text: string }
+  | { kind: "summary"; text: string }
+  | { kind: "task"; notification: TaskNotification }
+  | { kind: "pasted"; text: string; segments: Segment[] }
+  | { kind: "reminder"; text: string }
+  | { kind: "shell"; text: string }
+  | { kind: "output"; text: string; error: boolean };
+
+function textSegment(text: string): Segment[] {
+  const trimmed = text.trim();
+  if (!trimmed) return [];
+  return [{ kind: trimmed.startsWith(SUMMARY_START) ? "summary" : "text", text: trimmed }];
+}
 
 /**
- * The task notifications in a message, and what else it says (the words you typed with them); ``null`` for a
- * message without any.
+ * A user message split into what you typed and what the CLI wrapped in markup: a background task's end, a paste
+ * (its own parts inside), a system reminder, a shell command run with ``!`` and its output, a local command's
+ * output, and the summary of an earlier conversation. Empty outputs and the CLI's caveats are left out.
  */
-export function taskNotifications(text: string): { notifications: TaskNotification[]; rest: string } | null {
-  const notifications = [...text.matchAll(NOTIFICATION)].map(([, body = ""]) => ({
-    taskId: tagText(body, "task-id"),
-    status: tagText(body, "status"),
-    summary: tagText(body, "summary"),
-    outputFile: tagText(body, "output-file"),
-  }));
-  if (notifications.length === 0) return null;
-  return { notifications, rest: text.replace(NOTIFICATION, "").trim() };
+export function messageSegments(text: string): Segment[] {
+  const out: Segment[] = [];
+  let last = 0;
+  for (const match of text.matchAll(BLOCK)) {
+    const [whole, tag = "", body = ""] = match;
+    out.push(...textSegment(text.slice(last, match.index)));
+    last = match.index + whole.length;
+    const inner = body.trim();
+    if (tag === "task-notification") {
+      out.push({
+        kind: "task",
+        notification: {
+          taskId: tagText(body, "task-id"),
+          status: tagText(body, "status"),
+          summary: tagText(body, "summary"),
+          outputFile: tagText(body, "output-file"),
+        },
+      });
+    } else if (tag === "pasted_content") {
+      out.push({ kind: "pasted", text: inner, segments: messageSegments(inner) });
+    } else if (tag === "system-reminder") {
+      out.push({ kind: "reminder", text: inner });
+    } else if (tag === "bash-input") {
+      out.push({ kind: "shell", text: inner });
+    } else if (tag !== "local-command-caveat" && inner) {
+      out.push({ kind: "output", text: inner, error: tag.endsWith("stderr") });
+    }
+  }
+  out.push(...textSegment(text.slice(last)));
+  return out;
+}
+
+const SEGMENT_LABEL: Record<Segment["kind"], string> = {
+  text: "You",
+  summary: "Earlier conversation, summarized",
+  task: "Background task",
+  pasted: "You",
+  reminder: "System reminder",
+  shell: "Shell command",
+  output: "Command output",
+};
+
+/** The label of a message: "You" when you wrote any of it, else what the CLI put there. */
+export function segmentsLabel(segments: Segment[]): string | undefined {
+  if (segments.some((p) => p.kind === "text" || p.kind === "pasted")) return undefined;
+  return segments[0] ? SEGMENT_LABEL[segments[0].kind] : undefined;
+}
+
+/** Folded until opened: what is there to read only when you want to. */
+function Folded({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <Box component="details" sx={{ "& > summary": { cursor: "pointer", color: "text.secondary", fontSize: 12 } }}>
+      <summary>{title}</summary>
+      <Box sx={{ mt: 0.75 }}>{children}</Box>
+    </Box>
+  );
+}
+
+/** The parts of a user message, each as what it is. */
+function SegmentsView({ segments }: { segments: Segment[] }) {
+  return (
+    <Stack spacing={1}>
+      {segments.map((part, i) => {
+        switch (part.kind) {
+          case "text":
+            return (
+              <Clipped key={i} text={part.text}>
+                <MarkdownView source={part.text} />
+              </Clipped>
+            );
+          case "summary":
+            return (
+              <Folded key={i} title="Summary of the earlier conversation">
+                <MarkdownView source={part.text} />
+              </Folded>
+            );
+          case "task":
+            return <NotificationView key={i} notification={part.notification} />;
+          case "pasted":
+            return (
+              <Box key={i} aria-label="Pasted text" sx={{ borderLeft: 2, borderColor: "divider", pl: 1.25 }}>
+                <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 0.5 }}>
+                  Pasted
+                </Typography>
+                <Clipped text={part.text}>
+                  <SegmentsView segments={part.segments} />
+                </Clipped>
+              </Box>
+            );
+          case "reminder":
+            return (
+              <Folded key={i} title="System reminder">
+                <Pre text={part.text} />
+              </Folded>
+            );
+          case "shell":
+            return <Pre key={i} text={`$ ${part.text}`} />;
+          case "output":
+            return (
+              <Box key={i} sx={part.error ? { color: "error.main" } : undefined}>
+                <Pre text={part.text} />
+              </Box>
+            );
+        }
+      })}
+    </Stack>
+  );
 }
 
 const TASK_SEVERITY: Record<string, "success" | "error" | "warning"> = { completed: "success", failed: "error", killed: "warning" };
@@ -436,20 +555,15 @@ function NotificationView({ notification: n }: { notification: TaskNotification 
 export function EntryView({ entry }: { entry: ConversationEntry }) {
   switch (entry.kind) {
     case "user": {
-      const tasks = taskNotifications(entry.text);
-      if (tasks) {
+      const command = slashCommand(entry.text);
+      const segments = command ? [] : messageSegments(entry.text);
+      if (!command && !(segments.length === 1 && segments[0]?.kind === "text")) {
         return (
-          <EntryBox entry={entry} label={tasks.rest ? undefined : "Background task"}>
-            <Stack spacing={1}>
-              {tasks.notifications.map((n, i) => (
-                <NotificationView key={n.taskId ?? i} notification={n} />
-              ))}
-              {tasks.rest && <MarkdownView source={tasks.rest} />}
-            </Stack>
+          <EntryBox entry={entry} label={segmentsLabel(segments)}>
+            <SegmentsView segments={segments} />
           </EntryBox>
         );
       }
-      const command = slashCommand(entry.text);
       if (command) {
         return (
           <EntryBox entry={entry}>
