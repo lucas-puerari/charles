@@ -94,10 +94,10 @@ describe("InboxList sections", () => {
     fireEvent.click(screen.getByRole("tab", { name: /Code/ }));
     expect(headers()).toEqual(["Merge request", "Project", "Size", "CI/CD", "Threads", "Approvals", "Branch"]);
     expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
+      "With sessions",
       "As author",
       "As reviewer",
       "Opened by bots",
-      "With sessions",
       "Snoozed",
     ]);
     expect(screen.getByRole("tab", { name: /Code/ }).querySelector('[title="1 new"]')).toBeInTheDocument();
