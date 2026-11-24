@@ -7,7 +7,7 @@ import { useId, type ReactNode } from "react";
 
 import { useDiscardChanges } from "../DiscardChanges";
 
-import { PANEL_WIDTH, SidePanel } from "../SidePanel";
+import { SidePanel } from "../SidePanel";
 
 /**
  * A create/edit form in the side panel: title, fields, then Cancel and the submit button at the bottom.
@@ -24,7 +24,6 @@ export function FormPanel({
   dirty,
   submitLabel = "Save",
   allowUnchanged = false,
-  size = "md",
   footerStart,
   children,
 }: {
@@ -40,8 +39,6 @@ export function FormPanel({
   submitLabel?: string;
   /** Submit is possible before any change (a form prefilled with something to run, not to save). */
   allowUnchanged?: boolean;
-  /** Panel width: "lg" for long text such as a prompt. */
-  size?: keyof typeof PANEL_WIDTH;
   /** An action of the thing being edited, on the left of the footer (e.g. run it now). */
   footerStart?: ReactNode;
   children: ReactNode;
@@ -61,7 +58,6 @@ export function FormPanel({
         label={title}
         closeLabel="Close"
         onClose={requestClose}
-        size={size}
         overline={overline}
         icon={icon}
         title={title}
