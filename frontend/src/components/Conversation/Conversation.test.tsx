@@ -219,6 +219,26 @@ describe("Conversation", () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled()); // after it slides out
   });
 
+  it("closes once the session is ended, not when the confirmation is cancelled", async () => {
+    const calls: { url: string; method: string }[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = requestUrl(input);
+      calls.push({ url, method: init?.method ?? "GET" });
+      if (url.endsWith("/close")) return new Response(null, { status: 204 });
+      return new Response(JSON.stringify({ items: [], total: 0, available: true, reason: null }));
+    });
+    const onClose = vi.fn();
+    wrap(<ConversationDrawer session={{ ...SESSION, controllable: true, activity: "online" }} onClose={onClose} />);
+    fireEvent.click(screen.getByRole("button", { name: "End session" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "End this session?" })).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "End this session?" })).toBeNull());
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "End session" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "End this session?" })).getByRole("button", { name: "End session" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce()); // after it slides out
+    expect(calls.filter((c) => c.method === "POST").map((c) => c.url)).toEqual([expect.stringMatching(/\/api\/sessions\/7\/close$/)]);
+  });
+
   it("fetches the next page at the sentinel, without duplicate requests while pending", async () => {
     let finish!: (page: ConversationPage) => void;
     const urls: string[] = [];

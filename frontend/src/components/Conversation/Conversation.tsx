@@ -838,9 +838,9 @@ export function ConversationDrawer({
           </Typography>
         </>
       }
-      headerActions={
+      headerActions={(close) => (
         <>
-          <EndSessionButton session={session} />
+          <EndSessionButton session={session} onEnded={close} />
           {session.resume_command && (
             <CopyButton
               text={session.resume_command}
@@ -848,7 +848,7 @@ export function ConversationDrawer({
             />
           )}
         </>
-      }
+      )}
       tabs={[
         { value: "conversation", label: "Conversation" },
         { value: "details", label: "Details" },
