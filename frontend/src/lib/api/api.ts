@@ -121,6 +121,16 @@ export interface TerminalStatus {
   terminals: number;
 }
 
+/** git on this machine: runs of a git project work in their own worktree. */
+export interface GitStatus {
+  installed: boolean;
+  path: string | null;
+  version: string | null;
+  min_version: string;
+  supported: boolean;
+  ready: boolean;
+}
+
 export interface AgentCliStatus {
   cli: string;
   /** Turned on in Charles: off, its sessions are never read and it is never started (nor probed). */
@@ -445,6 +455,7 @@ export const api = {
   closeSession: (id: number) => requestJson<undefined>("POST", `/api/sessions/${id}/close`),
   sessionScreen: (id: number) => getJson<SessionScreen>(`/api/sessions/${id}/screen`),
   terminalStatus: () => getJson<TerminalStatus>("/api/terminal"),
+  gitStatus: () => getJson<GitStatus>("/api/git"),
   inbox: () => getJson<InboxOut>("/api/inbox"),
   itemDone: (id: number) => requestJson<ItemOut>("POST", `/api/inbox/${id}/done`),
   itemSnooze: (id: number, until: Date) =>

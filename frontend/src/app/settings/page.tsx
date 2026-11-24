@@ -12,6 +12,7 @@ import { AgentCliCards } from "@/components/AgentCliCards";
 import { AppearanceSettings } from "@/components/AppearanceSettings";
 import { ProfileSettings } from "@/components/ProfileSettings";
 import { ProviderCard } from "@/components/ProviderCard";
+import { GitSettings } from "@/components/GitSettings";
 import { TerminalSettings } from "@/components/TerminalSettings";
 import { WorkspaceSettings } from "@/components/WorkspaceSettings";
 import { api } from "@/lib/api";
@@ -86,6 +87,7 @@ export default function SettingsPage() {
         <CardGrid>
           <WorkspaceSettings />
           <TerminalSettings />
+          <GitSettings />
         </CardGrid>
       </Box>
       <Box role="tabpanel" id="settings-panel-clis" aria-labelledby="settings-tab-clis" hidden={tab !== "clis"}>
