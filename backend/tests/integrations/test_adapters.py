@@ -68,6 +68,25 @@ def test_code_review_actions_follow_the_state():
     assert code_review_actions("merge_conflict", {"merge_status": "need_rebase"}, can_retry=False) == ["rebase"]
     conflict = {"merge_status": "conflict", "conflicts": True}
     assert code_review_actions("merge_conflict", conflict, can_retry=False) == []
+    # GitLab's merge status lags after the target moves; the commit count does not
+    unchecked_bot = {"bot": True, "ci": "success", "merge_status": "unchecked", "behind": 1, "conflicts": False}
+    assert code_review_actions("review_requested", unchecked_bot, can_retry=True) == ["approve", "rebase"]
+    assert code_review_actions("review_requested", {**unchecked_bot, "behind": 0}, can_retry=True) == ["approve"]
+    assert code_review_actions("review_requested", {**unchecked_bot, "conflicts": True}, can_retry=True) == ["approve"]
+    assert code_review_actions("review_requested", {**unchecked_bot, "bot": False}, can_retry=True) == ["approve"]
+    # behind but mergeable (a merge-commit project): merge stays offered, rebase is there too
+    behind_green = {**unchecked_bot, "merge_status": "mergeable"}
+    assert code_review_actions("review_requested", behind_green, can_retry=True) == ["approve", "merge", "rebase"]
+    # conflicts on a Renovate update: ask Renovate to recreate it, once, and only a bot's
+    renovate = {"bot": True, "conflicts": True, "renovate_rebase": "unticked", "merge_status": "conflict"}
+    assert code_review_actions("review_requested", renovate, can_retry=False) == ["approve", "recreate"]
+    assert code_review_actions("review_requested", {**renovate, "renovate_rebase": "ticked"}, can_retry=False) == [
+        "approve"
+    ]
+    assert code_review_actions("review_requested", {**renovate, "bot": False}, can_retry=False) == ["approve"]
+    # already approved by you: no second approval, the rest still applies
+    approved_bot = {**unchecked_bot, "you_approved": True, "ci": "failed"}
+    assert code_review_actions("review_requested", approved_bot, can_retry=True) == ["rebase", "retry_pipeline"]
     assert GitLabAdapter().actions("checks_failed", {"ci": "failed", "pipeline_id": 9}) == ["retry_pipeline"]
     assert GitHubAdapter().actions("checks_failed", {"ci": "failed", "head_sha": "abc"}) == ["retry_pipeline"]
 

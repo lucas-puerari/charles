@@ -60,6 +60,15 @@ class MarkItemsSeen(Command):
 
 
 @dataclass(frozen=True)
+class SaveItemDraft(Command):
+    """Keep a reply an agent drafted (``run_id``) on the item, for you to edit and send."""
+
+    item_id: int
+    text: str = field(repr=False)
+    run_id: int | None = None
+
+
+@dataclass(frozen=True)
 class RunItemAction(Command):
     """Approve, merge, rebase, retry, change a status or reply, through the provider's CLI, as you.
 

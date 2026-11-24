@@ -38,6 +38,8 @@ function useSync(p: ProviderOut) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () => api.syncProvider(p.kind),
+    // A failed sync still answers: the provider then carries its error, shown on the chip.
+    meta: { success: (data) => ((data as ProviderOut).last_error ? null : `${providerTitle(p)} synced`) },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["providers"] });
       void queryClient.invalidateQueries({ queryKey: ["inbox"] });
@@ -97,8 +99,8 @@ function ProviderAlert({ p }: { p: ProviderOut }) {
     <Alert
       severity="error"
       action={
-        <Button color="inherit" size="small" onClick={() => sync.mutate()} disabled={sync.isPending}>
-          {sync.isPending ? "Checking…" : "Retry"}
+        <Button color="inherit" size="small" onClick={() => sync.mutate()} loading={sync.isPending}>
+          Retry
         </Button>
       }
     >

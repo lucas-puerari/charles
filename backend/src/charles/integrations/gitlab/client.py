@@ -1,6 +1,7 @@
 """GitLab through ``glab``, on the host you are logged in to (e.g. a self-managed instance)."""
 
 import re
+import time
 from typing import Any
 from urllib.parse import quote
 
@@ -8,6 +9,7 @@ from charles.integrations import code_review
 from charles.integrations import runner
 from charles.integrations.base import Found
 from charles.integrations.base import ProviderError
+from charles.integrations.gitlab import renovate
 
 PER_PAGE = 100
 _LOGGED_IN = re.compile(r"Logged in to (\S+) as (\S+)")
@@ -19,7 +21,31 @@ def logged_in_hosts() -> dict[str, str]:
     return dict(_LOGGED_IN.findall(runner.run_all(["glab", "auth", "status"], timeout=30)))
 
 
+# Merge statuses GitLab shows while it recomputes mergeability after the target moved: a guess, not an answer.
+# Read on its own, an MR in one of them would leave the inbox until the next sync (no kind applies).
+TRANSIENT_STATUSES = frozenset({"unchecked", "checking", "preparing", "approvals_syncing"})
+RECHECK_S = 2.0
+_sleep = time.sleep  # the wait before reading a rechecking MR again (tests replace it)
+
+
+def effective_status(status: str | None, behind: object) -> str | None:
+    """The merge status to act on.
+
+    An MR behind its target needs a rebase, whatever GitLab still says and whatever the project's merge method:
+    GitLab keeps an old ``mergeable`` until something makes it recheck, and an MR is merged only once it is up
+    to date. A conflict stays a conflict: GitLab cannot rebase it.
+    """
+    if type(behind) is int and behind > 0 and status != "conflict":
+        return "need_rebase"
+    return status
+
+
 _TOKEN_BOT = re.compile(r"^(project|group)_\d+_bot")  # users behind GitLab project/group access tokens
+
+
+def is_trusted_bot(author: str, bots: list[str] | tuple[str, ...]) -> bool:
+    """An author Charles may rebase and merge for on its own (``code_review.is_trusted_bot``)."""
+    return code_review.is_trusted_bot(author, bots, _TOKEN_BOT)
 
 
 def is_bot(mr: dict[str, Any], bots: list[str] | tuple[str, ...] = code_review.DEFAULT_BOTS) -> bool:
@@ -63,19 +89,22 @@ def approval_fields(response: object) -> dict[str, Any]:
     left = data.get("approvals_left")
     approved = data.get("approved")
     users = data.get("approved_by")
+    people = (
+        [u["user"] for u in users if isinstance(u, dict) and isinstance(u.get("user"), dict)]
+        if isinstance(users, list)
+        else []
+    )
     return {
         "approvals_required": required if type(required) is int else None,
         "approvals_left": left if type(left) is int else None,
         "approved": approved if isinstance(approved, bool) else None,
-        "approved_by": [
-            user["user"]["username"]
-            for user in users
-            if isinstance(user, dict)
-            and isinstance(user.get("user"), dict)
-            and isinstance(user["user"].get("username"), str)
-        ]
-        if isinstance(users, list)
-        else [],
+        "approved_by": [p["username"] for p in people if isinstance(p.get("username"), str)],
+        # Full names, for initials and hover text; a user without one keeps their username.
+        "approver_names": {
+            p["username"]: p["name"]
+            for p in people
+            if isinstance(p.get("username"), str) and isinstance(p.get("name"), str) and p["name"].strip()
+        },
     }
 
 
@@ -106,6 +135,9 @@ class GitLab:
         """
         base = f"projects/{mr['project_id']}/merge_requests/{mr['iid']}"
         detail = self._api(f"{base}?include_diverged_commits_count=true")
+        if detail.get("detailed_merge_status") in TRANSIENT_STATUSES:
+            _sleep(RECHECK_S)  # reading it started the recheck: once more, with GitLab's answer
+            detail = self._api(f"{base}?include_diverged_commits_count=true")
         behind = detail.get("diverged_commits_count")
         discussions = self._api(f"{base}/discussions?per_page={PER_PAGE}")
         open_threads = sum(
@@ -119,9 +151,13 @@ class GitLab:
             "pipeline_id": pipeline.get("id"),
             "pipeline_url": pipeline.get("web_url"),
             "files": int(changes) if changes.isdigit() else None,
-            "merge_status": detail.get("detailed_merge_status") or mr.get("detailed_merge_status"),
+            "merge_status": effective_status(
+                detail.get("detailed_merge_status") or mr.get("detailed_merge_status"), behind
+            ),
             "behind": behind if type(behind) is int else None,
             "conflicts": bool(detail.get("has_conflicts") or mr.get("has_conflicts")),
+            # Renovate's rebase checkbox: ``unticked`` (it can be asked), ``ticked`` (asked), ``None`` (not Renovate).
+            "renovate_rebase": renovate.checkbox(detail.get("description")),
             "source_branch": mr.get("source_branch"),
             "target_branch": mr.get("target_branch"),
             "labels": [str(label) for label in mr.get("labels") or []],
@@ -141,7 +177,10 @@ class GitLab:
                 approvals = self.approvals(mr)
             except ProviderError:
                 approvals = {}
-            if isinstance(approvals, dict) and approvals.get("user_has_approved"):
+            you_approved = isinstance(approvals, dict) and approvals.get("user_has_approved") is True
+            bot = is_bot(mr, self.bots)
+            # Approving ends your review of someone's MR; a dependency update still needs you to rebase or merge it.
+            if you_approved and not bot:
                 continue
             found.append(
                 Found(
@@ -153,7 +192,8 @@ class GitLab:
                     {
                         "author": (mr.get("author") or {}).get("username"),
                         "updated_at": mr.get("updated_at"),
-                        "bot": is_bot(mr, self.bots),
+                        "bot": bot,
+                        "you_approved": you_approved,
                         **approval_fields(approvals),
                         **self.health(mr),
                     },
@@ -213,9 +253,9 @@ class GitLab:
         return found
 
     def _classify_own(self, mr: dict[str, Any]) -> list[Found]:
-        status = mr.get("detailed_merge_status")
         ref, project = mr["references"]["full"], _project(mr)
         health = self.health(mr)
+        status = health["merge_status"]  # the detail's, read just now: fresher than the list's
         # One approvals call per open own MR stays within GitLab's rate limit.
         try:
             approvals = self.approvals(mr)

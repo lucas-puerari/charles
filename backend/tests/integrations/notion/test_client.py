@@ -140,6 +140,13 @@ THREADS = [
 
 
 class TestNotionComments:
+    def test_the_thread_keeps_every_comment_in_full(self, monkeypatch):
+        long = "x" * 500
+        monkeypatch.setattr(notion, "list_comments", lambda _pid: [comment("1", "d", "ana", long)])
+        (found,) = notion.comments_for_me("p", "Spec", None, "me", owner=True)
+        assert found.title == f"Spec: {'x' * 140}"  # the row shows the start
+        assert found.payload["thread"][0]["text"] == long  # the thread keeps it all
+
     def test_rule(self, monkeypatch):
         monkeypatch.setattr(notion, "list_comments", lambda _pid: THREADS)
         refs = {f.ref for f in notion.comments_for_me("p", "Spec", "https://n/p", "me", owner=False)}
@@ -155,6 +162,10 @@ class TestNotionComments:
             "updated_at": "2026-11-17T10:00:00Z",
             "comments": 2,
             "why": "replied",
+            "thread": [
+                {"author": "name-me", "at": "2026-11-17T10:00:00Z", "text": "hi"},
+                {"author": "name-ana", "at": "2026-11-17T10:00:00Z", "text": "what about X?"},
+            ],
         }
         assert {f.ref: f.payload["why"] for f in owned} == {
             "d-asked": "replied",
@@ -172,6 +183,7 @@ class TestNotionComments:
         monkeypatch.setattr(cli, "run_json", lambda argv, **_k: argvs.append(argv) or pages.pop(0))
         (found,) = notion.comments_for_me("p", "Spec", None, "me", owner=True)
         assert found.title == "Spec"
+        assert found.payload["thread"] == [{"author": "name-ana", "at": "2026-11-17T10:00:00Z", "text": ""}]
         assert argvs[0][5] == "block_id==p"
         assert argvs[1][-1] == "start_cursor==c"
 

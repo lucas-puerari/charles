@@ -67,6 +67,7 @@ function StartForm({ initial, item, onClose }: { initial: RunIn; item?: ItemOut;
 
   const start = useMutation({
     mutationFn: api.startRun,
+    meta: { success: "Session started" },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["inbox"] });
       void queryClient.invalidateQueries({ queryKey: ["sessions"] });
@@ -87,7 +88,6 @@ function StartForm({ initial, item, onClose }: { initial: RunIn; item?: ItemOut;
       onSubmit={() => start.mutate(run)}
       canSubmit={Boolean(instructions.trim() && projectDir.trim() && cli)}
       submitting={start.isPending}
-      error={start.error}
       dirty={false}
       allowUnchanged
       submitLabel="Start"

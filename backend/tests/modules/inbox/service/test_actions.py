@@ -116,6 +116,37 @@ def test_bot_merge_approves_first(monkeypatch):
     assert writes == [["-X", "PUT", "projects/grp%2Fapp/merge_requests/3/merge"]]
 
 
+def test_merge_names_the_head_it_read(monkeypatch):
+    writes = []
+    monkeypatch.setattr(cli, "run_json", lambda argv, **_k: {"state": "opened", "sha": "abc123"})
+    monkeypatch.setattr(cli, "run", lambda argv, **_k: writes.append(argv[-5:]))
+    perform(mr_item("ready_to_merge"), "merge", {}, {})
+    assert writes == [["-X", "PUT", "projects/grp%2Fapp/merge_requests/3/merge", "-f", "sha=abc123"]]
+
+
+def test_asks_renovate_to_recreate_once(monkeypatch):
+    writes = []
+    description = {"description": "Bump.\n - [ ] <!-- rebase-check -->Check this box"}
+    monkeypatch.setattr(cli, "run_json", lambda argv, **_k: description)
+    monkeypatch.setattr(cli, "run", lambda argv, **_k: writes.append(argv[-4:]))
+    item = mr_item("review_requested", bot=True, conflicts=True, renovate_rebase="unticked")
+    perform(item, "recreate", {}, {})
+    assert writes == [
+        [
+            "PUT",
+            "projects/grp%2Fapp/merge_requests/3",
+            "-f",
+            "description=Bump.\n - [x] <!-- rebase-check -->Check this box",
+        ]
+    ]
+    description["description"] = "Bump.\n - [x] <!-- rebase-check -->Check this box"
+    perform(item, "recreate", {}, {})
+    assert len(writes) == 1  # already asked: nothing more
+    description["description"] = "A human's MR"
+    with pytest.raises(DomainValidationError, match="no Renovate rebase checkbox"):
+        perform(item, "recreate", {}, {})
+
+
 def test_merge_already_merged_is_quiet(monkeypatch):
     writes = fake_gitlab(monkeypatch, {"user_has_approved": True}, state="merged")
     perform(mr_item("ready_to_merge"), "merge", {}, {})

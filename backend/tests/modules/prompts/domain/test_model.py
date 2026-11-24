@@ -20,14 +20,22 @@ T1 = datetime(2026, 11, 2, tzinfo=UTC)
 class Lookups:
     """``PromptLookups`` with fixed answers."""
 
-    def __init__(self, *, taken: frozenset[str] = frozenset()) -> None:
+    def __init__(self, *, taken: frozenset[str] = frozenset(), bodies=None, includers=None) -> None:
         self.taken = taken
+        self.bodies = bodies or {}
+        self.includers = includers or {}
 
     def name_taken(self, name: str, prompt_id: int | None) -> bool:
         return name in self.taken
 
     def known_item_kind(self, kind: str) -> bool:
         return kind in ITEM_KINDS
+
+    def body_of(self, name: str) -> str | None:
+        return self.bodies.get(name)
+
+    def included_by(self, name: str, prompt_id: int | None) -> list[str]:
+        return self.includers.get(name, [])
 
 
 def new(name: str = "Review", body: str = "Review {{url}}", use_for: str | None = None) -> Prompt:
@@ -96,5 +104,33 @@ def test_release_use_for_and_delete():
     with pytest.raises(InvalidOperationError, match=r"^Used by Alpha, Zed: give them another prompt first$"):
         prompt.delete(used_by=["Alpha", "Zed"])
     assert prompt.events == []
+    with pytest.raises(InvalidOperationError, match=r"^Included by Reviewer: remove the includes first$"):
+        prompt.delete(used_by=[], included_by=["Reviewer"])
     prompt.delete(used_by=[])
     assert prompt.events == [PromptDeleted(prompt_id=1, name="Review")]
+
+
+def test_includes_are_checked_when_saved():
+    shared = Lookups(bodies={"Shell": "zsh on macOS", "Loop": "{{> Review}}"})
+    prompt = Prompt.create(name="Reviewer", body="{{> Shell}}\nReview.", use_for=None, at=T0, lookups=shared)
+    assert prompt.body == "{{> Shell}}\nReview."
+    with pytest.raises(DomainValidationError, match="no prompt is called 'Nope'"):
+        Prompt.create(name="Other", body="{{> Nope}}", use_for=None, at=T0, lookups=shared)
+    with pytest.raises(DomainValidationError, match="cannot include itself"):
+        Prompt.create(name="Self", body="{{> Self}}", use_for=None, at=T0, lookups=shared)
+    review = new()
+    # Loop includes Review: Review including Loop would go round.
+    with pytest.raises(DomainValidationError, match="Review > Loop > Review"):
+        review.update(name="Review", body="{{> Loop}}", use_for=None, at=T1, lookups=shared)
+    renamed = new()
+    # Renamed: its old name no longer resolves, its new one is itself.
+    with pytest.raises(DomainValidationError, match="no prompt is called 'Review'"):
+        renamed.update(name="Review 2", body="{{> Review}}", use_for=None, at=T1, lookups=Lookups())
+
+
+def test_a_prompt_others_include_keeps_its_name():
+    prompt = new()
+    used = Lookups(includers={"Review": ["Reviewer"]})
+    with pytest.raises(InvalidOperationError, match=r"^Included by Reviewer as 'Review': change their includes first$"):
+        prompt.update(name="Review it", body="x", use_for=None, at=T1, lookups=used)
+    assert prompt.update(name="Review", body="New text", use_for=None, at=T1, lookups=used)

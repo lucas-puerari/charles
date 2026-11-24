@@ -105,18 +105,41 @@ describe("InboxRow cells", () => {
     // GitLab says approved with no rule and nobody approving: that is no approval.
     ["an MR nobody approved", mr({ approved: true, approvals_left: 0 }), "None"],
     ["an MR waiting for approvals", mr({ approvals_left: 1, approved_by: ["ann"] }), "1 left"],
-    ["an MR with every required approval", mr({ approvals_left: 0, approvals_required: 2, approved_by: ["ann", "bob", 7] }), "2/2"],
-    ["an MR approved without rules", mr({ approved: true, approvals_left: 0, approved_by: ["ann"] }), "Approved"],
-    ["an MR approved with no count left", mr({ approved: true, approved_by: ["ann"] }), "Approved"],
   ])("shows the approvals of %s", (_what, item, label) => {
     render(<Approvals item={item} />);
     expect(screen.getByText(label)).toBeInTheDocument();
   });
 
-  it("names who approved on hover", async () => {
-    render(<Approvals item={mr({ approvals_left: 0, approved_by: ["ann", "bob"] })} />);
-    fireEvent.mouseOver(screen.getByText("Approved"));
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("Approved by: ann, bob");
+  it.each([
+    ["with every required approval", mr({ approvals_left: 0, approvals_required: 2, approved_by: ["ann", "bob", 7] }), ["ann", "bob"]],
+    ["without rules", mr({ approved: true, approvals_left: 0, approved_by: ["ann"] }), ["ann"]],
+    ["with no count left", mr({ approved: true, approved_by: ["ann"] }), ["ann"]],
+  ])("shows only who approved an MR approved %s", (_what, item, names) => {
+    const { container } = render(<Approvals item={item} />);
+    expect(screen.getAllByRole("img").map((a) => a.getAttribute("aria-label")).sort()).toEqual(names);
+    expect(container).not.toHaveTextContent(/Approved|\d\/\d|left/);
+  });
+
+  it("shows who approved as circles with their initials, named on hover, the rest as +N", async () => {
+    render(<Approvals item={mr({ approvals_left: 0, approved_by: ["ann.lee", "bob", "cy", "dee"] })} />);
+    const ann = screen.getByRole("img", { name: "ann.lee" });
+    expect(ann).toHaveTextContent("AL");
+    expect(screen.getByRole("img", { name: "bob" })).toHaveTextContent("B");
+    expect(screen.queryByRole("img", { name: "cy" })).toBeNull(); // two and a count fit the column
+    expect(screen.getByText("+2")).toBeInTheDocument();
+    fireEvent.mouseOver(ann);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("ann.lee");
+  });
+
+  it("takes the initials from the full name when the host gave it", () => {
+    render(<Approvals item={mr({ approvals_left: 0, approved_by: ["puerari"], approver_names: { puerari: "Lucas Puerari" } })} />);
+    expect(screen.getByRole("img", { name: "Lucas Puerari" })).toHaveTextContent("LP");
+  });
+
+  it("shows no circles when nobody approved yet", () => {
+    render(<Approvals item={mr({ approvals_left: 2, approved_by: [] })} />);
+    expect(screen.getByText("2 left")).toBeInTheDocument();
+    expect(screen.queryByRole("img")).toBeNull();
   });
 
   it("shows where the branch stands", () => {

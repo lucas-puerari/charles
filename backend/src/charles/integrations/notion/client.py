@@ -223,6 +223,7 @@ def comments_for_me(page_id: str, page_title_: str, url: str | None, user_id: st
 
     A discussion waits for you when its last comment is not yours and either you own the
     page (``owner``: a task assigned to you), you are mentioned in it, or you took part in it.
+    Its payload keeps the whole ``thread`` (author, time, full text of each comment).
     """
     if not user_id:
         return []
@@ -237,7 +238,15 @@ def comments_for_me(page_id: str, page_title_: str, url: str | None, user_id: st
             continue  # you answered last
         if not (owner or user_id in authors or any(_mentions(c, user_id) for c in comments)):
             continue
-        text = _plain(last.get("rich_text")).strip()
+        thread = [
+            {
+                "author": c.get("display_name") or None,
+                "at": c.get("created_time"),
+                "text": _plain(c.get("rich_text")).strip(),
+            }
+            for c in comments
+        ]
+        text = thread[-1]["text"]
         # Why it waits for you, most direct reason first.
         if any(_mentions(c, user_id) for c in comments):
             why = "mentioned"
@@ -258,6 +267,8 @@ def comments_for_me(page_id: str, page_title_: str, url: str | None, user_id: st
                     "updated_at": last.get("created_time"),
                     "comments": len(comments),
                     "why": why,
+                    # Every comment in full, oldest first: the title keeps only the start of the last one.
+                    "thread": thread,
                 },
             )
         )

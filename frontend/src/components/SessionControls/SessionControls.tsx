@@ -53,13 +53,8 @@ export function ReadOnlyNotice({ session }: { session: Pick<SessionOut, "activit
   );
 }
 
-/** What went wrong typing into a session: the platform's reason (read-only, working, someone typing). */
-export function SendError({ error }: { error: Error | null }) {
-  return error ? <Alert severity="warning">{error.message}</Alert> : null;
-}
-
-/** Send a message to a session in Charles' terminal; held while its agent works. */
-export function SessionComposer({ session }: { session: Pick<SessionOut, "id" | "status" | "controllable"> }) {
+/** Send a message to a session in Charles' terminal; held while its agent works. Mount it only on a controllable one. */
+export function SessionComposer({ session }: { session: Pick<SessionOut, "id" | "status"> }) {
   const [text, setText] = useState("");
   const queryClient = useQueryClient();
   const send = useMutation({
@@ -69,12 +64,10 @@ export function SessionComposer({ session }: { session: Pick<SessionOut, "id" | 
       void queryClient.invalidateQueries({ queryKey: ["sessions"] });
     },
   });
-  if (!session.controllable) return null;
   const working = session.status === "running";
   const submit = () => text.trim() && !working && send.mutate(text);
   return (
     <Stack spacing={1} role="form" aria-label="Message the session">
-      <SendError error={send.error} />
       <Stack direction="row" spacing={1} alignItems="flex-end">
         <TextField
           multiline
@@ -90,12 +83,13 @@ export function SessionComposer({ session }: { session: Pick<SessionOut, "id" | 
             }
           }}
           placeholder={working ? "The agent is working: write once it stops or asks you" : "Message the session (Cmd/Ctrl+Enter sends)"}
-          label="Message"
+          slotProps={{ htmlInput: { "aria-label": "Message" } }}
         />
         <Button
           variant="contained"
           endIcon={<SendOutlined />}
-          disabled={!text.trim() || working || send.isPending}
+          disabled={!text.trim() || working}
+          loading={send.isPending}
           onClick={submit}
         >
           Send
@@ -114,15 +108,23 @@ export function useChoose(sessionId: number) {
   });
 }
 
-/** End a session in Charles' terminal (its CLI exits; a run in it ends), after a confirmation. */
-export function EndSessionButton({ session }: { session: Pick<SessionOut, "id" | "controllable"> }) {
+/** End a session in Charles' terminal (its CLI exits; a run in it ends), after a confirmation; `onEnded` once it has. */
+export function EndSessionButton({
+  session,
+  onEnded,
+}: {
+  session: Pick<SessionOut, "id" | "controllable">;
+  onEnded?: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const queryClient = useQueryClient();
   const end = useMutation({
     mutationFn: () => api.closeSession(session.id),
+    meta: { success: "Session ended" },
     onSuccess: () => {
       setOpen(false);
       void queryClient.invalidateQueries({ queryKey: ["sessions"] });
+      onEnded?.();
     },
   });
   if (!session.controllable) return null;
@@ -137,7 +139,6 @@ export function EndSessionButton({ session }: { session: Pick<SessionOut, "id" |
         confirmLabel="End session"
         color="error"
         busy={end.isPending}
-        error={end.error}
         onConfirm={() => end.mutate()}
         onClose={() => setOpen(false)}
       >
@@ -204,7 +205,6 @@ export function ScreenPrompt({ session }: { session: Pick<SessionOut, "id" | "st
           ))}
         </Stack>
       )}
-      <SendError error={choose.error} />
       <Typography variant="caption" color="text.secondary">
         Pick an option, or write your answer below.
       </Typography>

@@ -86,12 +86,13 @@ describe("InboxDetail", () => {
       "Merge state": "Rebase needed: 2 commits behind main",
       Pipeline: "Open pipeline",
       "Approvals needed": "1",
-      "Approved by": "ann",
       Branch: "fix/login → main",
       "Changed files": "4",
       Labels: "bug, auth",
     });
     expect(panel().getByRole("link", { name: "Open pipeline" })).toHaveAttribute("href", "https://gl/p/9");
+    // Who approved: grouped circles with the initials, named on hover (non-string entries dropped).
+    expect(panel().getByRole("img", { name: "ann" })).toHaveTextContent("A");
     expect(Object.keys(facts())).toEqual(expect.arrayContaining(["Changed", "In Charles since"]));
     expect(Object.keys(facts())).not.toContain("Task");
   });
@@ -158,6 +159,17 @@ describe("InboxDetail", () => {
     expect(facts()).toMatchObject({ Page: "Roadmap", From: "ann", "Why you": "Mentions you" });
   });
 
+  it("shows a comment's whole thread, each comment in full", () => {
+    mockFetch();
+    const long = `Should similar events be stored? ${"x".repeat(300)}`;
+    renderDetail(
+      checksItem({ source: "notion_docs", kind: "notion_comment", title: "Roadmap: Should", payload: { page: "Roadmap", thread: [{ author: "Ana", at: null, text: long }] } }),
+    );
+    const thread = within(panel().getByRole("list", { name: "Thread" }));
+    expect(thread.getByText(long)).toBeInTheDocument();
+    expect(thread.getByText("Ana")).toBeInTheDocument();
+  });
+
   it("acts on the item: its next step, snooze, read state and done", () => {
     mockFetch();
     const item = checksItem({ actions: ["approve"] });
@@ -218,13 +230,9 @@ describe("InboxDetail", () => {
     expect(panel().getByText("Your call")).toBeInTheDocument();
   });
 
-  it("moves through the list and closes", async () => {
+  it("closes", async () => {
     mockFetch();
-    const onPrev = vi.fn();
-    const h = renderDetail(checksItem(), { nav: { onPrev } });
-    fireEvent.click(panel().getByRole("button", { name: "Previous" }));
-    expect(onPrev).toHaveBeenCalledTimes(1);
-    expect(panel().getByRole("button", { name: "Next" })).toBeDisabled();
+    const h = renderDetail(checksItem());
     fireEvent.click(panel().getByRole("button", { name: "Close details" }));
     await waitFor(() => expect(h.onClose).toHaveBeenCalledTimes(1));
   });

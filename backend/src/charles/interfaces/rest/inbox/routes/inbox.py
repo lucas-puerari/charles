@@ -4,6 +4,7 @@ from typing import Any
 from typing import cast
 
 from fastapi import APIRouter
+from fastapi import BackgroundTasks
 from fastapi import Request
 from fastapi import Response
 from fastapi import status
@@ -11,12 +12,15 @@ from fastapi import status
 from charles.app.dependencies import DatabaseDep
 from charles.app.dependencies import MessageBusDep
 from charles.app.dependencies import get_database
+from charles.app.drafts import draft_item
+from charles.app.drafts import queue_draft_command
 from charles.app.sync import sync_provider
 from charles.core.clock import now
 from charles.database.engine import Database
 from charles.integrations import ratelimit
 from charles.integrations import registry
 from charles.interfaces.rest.inbox.schemas.inbox import ActionIn
+from charles.interfaces.rest.inbox.schemas.inbox import DraftIn
 from charles.interfaces.rest.inbox.schemas.inbox import Inbox
 from charles.interfaces.rest.inbox.schemas.inbox import ItemOut
 from charles.interfaces.rest.inbox.schemas.inbox import SeenIn
@@ -27,6 +31,7 @@ from charles.modules.inbox import views
 from charles.modules.inbox.domain.commands import DismissItem
 from charles.modules.inbox.domain.commands import MarkItemsSeen
 from charles.modules.inbox.domain.commands import RunItemAction
+from charles.modules.inbox.domain.commands import SaveItemDraft
 from charles.modules.inbox.domain.commands import SnoozeItem
 from charles.modules.inbox.domain.commands import UnsnoozeItem
 from charles.modules.inbox.domain.model import AttentionItem
@@ -118,8 +123,14 @@ def item_statuses(item_id: int, request: Request) -> list[str]:
 
 
 @router.post("/{item_id}/actions/{action}")
-def run_action(item_id: int, action: str, body: ActionIn, request: Request, bus: MessageBusDep) -> ItemOut:
-    """Approve, merge, change status or reply, through the provider's CLI; then refresh that provider."""
+def run_action(  # ruff: ignore[too-many-arguments] - FastAPI injects each dependency as an argument
+    item_id: int, action: str, body: ActionIn, request: Request, bus: MessageBusDep, background: BackgroundTasks
+) -> ItemOut:
+    """Approve, merge, change status or reply, through the provider's CLI; then refresh that provider.
+
+    The refresh runs after the answer: a whole provider sync takes from seconds to minutes, and the write is
+    done once the CLI returned. The item comes back as it was before the refresh; the inbox polls the rest.
+    """
     database = get_database(request)
     kind, config = _provider_of(database, item_id)
     bus.handle(
@@ -128,8 +139,26 @@ def run_action(item_id: int, action: str, body: ActionIn, request: Request, bus:
         )
     )
     if kind:
-        sync_provider(database, bus, kind, request.app.state.integration_factory)
+        background.add_task(sync_provider, database, bus, kind, request.app.state.integration_factory)
     return _read(database, item_id)
+
+
+@router.post("/{item_id}/draft", status_code=status.HTTP_202_ACCEPTED)
+def draft_reply(item_id: int, database: DatabaseDep, bus: MessageBusDep) -> ItemOut:
+    """Start a read-only run that drafts a reply to the item; its draft lands on the item (``payload.draft``)."""
+    with database.session() as session:
+        command = queue_draft_command(session, item_id)
+    bus.handle(command)
+    return _read(database, item_id)
+
+
+@router.post("/drafts", status_code=status.HTTP_204_NO_CONTENT)
+def save_draft(body: DraftIn, database: DatabaseDep, bus: MessageBusDep) -> Response:
+    """A run saves the reply it drafted (``charles draft``) on the item it started from; saving again replaces it."""
+    with database.session() as session:
+        item_id = draft_item(session, body.run_id)
+    bus.handle(SaveItemDraft(item_id=item_id, text=body.text, run_id=body.run_id))
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/{item_id}/done")

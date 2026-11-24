@@ -56,6 +56,12 @@ class InMemoryPrompts:
     def name_taken(self, name: str, prompt_id: int | None) -> bool:
         return any(p.name == name and p.id != prompt_id for p in self.stored.values())
 
+    def body_of(self, name: str) -> str | None:
+        return next((p.body for p in self.stored.values() if p.name == name), None)
+
+    def included_by(self, name: str, prompt_id: int | None) -> list[str]:
+        return sorted(p.name for p in self.stored.values() if p.id != prompt_id and f"{{{{> {name}}}}}" in p.body)
+
 
 KINDS = frozenset(ITEM_KINDS)
 
@@ -140,3 +146,11 @@ def test_delete_only_what_no_agent_uses(uow):
     delete_prompt(DeletePrompt(prompt_id=prompt_id), uow)
     assert uow.repository.stored == {}
     assert uow.collect_new_events() == [PromptDeleted(prompt_id=prompt_id, name="Review")]
+
+
+def test_delete_nothing_another_prompt_includes(uow):
+    shell = create_prompt(CreatePrompt(name="Shell", body="zsh on macOS", item_kinds=KINDS), uow)
+    create_prompt(CreatePrompt(name="Reviewer", body="{{> Shell}}\nReview.", item_kinds=KINDS), uow)
+    with pytest.raises(InvalidOperationError, match="Included by Reviewer"):
+        delete_prompt(DeletePrompt(prompt_id=shell), uow)
+    assert shell in uow.repository.stored

@@ -105,13 +105,14 @@ export function WorkspaceSettings() {
   const [picking, setPicking] = useState(false);
   const save = useMutation({
     mutationFn: api.setWorkspace,
+    meta: { success: "Workspace saved" },
     onSuccess: (data) => queryClient.setQueryData(["workspace"], data),
   });
   const folders = ws.data?.folders ?? [];
   const repos = ws.data?.repos ?? [];
   const ready = folders.length > 0;
   const countIn = (folder: string) => repos.filter((r) => r.path.startsWith(`${folder}/`)).length;
-  const error = ws.error ?? save.error;
+  const error = ws.error;
 
   return (
     <SettingsCard

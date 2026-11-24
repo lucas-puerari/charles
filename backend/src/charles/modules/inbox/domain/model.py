@@ -3,6 +3,7 @@
 States: ``open``, ``snoozed`` (hidden until ``snooze_until``) and ``done``. ``payload["closed_by"]`` says who
 closed a done item: ``source`` (the provider stopped reporting it) or ``user`` (dismissed in Charles).
 A dismissed item's ``payload["missing_since"]`` tracks the first consecutive poll that omitted it.
+``payload["draft"]`` is a reply an agent drafted for you; it lasts while the source reports the item unchanged.
 """
 
 from collections.abc import Mapping
@@ -20,6 +21,8 @@ from charles.modules.inbox.domain.events import ItemClosed
 from charles.modules.inbox.domain.events import ItemOpened
 
 FINGERPRINT_MAX, TITLE_MAX = 300, 500
+# A Notion comment holds at most 2000 characters: so does a reply, and its draft.
+DRAFT_MAX = 2000
 MAX_SNOOZE = timedelta(days=90)
 DISMISSAL_GRACE = timedelta(hours=6)
 OPEN, SNOOZED, DONE = "open", "snoozed", "done"
@@ -164,9 +167,11 @@ class AttentionItem(BaseAggregateRoot):
         An item the source had closed comes back open (:class:`ItemOpened`); one you dismissed stays dismissed.
         A report clears any pending missing period, while retaining a user's dismissal.
         """
-        closed_by = self.payload.get("closed_by")
+        closed_by, draft = self.payload.get("closed_by"), self.payload.get("draft")
         self.title, self.url, self.project = reported.title[:TITLE_MAX], reported.url, reported.project
         self.payload = {**reported.payload, "ref": reported.ref}
+        if isinstance(draft, dict) and draft.get("for") == self.payload.get("updated_at"):
+            self.payload["draft"] = draft  # the thread has not moved: the draft still answers it
         self.updated_at = at
         if self.state == DONE and closed_by == "source":
             self.state, self.resolved_at = OPEN, None  # it came back
@@ -212,6 +217,20 @@ class AttentionItem(BaseAggregateRoot):
         """Bring a snoozed item back now; any other state is left as it is."""
         if self.state == SNOOZED:
             self.state, self.snooze_until = OPEN, None
+
+    def save_draft(self, text: str, run_id: int | None) -> None:
+        """A reply an agent drafted (``run_id``), for the item as it is now: a change at the source drops it.
+
+        Raises:
+            DomainValidationError: Blank, or longer than ``DRAFT_MAX``.
+        """
+        text = text.strip()
+        if not text or len(text) > DRAFT_MAX:
+            raise DomainValidationError(f"A draft is 1 to {DRAFT_MAX} characters")
+        self.payload = {
+            **self.payload,
+            "draft": {"text": text, "run_id": run_id, "for": self.payload.get("updated_at")},
+        }
 
     def mark_seen(self, at: datetime | None) -> None:
         """Seen at ``at`` (read), or never (``None``: unread)."""

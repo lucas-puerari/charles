@@ -6,7 +6,7 @@ import Switch from "@mui/material/Switch";
 import Typography from "@mui/material/Typography";
 import NextLink from "next/link";
 
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 
 import { DataTable, LinkChip, type Column } from "@/ui-kit";
 import { RowActions } from "@/ui-kit";
@@ -15,6 +15,7 @@ import { relativeTime, untilTime } from "@/lib/format";
 import { optionsFrom, type FilterDef } from "@/lib/query";
 import { timingLabel } from "@/lib/schedule";
 import { sessionsUrl } from "@/lib/urls";
+import { RunScheduleButton } from "@/components/RunScheduleButton";
 
 const RUN: Record<
   RunOut["status"],
@@ -36,6 +37,7 @@ export function SchedulesTable({
   onDelete,
   onToggle,
   toggling = null,
+  actions,
 }: {
   schedules: ScheduleOut[];
   now?: Date;
@@ -45,6 +47,8 @@ export function SchedulesTable({
   onToggle: (s: ScheduleOut, enabled: boolean) => void;
   /** The schedule being switched, whose switch waits for the save. */
   toggling?: number | null;
+  /** The page's main actions (New ...), on the right of the search and filters. */
+  actions?: ReactNode;
 }) {
   const columns: Column<ScheduleOut>[] = [
     {
@@ -196,6 +200,7 @@ export function SchedulesTable({
 
   return (
     <DataTable
+      toolbar={actions}
       label="Schedules"
       rows={schedules}
       columns={columns}
@@ -207,11 +212,14 @@ export function SchedulesTable({
       empty="Nothing scheduled."
       onRowClick={onEdit}
       rowActions={(s) => (
-        <RowActions
-          what={`schedule of ${s.agent_name}`}
-          onEdit={() => onEdit(s)}
-          onDelete={() => onDelete(s)}
-        />
+        <>
+          <RunScheduleButton schedule={s} />
+          <RowActions
+            what={`schedule of ${s.agent_name}`}
+            onEdit={() => onEdit(s)}
+            onDelete={() => onDelete(s)}
+          />
+        </>
       )}
     />
   );

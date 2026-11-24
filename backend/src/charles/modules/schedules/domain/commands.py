@@ -39,6 +39,21 @@ class DeleteSchedule(Command):
 
 
 @dataclass(frozen=True)
+class RunScheduleNow(Command):
+    """Run a schedule now, paused or not, without moving its next time.
+
+    Read outside the module as for ``RunDueSchedules``: whether a run of it is active, its agent's run (``None``:
+    gone), the workspace folders and the project documentation.
+    """
+
+    schedule_id: int
+    busy: bool
+    agent: AgentRun | None
+    workspace_folders: tuple[str, ...]
+    docs_page: tuple[str, str, str] | None
+
+
+@dataclass(frozen=True)
 class RunDueSchedules(Command):
     """Fire every enabled schedule due at ``at``; returns how many were due.
 

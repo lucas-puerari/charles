@@ -1,8 +1,6 @@
 "use client";
 
 import Close from "@mui/icons-material/Close";
-import KeyboardArrowDown from "@mui/icons-material/KeyboardArrowDown";
-import KeyboardArrowUp from "@mui/icons-material/KeyboardArrowUp";
 import Avatar from "@mui/material/Avatar";
 import Box from "@mui/material/Box";
 import Divider from "@mui/material/Divider";
@@ -15,13 +13,8 @@ import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import { useState, type ReactNode, type Ref } from "react";
 
-export const PANEL_WIDTH = { md: 520, lg: 760 } as const;
-
-/** Moving through the list the panel was opened from, without closing it. */
-export interface PanelNav {
-  onPrev?: () => void;
-  onNext?: () => void;
-}
+/** One width for every side panel, so switching between them never shifts the layout. */
+export const PANEL_WIDTH = 760;
 
 export interface PanelTab {
   value: string;
@@ -30,8 +23,8 @@ export interface PanelTab {
 
 /**
  * The side panel every detail view uses: it slides over the page from the right and closes with the
- * close button, Escape or a click outside. Header (icon, overline, title, chips, quick actions,
- * previous/next), optional main actions, tabs and a toolbar, then a scrolling body and a footer.
+ * close button, Escape or a click outside. Header (icon, overline, title, chips, quick actions),
+ * optional main actions, tabs and a toolbar, then a scrolling body and a footer.
  */
 export function SidePanel({
   open = true,
@@ -45,14 +38,12 @@ export function SidePanel({
   chips,
   headerActions,
   actions,
-  nav,
   tabs,
   tab,
   onTab,
   toolbar,
   children,
   footer,
-  size = "md",
   bodyRole,
   bodyLabel,
   bodyRef,
@@ -70,19 +61,21 @@ export function SidePanel({
   overline?: ReactNode;
   title: ReactNode;
   chips?: ReactNode;
-  /** Small icon buttons next to close (open elsewhere, copy). */
-  headerActions?: ReactNode;
+  /**
+   * Small icon buttons next to close (open elsewhere, copy). As a function it gets the panel's close, for an
+   * action that ends what the panel shows (it slides out as the close button does).
+   */
+  headerActions?: ReactNode | ((close: () => void) => ReactNode);
   /** The main buttons, under the title. */
   actions?: ReactNode;
-  nav?: PanelNav;
   tabs?: PanelTab[];
   tab?: string;
   onTab?: (value: string) => void;
   /** Controls above the body that stay put while it scrolls (search, switches). */
   toolbar?: ReactNode;
-  children: ReactNode;
+  /** The body; as a function it gets the panel's close too, for a step that ends what the panel is for. */
+  children: ReactNode | ((close: () => void) => ReactNode);
   footer?: ReactNode;
-  size?: keyof typeof PANEL_WIDTH;
   bodyRole?: string;
   bodyLabel?: string;
   /** The scrolling body, e.g. to scroll it to its end. */
@@ -115,7 +108,7 @@ export function SidePanel({
         },
         paper: {
           sx: {
-            width: { xs: "100%", sm: PANEL_WIDTH[size] },
+            width: { xs: "100%", sm: `min(${PANEL_WIDTH}px, 100%)` },
             borderLeft: 1,
             borderColor: "divider",
           },
@@ -151,35 +144,7 @@ export function SidePanel({
             >
               {overline}
             </Typography>
-            {nav && (
-              <Stack direction="row" alignItems="center">
-                <Tooltip title="Previous">
-                  <span>
-                    <IconButton
-                      size="small"
-                      aria-label="Previous"
-                      disabled={!nav.onPrev}
-                      onClick={nav.onPrev}
-                    >
-                      <KeyboardArrowUp fontSize="small" />
-                    </IconButton>
-                  </span>
-                </Tooltip>
-                <Tooltip title="Next">
-                  <span>
-                    <IconButton
-                      size="small"
-                      aria-label="Next"
-                      disabled={!nav.onNext}
-                      onClick={nav.onNext}
-                    >
-                      <KeyboardArrowDown fontSize="small" />
-                    </IconButton>
-                  </span>
-                </Tooltip>
-              </Stack>
-            )}
-            {headerActions}
+            {typeof headerActions === "function" ? headerActions(close) : headerActions}
             <Tooltip title="Close (Esc)">
               <IconButton
                 size="small"
@@ -270,7 +235,7 @@ export function SidePanel({
             "& > section:first-of-type": { mt: 0 },
           }}
         >
-          {children}
+          {typeof children === "function" ? children(close) : children}
         </Box>
         {footer && (
           <>

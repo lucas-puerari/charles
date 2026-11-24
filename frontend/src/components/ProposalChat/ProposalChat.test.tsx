@@ -83,16 +83,18 @@ describe("ProposalChat", () => {
     wrap(<ProposalChat proposal={proposal()} />);
     fireEvent.change(chat().getByLabelText("Your answer or a question"), { target: { value: "Go" } });
     fireEvent.click(send());
-    expect(await chat().findByRole("alert")).toHaveTextContent("Proposal already closed");
+    expect(await screen.findByText("Proposal already closed")).toBeInTheDocument();
     expect(chat().getByLabelText("Your answer or a question")).toHaveValue("Go");
   });
 
-  it("marks it resolved, and shows a failure", async () => {
-    const calls = mockFetch(() => new Response(JSON.stringify({ detail: "Not found" }), { status: 404 }));
-    wrap(<ProposalChat proposal={proposal()} />);
-    fireEvent.click(chat().getByRole("button", { name: "Mark resolved" }));
-    await waitFor(() => expect(calls[0]).toEqual({ url: "/api/proposals/5/resolve", method: "POST", body: { by: "user" } }));
-    expect(await chat().findByRole("alert")).toHaveTextContent("Not found");
+  it("has no Mark resolved, and says when the answer is sent", async () => {
+    mockFetch();
+    const onAnswered = vi.fn();
+    wrap(<ProposalChat proposal={proposal()} onAnswered={onAnswered} />);
+    expect(chat().queryByRole("button", { name: "Mark resolved" })).toBeNull();
+    fireEvent.change(chat().getByLabelText("Your answer or a question"), { target: { value: "Go" } });
+    fireEvent.click(send());
+    await waitFor(() => expect(onAnswered).toHaveBeenCalledOnce());
   });
 
   it("shows the conversation so far, who said what", () => {

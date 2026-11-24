@@ -9,7 +9,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
 import { AgentDialog } from "@/components/AgentDialog";
-import { PageHeader } from "@/ui-kit";
 import { AgentsTable } from "@/components/AgentsTable";
 import { ConfirmDelete } from "@/ui-kit";
 import { api, type AgentOut } from "@/lib/api";
@@ -40,23 +39,18 @@ function AgentsPage() {
 
   return (
     <Stack spacing={2}>
-      <PageHeader
-        actions={
-          <Button
-            variant="contained"
-            startIcon={<AddOutlined />}
-            onClick={() => setEditing(null)}
-          >
-            New agent
-          </Button>
-        }
-      >
-        An agent is a prompt (from Prompts) run by a CLI with a model. Pick it
-        when you start a session from Home, or give it a time in Schedules.
-      </PageHeader>
       {error && <Alert severity="error">{error.message}</Alert>}
       {data && (
-        <AgentsTable agents={data} onEdit={setEditing} onDelete={setDeleting} />
+        <AgentsTable
+          agents={data}
+          onEdit={setEditing}
+          onDelete={setDeleting}
+          actions={
+            <Button variant="contained" startIcon={<AddOutlined />} onClick={() => setEditing(null)}>
+              New agent
+            </Button>
+          }
+        />
       )}
       {open !== undefined && (
         <AgentDialog key={open?.id ?? "new"} agent={open} onClose={close} />

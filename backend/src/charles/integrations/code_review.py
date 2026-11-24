@@ -9,17 +9,28 @@ from typing import Any
 MERGEABLE = frozenset({"mergeable", "not_approved"})
 
 
+def _is_behind(payload: Mapping[str, Any]) -> bool:
+    """The source branch lacks commits of the target: the host says so, or counts them."""
+    behind = payload.get("behind")
+    return payload.get("merge_status") == "need_rebase" or (type(behind) is int and behind > 0)
+
+
 def code_review_actions(kind: str, payload: Mapping[str, Any], *, can_retry: bool) -> list[str]:
     """Fast actions on a merge or pull request, the same on every code host.
 
-    Someone else's request: approve; a green dependency update: merge too. Your own ready request: merge.
+    Someone else's request: approve (unless you already did); a green dependency update: merge too.
+    Your own ready request: merge.
     Your own, or a dependency update: rebase when behind without conflicts, retry failed checks (``can_retry``:
     the host gave what a retry needs).
+
+    Behind is ``need_rebase`` or a positive ``behind`` count: GitLab computes the merge status lazily, so after
+    the target moves it reports ``unchecked`` or ``checking`` for a while, while the commit count is already right.
     """
     out: list[str] = []
     bot = bool(payload.get("bot"))
     if kind == "review_requested":
-        out.append("approve")
+        if not payload.get("you_approved"):
+            out.append("approve")
         mergeable = payload.get("merge_status") in MERGEABLE and not payload.get("conflicts")
         if bot and payload.get("ci") == "success" and mergeable:
             out.append("merge")  # a green dependency update: approve if needed, then merge
@@ -27,10 +38,13 @@ def code_review_actions(kind: str, payload: Mapping[str, Any], *, can_retry: boo
         out.append("merge")
     # Your own request, or a dependency update: rebasing and re-running CI are yours to do. Not on someone else's.
     if kind != "review_requested" or bot:
-        if payload.get("merge_status") == "need_rebase" and not payload.get("conflicts"):
+        if _is_behind(payload) and not payload.get("conflicts"):
             out.append("rebase")
         if payload.get("ci") == "failed" and can_retry:
             out.append("retry_pipeline")
+        # Conflicts on a Renovate update: Renovate recreates its branch when asked (its rebase checkbox).
+        if bot and payload.get("conflicts") and payload.get("renovate_rebase") == "unticked":
+            out.append("recreate")
     return out
 
 
@@ -42,6 +56,16 @@ def is_bot(author: str, branch: str, bots: list[str] | tuple[str, ...], token_bo
     """Dependency bots, by author (one of ``bots`` or a token bot) or by a source branch named after one."""
     author, branch = author.lower(), branch.lower()
     return bool(token_bot.match(author)) or any(b in author or branch.startswith(f"{b}/") for b in bots)
+
+
+def is_trusted_bot(author: str, bots: list[str] | tuple[str, ...], token_bot: re.Pattern[str]) -> bool:
+    """A bot Charles may act for on its own: an access-token user, or exactly one of ``bots``.
+
+    Stricter than :func:`is_bot`: a branch named ``renovate/...`` or an author that only contains a bot's name
+    can be anyone's, and a merge made on their behalf would carry the user's name.
+    """
+    author = author.lower()
+    return bool(token_bot.match(author)) or author in bots
 
 
 def bot_names(config: Mapping[str, Any], default: tuple[str, ...]) -> list[str]:

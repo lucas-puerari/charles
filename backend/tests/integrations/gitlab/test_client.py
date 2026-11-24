@@ -33,6 +33,7 @@ class TestGitLab:
                 mr(1, labels=["backend"], source_branch="feat", target_branch="main"),
                 mr(2, draft=True),
                 mr(8),
+                mr(10, author={"username": "renovate-bot"}),  # approved by you, still yours to rebase or merge
             ],
             "projects/7/merge_requests/1/approvals": {
                 "user_has_approved": False,
@@ -42,6 +43,13 @@ class TestGitLab:
                 "approved_by": [{"user": {"username": "sam"}}],
             },
             "projects/7/merge_requests/8/approvals": {"user_has_approved": True},
+            "projects/7/merge_requests/10/approvals": {"user_has_approved": True},
+            "projects/7/merge_requests/10?include_diverged_commits_count=true": {
+                "diverged_commits_count": 29,
+                "head_pipeline": {"status": "failed", "id": 50},
+                "detailed_merge_status": "need_rebase",
+            },
+            "projects/7/merge_requests/10/discussions?per_page=100": [],
             "projects/7/merge_requests/3/approvals": {
                 "approvals_required": 1,
                 "approvals_left": 0,
@@ -111,6 +119,7 @@ class TestGitLab:
         found = GitLab({"host": "gl.example"}).fetch()
         assert {(f.kind, f.ref) for f in found} == {
             ("review_requested", "grp/app!1"),
+            ("review_requested", "grp/app!10"),
             ("checks_failed", "grp/app!3"),
             ("changes_requested", "grp/app!3"),
             ("ready_to_merge", "grp/app!4"),
@@ -133,6 +142,8 @@ class TestGitLab:
         assert (bare.title, bare.payload["page"]) == ("Mention", "#2")
         by_ref = {f.ref: f.payload for f in found}
         assert (by_ref["grp/app!1"]["ci"], by_ref["grp/app!1"]["threads"]) == ("success", 1)
+        assert (by_ref["grp/app!1"]["you_approved"], by_ref["grp/app!1"]["bot"]) == (False, False)
+        assert (by_ref["grp/app!10"]["you_approved"], by_ref["grp/app!10"]["bot"]) == (True, True)
         assert (by_ref["grp/app!3"]["ci"], by_ref["grp/app!3"]["threads"]) == ("failed", 2)
         assert by_ref["grp/app!5"]["ci"] == "running"
         first = by_ref["grp/app!1"]
@@ -149,13 +160,14 @@ class TestGitLab:
         assert [by_ref[f"grp/app!{i}"]["behind"] for i in (1, 3, 4, 5, 6)] == [7, None, 0, None, None]
         assert by_ref["grp/app!4"]["approvals_left"] is None
         assert by_ref["grp/app!4"]["approved_by"] == []
-        assert sorted(call[4] for call in seen if "include_diverged_commits_count" in call[4]) == [
-            f"projects/7/merge_requests/{i}?include_diverged_commits_count=true" for i in (1, 3, 4, 5, 6)
-        ]
-        assert sorted(call[4] for call in seen if call[4].endswith("/approvals")) == [
-            f"projects/7/merge_requests/{i}/approvals" for i in (1, 3, 4, 5, 6, 8)
-        ]
-        assert (first["files"], first["merge_status"], first["conflicts"]) == (1000, "not_approved", False)
+        assert sorted(call[4] for call in seen if "include_diverged_commits_count" in call[4]) == sorted(
+            f"projects/7/merge_requests/{i}?include_diverged_commits_count=true" for i in (1, 3, 4, 5, 6, 10)
+        )
+        assert sorted(call[4] for call in seen if call[4].endswith("/approvals")) == sorted(
+            f"projects/7/merge_requests/{i}/approvals" for i in (1, 3, 4, 5, 6, 8, 10)
+        )
+        assert (first["files"], first["merge_status"], first["conflicts"]) == (1000, "need_rebase", False)  # 7 behind
+        assert first["renovate_rebase"] is None  # not a Renovate update
         assert by_ref["grp/app!3"]["files"] is None
         assert (by_ref["grp/app!5"]["merge_status"], by_ref["grp/app!5"]["conflicts"]) == ("conflict", True)
         assert gitlab.ci_status(None) is None
@@ -164,7 +176,13 @@ class TestGitLab:
         assert GitLab({}).host == "gitlab.com"
 
     def test_approval_fields_malformed(self):
-        empty = {"approvals_required": None, "approvals_left": None, "approved": None, "approved_by": []}
+        empty = {
+            "approvals_required": None,
+            "approvals_left": None,
+            "approved": None,
+            "approved_by": [],
+            "approver_names": {},
+        }
         assert gitlab.approval_fields(None) == empty
         assert gitlab.approval_fields({}) == empty
         assert (
@@ -184,10 +202,17 @@ class TestGitLab:
                     {"user": None},
                     {"user": {}},
                     {"user": {"username": 2}},
-                    {"user": {"username": "sam"}},
+                    {"user": {"username": "sam", "name": "Sam Rossi"}},
+                    {"user": {"username": "ann", "name": "  "}},  # a blank name: the username stays
                 ],
             }
-        ) == {"approvals_required": 0, "approvals_left": 0, "approved": False, "approved_by": ["sam"]}
+        ) == {
+            "approvals_required": 0,
+            "approvals_left": 0,
+            "approved": False,
+            "approved_by": ["sam", "ann"],
+            "approver_names": {"sam": "Sam Rossi"},
+        }
 
     @pytest.mark.parametrize("failed", ["review", "own"])
     def test_approvals_error_keeps_mr(self, monkeypatch, failed):
@@ -237,3 +262,44 @@ def test_bot_detection():
     assert gitlab.is_bot({"author": {"username": "ana"}, "source_branch": "renovate/fastapi-0.x"})
     assert not gitlab.is_bot({"author": {"username": "ana"}, "source_branch": "feat/x"})
     assert not gitlab.is_bot({})
+
+
+def test_an_mr_gitlab_is_still_rechecking_is_read_once_more(monkeypatch):
+    """Right after the target moved GitLab answers ``unchecked``: read again, the MR keeps its place in the inbox."""
+    detail = "projects/7/merge_requests/4?include_diverged_commits_count=true"
+    answers = {
+        "user": {"username": "me"},
+        "merge_requests?scope=all&state=opened&reviewer_username=me&per_page=100": [],
+        "merge_requests?scope=created_by_me&state=opened&per_page=100": [mr(4, detailed_merge_status="unchecked")],
+        "projects/7/merge_requests/4/discussions?per_page=100": [],
+        "projects/7/merge_requests/4/approvals": {},
+        "todos?state=pending&per_page=100": [],
+        "issues?scope=assigned_to_me&state=opened&per_page=100": [],
+    }
+    reads = iter([{"detailed_merge_status": "unchecked"}, {"detailed_merge_status": "mergeable"}])
+    slept = []
+
+    def fake(argv, **_k):
+        return next(reads) if argv[4] == detail else answers[argv[4]]
+
+    monkeypatch.setattr(cli, "run_json", fake)
+    monkeypatch.setattr(gitlab, "_sleep", slept.append)
+    found = GitLab({}).fetch()
+    assert [(f.kind, f.ref) for f in found] == [("ready_to_merge", "grp/app!4")]
+    assert slept == [gitlab.RECHECK_S]
+
+
+@pytest.mark.parametrize(
+    ("status", "behind", "expected"),
+    [
+        ("mergeable", 26, "need_rebase"),  # GitLab's old answer, whatever the project's merge method
+        ("not_approved", 1, "need_rebase"),
+        ("unchecked", 2, "need_rebase"),
+        ("mergeable", 0, "mergeable"),
+        ("conflict", 3, "conflict"),
+        ("mergeable", None, "mergeable"),
+        ("mergeable", "5", "mergeable"),
+    ],
+)
+def test_an_mr_behind_its_target_needs_a_rebase(status, behind, expected):
+    assert gitlab.effective_status(status, behind) == expected

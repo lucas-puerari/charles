@@ -98,13 +98,14 @@ export function workGroup(item: ItemOut): WorkKey {
   return "up_next";
 }
 
-/** Inbox sections, in the order you work through them: triage first, then delegated, tasks and snoozed. */
+/** Inbox sections: what sessions work on first, then triage in the order you work through it, tasks and snoozed. */
 export const SECTIONS = [
+  // First in every tab: what a session is working on now.
+  { key: "sessions", label: "With sessions", hint: "A session is on it; it comes back here when it ends", collapsed: false },
   { key: "author", label: "As author", hint: "Your merge and pull requests: fix CI, threads or conflicts, or merge", collapsed: false },
   { key: "reviewer", label: "As reviewer", hint: "Merge and pull requests by others waiting for your review", collapsed: false },
   { key: "bots", label: "Opened by bots", hint: "Dependency updates: merge when green, rebase or retry otherwise", collapsed: false },
   { key: "reply", label: "Waiting for your answer", hint: "Comments that mention you or answer you", collapsed: false },
-  { key: "sessions", label: "With sessions", hint: "A session is on it; it comes back here when it ends", collapsed: false },
   { key: "tasks", label: "Tasks", hint: "Your tasks: in progress, in review, up next", collapsed: false },
   { key: "snoozed", label: "Snoozed", hint: "Back at the time you chose", collapsed: true },
 ] as const;
@@ -132,9 +133,12 @@ export function refOf(item: ItemOut): string | null {
   return typeof item.payload.ref === "string" ? item.payload.ref : null;
 }
 
-/** Where an open item goes: a running session takes it out of the triage sections. */
+/**
+ * Where an open item goes: a running session takes it out of the triage sections. Not a comment: its run only
+ * drafts the reply, which you still send (and moving the row would close the reply box open on it).
+ */
 export function sectionOf(item: ItemOut): SectionKey {
-  if (item.run && (item.run.status === "queued" || item.run.status === "running")) return "sessions";
+  if (item.work !== "reply" && item.run && (item.run.status === "queued" || item.run.status === "running")) return "sessions";
   const work = workGroup(item);
   return isTaskWork(work) ? "tasks" : work;
 }
@@ -213,14 +217,15 @@ export function kindLabel(item: ItemOut): string {
 export type WriteAction = ItemAction;
 /** The writes that are one confirmed click (no status to pick, no text to write). */
 export type ConfirmAction = Exclude<WriteAction, "reply" | "set_status">;
-const CONFIRM_ACTIONS: readonly string[] = ["approve", "merge", "rebase", "retry_pipeline"];
+const CONFIRM_ACTIONS: readonly string[] = ["approve", "merge", "rebase", "recreate", "retry_pipeline"];
 export type Primary = Exclude<WriteAction, "set_status"> | "start_session" | "none";
 
 /**
  * The one action of the Action column, the step that moves the item forward:
  * - a merge when it is possible (your approved MR, a green dependency update);
  * - someone else's MR: review it (a session); Approve stays in the menu, after you have read it;
- * - a dependency update that is not green: rebase it, or retry its failed pipeline, else wait for CI;
+ * - a dependency update that is not green: rebase it, ask Renovate to recreate it when it conflicts, or retry its
+ *   failed pipeline, else wait (for CI, or for Renovate);
  * - your MR behind its target: rebase; otherwise a session that does the work (fix, resolve, address);
  * - Notion: reply to a comment; a task's status has its own column, so its next step is a session.
  */
@@ -230,6 +235,7 @@ export function primaryAction(item: ItemOut): Primary {
   if (item.kind === "review_requested") {
     if (!isBot(item)) return "start_session";
     if (actions.includes("rebase")) return "rebase";
+    if (actions.includes("recreate")) return "recreate";
     if (actions.includes("retry_pipeline")) return "retry_pipeline";
     return "none";
   }
@@ -287,6 +293,19 @@ export function branchState(item: ItemOut): { label: string; detail: string; war
 export function draftOf(item: ItemOut): { draft: boolean; title: string } {
   const match = /^(draft:|\[draft\]|\(draft\))\s*/i.exec(item.title);
   return { draft: item.payload.draft === true || match !== null, title: match ? item.title.slice(match[0].length) : item.title };
+}
+
+/**
+ * Who approved a merge or pull request, in the host's order: each one's full name when the host gave it
+ * (``approver_names``, GitLab), else their username; none when unknown.
+ */
+export function approversOf(item: ItemOut): string[] {
+  const users = item.payload.approved_by;
+  const full = item.payload.approver_names;
+  const names: Record<string, unknown> = full !== null && typeof full === "object" ? (full as Record<string, unknown>) : {};
+  return Array.isArray(users)
+    ? users.filter((u): u is string => typeof u === "string").map((u) => (typeof names[u] === "string" ? names[u] : u))
+    : [];
 }
 
 export function labelsOf(item: ItemOut): string[] {
@@ -368,4 +387,39 @@ export const FUNCTION_LABEL: Record<string, string> = { code_host: "Code", tasks
 export function providerTitle(p: { name: string; category: string }): string {
   const fn = FUNCTION_LABEL[p.category];
   return fn ? `${fn} · ${p.name}` : p.name;
+}
+
+/** A comment of a thread, as the provider reported it. */
+export interface ThreadComment {
+  author: string | null;
+  at: string | null;
+  text: string;
+}
+
+/** Every comment of the item's thread in full, oldest first; empty when the provider does not report one. */
+export function threadOf(item: ItemOut): ThreadComment[] {
+  const raw = item.payload.thread;
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((c: unknown) => {
+    if (typeof c !== "object" || c === null) return [];
+    const { author, at, text } = c as Record<string, unknown>;
+    return [{
+      author: typeof author === "string" ? author : null,
+      at: typeof at === "string" ? at : null,
+      text: typeof text === "string" ? text : "",
+    }];
+  });
+}
+
+/** The reply an agent drafted for the item, while the thread has not moved since; null without one. */
+export function replyDraftOf(item: ItemOut): string | null {
+  const draft = item.payload.draft;
+  if (typeof draft !== "object" || draft === null) return null;
+  const text = (draft as Record<string, unknown>).text;
+  return typeof text === "string" && text.trim() ? text : null;
+}
+
+/** An agent is drafting a reply to the item now (its run is queued or working). */
+export function drafting(item: ItemOut): boolean {
+  return item.run?.status === "queued" || item.run?.status === "running";
 }

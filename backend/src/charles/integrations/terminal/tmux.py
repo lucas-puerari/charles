@@ -14,9 +14,14 @@ Unix only, like the rest of Charles' process handling (``ps``, ``lsof``).
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+import json
+import os
+from pathlib import Path
 import re
 import shutil
 import subprocess  # ruff: ignore[suspicious-subprocess-import]
+import sys
+import tempfile
 import time
 
 SOCKET = "charles"
@@ -29,6 +34,19 @@ TIMEOUT_S = 5
 TYPING_GRACE_S = 10
 # ``new-session -e`` (the variables a run's CLI gets) needs tmux 3.2.
 MIN_VERSION = (3, 2)
+# tmux sends a whole command to its server in one message and refuses a longer one ("command too long": about
+# 16 KiB in tmux 3.8). A longer argv, such as a long prompt, goes through a file instead (``_spilled``).
+MAX_COMMAND_BYTES = 8 * 1024
+# Reads the argv from its file, removes the file, then becomes the CLI (``exec``: same pid, so the pane's pid is
+# still the CLI's). ``-I``: Python ignores the working folder, so a module in the repository is never imported.
+_EXEC_FROM_FILE = (
+    "import json, os, sys\n"
+    "path = sys.argv[1]\n"
+    "with open(path, encoding='utf-8') as f:\n"
+    "    argv = json.load(f)\n"
+    "os.unlink(path)\n"
+    "os.execvp(argv[0], argv)\n"
+)
 
 
 class TerminalError(Exception):
@@ -119,19 +137,36 @@ def start(
     """Start ``argv`` detached in a new tmux session ``name``, in ``cwd``; returns the pid of its pane.
 
     ``env``: extra variables for the CLI. ``keep_dead``: the pane stays once the CLI exits, so its exit status
-    can be read (``panes``) until the session is closed.
+    can be read (``panes``) until the session is closed. An argv longer than ``MAX_COMMAND_BYTES`` reaches the
+    pane through a private file, which the pane removes before it becomes the CLI.
     """
     flags = [f"-e{key}={value}" for key, value in (env or {}).items()]
+    spill = sum(len(a.encode()) + 1 for a in argv) > MAX_COMMAND_BYTES
+    path = _spill(argv) if spill else None
+    command = [sys.executable, "-I", "-c", _EXEC_FROM_FILE, path] if path else list(argv)
     args = [
         "new-session", "-d", "-P", "-F", "#{pane_pid}", "-s", name, "-c", cwd,
-        "-x", str(WIDTH), "-y", str(HEIGHT), *flags, "--", *argv,
+        "-x", str(WIDTH), "-y", str(HEIGHT), *flags, "--", *command,
     ]  # fmt: skip
     if keep_dead:
         args += [";", "set-option", "-w", "-t", name, "remain-on-exit", "on"]
-    out = _tmux(args).strip().splitlines()
+    try:
+        out = _tmux(args).strip().splitlines()
+    except TerminalError:
+        if path:  # nothing started to read it
+            Path(path).unlink()
+        raise
     if not out or not out[0].isdigit():
         raise TerminalError(f"tmux did not say which process it started: {out!r}")
     return int(out[0])
+
+
+def _spill(argv: Sequence[str]) -> str:
+    """Write ``argv`` to a new file only this user can read (``mkstemp``: mode 0600); its path."""
+    fd, path = tempfile.mkstemp(prefix="charles-argv-", suffix=".json")
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(list(argv), f)
+    return path
 
 
 def panes() -> list[Pane]:

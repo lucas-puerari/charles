@@ -14,6 +14,7 @@ const sharedPrompt = (usedBy: string[]): PromptOut => ({
   name: "Deps",
   body: "Check deps",
   used_by: usedBy,
+  included_by: [],
   version: 1,
   created_at: "",
   updated_at: "",

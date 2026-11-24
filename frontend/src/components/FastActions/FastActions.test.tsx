@@ -1,11 +1,17 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 
-import type { ItemOut } from "@/lib/api";
+import type { ItemOut, RunOut } from "@/lib/api";
 import { presented } from "@/test-utils/items";
 
 import { PrimaryAction, RowMenu, SecondaryButtons, StatusPicker } from "@/components/FastActions";
-import { mockFetch } from "@/test-utils/fetch";
-import { wrap } from "@/test-utils/render";
+import { clearToasts } from "@/lib/toast";
+import { mockFetch, requestUrl } from "@/test-utils/fetch";
+import { inApp, testClient, wrap } from "@/test-utils/render";
+
+const RUN: RunOut = {
+  id: 9, cli: "claude", status: "queued", session_id: null, agent_id: null, prompt_id: null, prompt_version: null,
+  created_at: "2026-11-17T10:00:00Z", finished_at: null, result: null,
+};
 
 const item = (over: Partial<ItemOut> = {}): ItemOut => presented({
   id: 4,
@@ -77,6 +83,66 @@ describe("PrimaryAction", () => {
     await waitFor(() => expect(calls[0]).toMatchObject({ url: "/api/inbox/4/actions/reply", body: { text: "Done, see the PR" } }));
   });
 
+  it("shows the whole thread, asks an agent for a draft and prefills the reply with it", async () => {
+    const long = `Should similar events be stored? ${"x".repeat(300)}`;
+    const thread = [
+      { author: "Ana", at: "2026-11-17T10:00:00Z", text: long },
+      { author: null, at: null, text: "" },
+      "not a comment",
+    ];
+    const comment = (payload: Record<string, unknown>, over: Partial<ItemOut> = {}) =>
+      item({ source: "notion_docs", kind: "notion_comment", actions: ["reply"], payload: { ref: "d1", page: "15. Similar events", thread, ...payload }, ...over });
+    const calls = mockFetch();
+    const client = testClient();
+    const view = wrap(<PrimaryAction item={comment({})} onStartSession={vi.fn()} />, client);
+    fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Reply on Notion" }));
+    expect(dialog.getByText(long)).toBeInTheDocument(); // in full, not cut
+    expect(dialog.getByText("(no text)")).toBeInTheDocument();
+    expect(dialog.getByText("Someone")).toBeInTheDocument();
+    fireEvent.click(dialog.getByRole("button", { name: "Draft with agent" }));
+    await waitFor(() => expect(calls[0]).toMatchObject({ url: "/api/inbox/4/draft", method: "POST" }));
+    // The run works: the button waits, the dialog says so.
+    view.rerender(inApp(<PrimaryAction item={comment({}, { run: { ...RUN, status: "running" } })} onStartSession={vi.fn()} />, client));
+    expect(screen.getByRole("status", { name: "Drafting" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Draft with agent" })).toBeDisabled();
+    // The draft lands while the box is untouched: it fills in.
+    view.rerender(
+      inApp(<PrimaryAction item={comment({ draft: { text: "Stored, with the ids." } }, { run: { ...RUN, status: "done" } })} onStartSession={vi.fn()} />, client),
+    );
+    expect(screen.getByLabelText("Your reply")).toHaveValue("Stored, with the ids.");
+    fireEvent.change(screen.getByLabelText("Your reply"), { target: { value: "Mine instead" } });
+    fireEvent.click(screen.getByRole("button", { name: "Use the agent's draft" }));
+    expect(screen.getByLabelText("Your reply")).toHaveValue("Stored, with the ids.");
+    expect(screen.getByRole("button", { name: "Draft again" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Send reply" }));
+    await waitFor(() => expect(calls.at(-1)).toMatchObject({ url: "/api/inbox/4/actions/reply", body: { text: "Stored, with the ids." } }));
+  });
+
+  it("falls back to the title without a thread, and ignores a blank draft", () => {
+    mockFetch();
+    wrap(<PrimaryAction item={item({ source: "notion_docs", kind: "notion_comment", actions: ["reply"], title: "Spec: why?", payload: { ref: "d1", thread: "?", draft: { text: " " } } })} onStartSession={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Reply on Notion" }));
+    expect(dialog.getAllByText("Spec: why?")).toHaveLength(2); // as the heading and in place of the thread
+    expect(dialog.getByLabelText("Your reply")).toHaveValue("");
+    expect(dialog.getByRole("button", { name: "Draft with agent" })).toBeEnabled();
+    expect(dialog.queryByRole("note")).toBeNull(); // no run yet
+  });
+
+  it("says when the agent's run ended without a draft", () => {
+    mockFetch();
+    const ended = (result: string | null) =>
+      item({ source: "notion_docs", kind: "notion_comment", actions: ["reply"], payload: { ref: "d1" }, run: { ...RUN, status: "done", finished_at: "2026-11-17T10:05:00Z", result } });
+    const first = wrap(<PrimaryAction item={ended("I could not open the page.")} onStartSession={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+    expect(screen.getByRole("note")).toHaveTextContent("The agent's last run ended without a draft: I could not open the page.");
+    first.unmount();
+    wrap(<PrimaryAction item={ended(null)} onStartSession={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+    expect(screen.getByRole("note")).toHaveTextContent("The agent's last run ended without a draft.");
+  });
+
   it("rebases and retries a pipeline with their own confirmations; waits on a dependency update in CI", async () => {
     const calls = mockFetch();
     const bot = (actions: ItemOut["actions"], payload = {}) =>
@@ -86,7 +152,10 @@ describe("PrimaryAction", () => {
     expect(screen.getByText(/onto main\?/)).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole("button", { name: "Rebase" }).at(-1)!);
     await waitFor(() => expect(calls[0]).toMatchObject({ url: "/api/inbox/4/actions/rebase", method: "POST" }));
+    // GitLab rebases afterwards: the toast says it was asked for, not that it is done.
+    expect(await screen.findByText("Rebase requested on GitLab !12")).toBeInTheDocument();
     unmount();
+    clearToasts();
     const second = wrap(<PrimaryAction item={bot(["approve", "retry_pipeline"])} onStartSession={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Retry pipeline" }));
     expect(screen.getByText(/Retry the failed jobs/)).toBeInTheDocument();
@@ -96,6 +165,30 @@ describe("PrimaryAction", () => {
     wrap(<PrimaryAction item={bot(["approve", "merge"])} onStartSession={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Merge" }));
     expect(screen.getByText(/Approve \(if your approval is still needed\) and merge/)).toBeInTheDocument();
+  });
+
+  it("asks Renovate to recreate a conflicting update, then waits for it", async () => {
+    const calls = mockFetch();
+    const renovate = (payload: Record<string, unknown>, actions: ItemOut["actions"]) =>
+      item({ actions, payload: { ref: "g/app!12", bot: true, target_branch: "main", conflicts: true, ...payload } });
+    const { unmount } = wrap(<PrimaryAction item={renovate({ renovate_rebase: "unticked" }, ["approve", "recreate"])} onStartSession={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Ask Renovate to rebase" }));
+    expect(screen.getByText(/It conflicts with main\. Tick Renovate's rebase checkbox/)).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Ask Renovate to rebase" }));
+    await waitFor(() => expect(calls[0]).toMatchObject({ url: "/api/inbox/4/actions/recreate", method: "POST" }));
+    expect(await screen.findByText("Renovate asked to recreate GitLab !12")).toBeInTheDocument();
+    unmount();
+    clearToasts();
+    wrap(<PrimaryAction item={renovate({ renovate_rebase: "ticked" }, ["approve"])} onStartSession={vi.fn()} />);
+    expect(screen.getByText("Waiting for Renovate")).toBeInTheDocument();
+  });
+
+  it("shows nothing for a conflicting update that is not Renovate's", () => {
+    mockFetch();
+    const { container } = wrap(
+      <PrimaryAction item={item({ actions: ["approve"], payload: { ref: "g/app!12", bot: true, conflicts: true } })} onStartSession={vi.fn()} />,
+    );
+    expect(container).toBeEmptyDOMElement();
   });
 
   it("shows a working session, and once it ended lets you start another", () => {
@@ -181,6 +274,79 @@ describe("StatusPicker", () => {
     mockFetch();
     const { container } = wrap(<StatusPicker item={item()} />);
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+/** Stubs fetch with responses you release by hand: ``release(response)`` answers the oldest open call. */
+function heldFetch(answer: (url: string) => Response | null = () => null) {
+  const waiting: ((r: Response) => void)[] = [];
+  const urls: string[] = [];
+  vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+    const url = requestUrl(input);
+    urls.push(url);
+    const now = answer(url);
+    return now ? Promise.resolve(now) : new Promise<Response>((resolve) => waiting.push(resolve));
+  });
+  return { urls, release: (r: Response = new Response("{}")) => waiting.shift()!(r) };
+}
+
+describe("a running write", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const bot = (over: Partial<ItemOut> = {}) =>
+    item({ actions: ["approve", "rebase"], payload: { ref: "g/app!12", bot: true, target_branch: "main" }, ...over });
+
+  it("spins on the dialog's button, which stays until the provider answers, then says so in a toast", async () => {
+    const fetch = heldFetch();
+    wrap(<PrimaryAction item={bot()} onStartSession={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Rebase" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Rebase" }));
+    await waitFor(() => expect(fetch.urls).toEqual(["/api/inbox/4/actions/rebase"]));
+    expect(within(dialog).getByRole("button", { name: "Rebase" })).toBeDisabled();
+    expect(within(dialog).getByRole("progressbar")).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeDisabled();
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(screen.getByRole("dialog")).toBeInTheDocument(); // the write runs: the dialog waits for it
+    fetch.release();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByRole("alert")).toHaveTextContent("Rebase requested on GitLab !12");
+  });
+
+  it("keeps the dialog open on a failure, with the error in a toast, so you can try again", async () => {
+    const calls = mockFetch(() => new Response(JSON.stringify({ detail: "glab: 405 not mergeable" }), { status: 502 }));
+    wrap(<PrimaryAction item={item({ kind: "ready_to_merge", actions: ["merge"] })} onStartSession={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Merge" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Merge" }));
+    // Over the dialog (which hides the rest of the page from screen readers): found by its text.
+    expect(await screen.findByText("glab: 405 not mergeable")).toBeInTheDocument();
+    expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Merge" })).toBeEnabled();
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Merge" }));
+    await waitFor(() => expect(calls).toHaveLength(2));
+  });
+
+  it("keeps a failed reply with what you typed, and sends it once it works", async () => {
+    let fail = true;
+    mockFetch(() => (fail ? new Response(JSON.stringify({ detail: "ntn: page is locked" }), { status: 502 }) : {}));
+    wrap(<PrimaryAction item={item({ source: "notion_docs", kind: "notion_comment", actions: ["reply"] })} onStartSession={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+    fireEvent.change(screen.getByLabelText("Your reply"), { target: { value: "On it" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send reply" }));
+    expect(await screen.findByText("ntn: page is locked")).toBeInTheDocument();
+    expect(screen.getByLabelText("Your reply")).toHaveValue("On it");
+    fail = false;
+    fireEvent.click(screen.getByRole("button", { name: "Send reply" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(await screen.findByText("Reply sent")).toBeInTheDocument();
+  });
+
+  it("says where a task moved once its status changed", async () => {
+    mockFetch((url) => (url.endsWith("/statuses") ? ["Todo", "Done"] : {}));
+    wrap(<StatusPicker item={item({ source: "notion_tasks", kind: "notion_task", payload: { ref: "p1", status: "Todo" }, actions: ["set_status"] })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Todo" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Done" }));
+    fireEvent.click(screen.getByRole("button", { name: "Change status" }));
+    expect(await screen.findByText("Moved to Done")).toBeInTheDocument();
   });
 });
 

@@ -1,41 +1,52 @@
 "use client";
 
 import ArrowDropDown from "@mui/icons-material/ArrowDropDown";
+import AutoAwesomeOutlined from "@mui/icons-material/AutoAwesomeOutlined";
 import MoreHoriz from "@mui/icons-material/MoreHoriz";
-import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
-import Dialog from "@mui/material/Dialog";
-import DialogActions from "@mui/material/DialogActions";
-import DialogContent from "@mui/material/DialogContent";
-import DialogContentText from "@mui/material/DialogContentText";
-import DialogTitle from "@mui/material/DialogTitle";
 import Divider from "@mui/material/Divider";
 import IconButton from "@mui/material/IconButton";
+import LinearProgress from "@mui/material/LinearProgress";
 import ListItemText from "@mui/material/ListItemText";
 import Menu from "@mui/material/Menu";
+import Stack from "@mui/material/Stack";
 import MenuItem from "@mui/material/MenuItem";
 import TextField from "@mui/material/TextField";
+import Tooltip from "@mui/material/Tooltip";
+import Typography from "@mui/material/Typography";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import NextLink from "next/link";
 import { useState, type MouseEvent, type ReactNode } from "react";
 
+import { CommentThread } from "@/components/CommentThread";
 import { api, type ItemOut } from "@/lib/api";
 import { sessionsUrl } from "@/lib/urls";
+import { ConfirmDialog, FormDialog } from "@/ui-kit";
 import {
+  drafting,
   isBot,
   pipelineUrl,
   primaryAction,
+  replyDraftOf,
   secondaryActions,
   sessionLabel,
   shortRef,
   sourceLabel,
+  threadOf,
   workGroup,
   type ConfirmAction,
   type WriteAction,
 } from "@/lib/items";
 
-interface Pending { action: WriteAction; body: { status?: string; text?: string }; title: string; text: string }
+/** A write waiting for your confirmation, and the toast once it is done; a reply has its own dialog. */
+interface Pending {
+  action: Exclude<WriteAction, "reply">;
+  body: { status?: string };
+  title: string;
+  text: string;
+  done: string;
+}
 
 const RUN_LABEL = { queued: "Session starting", running: "Session working", done: "Session finished", failed: "Session failed" };
 
@@ -52,6 +63,13 @@ function useStatusOptions(item: ItemOut, enabled: boolean): string[] {
 
 const stop = (e: MouseEvent) => e.stopPropagation();
 
+/** What a write on an item sends, and its success toast. */
+interface Write {
+  action: WriteAction;
+  body: { status?: string; text?: string };
+  done: string;
+}
+
 const STATUS_COLOR: Record<string, "info" | "warning"> = { doing: "info", in_review: "warning" };
 
 /** Button label of each confirmed write. */
@@ -59,6 +77,7 @@ export const ACTION_LABEL: Record<ConfirmAction, string> = {
   approve: "Approve",
   merge: "Merge",
   rebase: "Rebase",
+  recreate: "Ask Renovate to rebase",
   retry_pipeline: "Retry pipeline",
 };
 
@@ -73,35 +92,53 @@ function confirmation(item: ItemOut, action: ConfirmAction): Pending {
         ? `Approve (if your approval is still needed) and merge ${where} "${item.title}" now, as you? This cannot be undone from Charles.`
         : `Merge ${where} "${item.title}" now? This cannot be undone from Charles.`,
     rebase: `Rebase ${where} "${item.title}" onto ${target}? ${sourceLabel(item)} updates the branch and starts a new pipeline.`,
+    recreate: `It conflicts with ${target}. Tick Renovate's rebase checkbox on ${where} "${item.title}"? Renovate recreates the branch at its next run, and a new pipeline starts.`,
     retry_pipeline: `Retry the failed jobs of the pipeline of ${where} "${item.title}"?`,
   }[action];
-  return { action, body: {}, title: ACTION_LABEL[action], text };
+  // The host only accepts a rebase or a retry here: it runs it afterwards, so the toast does not say it is done.
+  const done = {
+    approve: `Approved ${where}`,
+    merge: `Merged ${where}`,
+    rebase: `Rebase requested on ${where}`,
+    recreate: `Renovate asked to recreate ${where}`,
+    retry_pipeline: `Pipeline retry started on ${where}`,
+  }[action];
+  return { action, body: {}, title: ACTION_LABEL[action], text, done };
 }
 
 /**
  * Every write on an item, behind a confirmation: ``ask`` opens the confirm dialog of an action, ``reply`` the
  * reply box, ``pickStatus`` the status menu. Render ``dialogs`` once where the hook is used.
+ * The dialog stays while the write runs (its button spins), closes once it is done; a toast says how it ended.
  */
 function useItemActions(item: ItemOut) {
   const queryClient = useQueryClient();
   const [pending, setPending] = useState<Pending | null>(null);
-  const [reply, setReply] = useState<string | null>(null);
+  const [replying, setReplying] = useState(false);
+  // What you typed; until you type, the box shows the agent's draft (it fills in once the draft lands).
+  const [typed, setTyped] = useState<string | null>(null);
   const [menu, setMenu] = useState<HTMLElement | null>(null);
   const statuses = useStatusOptions(item, menu !== null);
   const current = typeof item.payload.status === "string" ? item.payload.status : null;
-  const draft = reply ?? "";
+  const agentDraft = replyDraftOf(item);
+  const text = typed ?? agentDraft ?? "";
+  const thread = threadOf(item);
+  const busyDrafting = drafting(item);
+  const askDraft = useMutation({
+    mutationFn: () => api.draftReply(item.id),
+    meta: { success: "Drafting a reply: it shows up here when ready" },
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["inbox"] }),
+  });
   const run = useMutation({
-    mutationFn: (p: { action: WriteAction; body: Pending["body"] }) => api.itemAction(item.id, p.action, p.body),
+    mutationFn: (w: Write) => api.itemAction(item.id, w.action, w.body),
+    meta: { success: (_data, w) => (w as Write).done },
     onSuccess: () => {
       setPending(null);
-      setReply(null);
+      setReplying(false);
+      setTyped(null);
       void queryClient.invalidateQueries({ queryKey: ["inbox"] });
     },
   });
-  const close = () => {
-    setPending(null);
-    run.reset();
-  };
 
   const dialogs: ReactNode = (
     <span onClick={stop} onKeyDown={(e) => e.stopPropagation()}>
@@ -118,6 +155,7 @@ function useItemActions(item: ItemOut) {
                 body: { status: s },
                 title: "Change status",
                 text: `Move "${item.title}" from ${current ?? "its status"} to ${s} in ${sourceLabel(item)}?`,
+                done: `Moved to ${s}`,
               });
             }}
           >
@@ -127,59 +165,81 @@ function useItemActions(item: ItemOut) {
         {statuses.length === 0 && <MenuItem disabled>Loading statuses…</MenuItem>}
       </Menu>
 
-      <Dialog open={pending !== null} onClose={close}>
-        <DialogTitle>{pending?.title}</DialogTitle>
-        <DialogContent>
-          <DialogContentText>{pending?.text}</DialogContentText>
-          {run.error && (
-            <Alert severity="error" sx={{ mt: 2 }}>
-              {run.error.message}
-            </Alert>
-          )}
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={close}>Cancel</Button>
-          <Button
-            variant="contained"
-            color={pending?.action === "merge" ? "success" : "primary"}
-            disabled={run.isPending}
-            onClick={() => pending && run.mutate({ action: pending.action, body: pending.body })}
-          >
-            {pending?.title}
-          </Button>
-        </DialogActions>
-      </Dialog>
+      <ConfirmDialog
+        open={pending !== null}
+        title={pending?.title}
+        confirmLabel={pending?.title ?? ""}
+        color={pending?.action === "merge" ? "success" : "primary"}
+        busy={run.isPending}
+        onConfirm={() => pending && run.mutate(pending)}
+        onClose={() => setPending(null)}
+      >
+        {pending?.text}
+      </ConfirmDialog>
 
-      <Dialog open={reply !== null} onClose={() => setReply(null)} fullWidth maxWidth="sm">
-        <DialogTitle>Reply on Notion</DialogTitle>
-        <DialogContent>
-          <DialogContentText sx={{ mb: 2 }}>{item.title}</DialogContentText>
+      {replying && (
+        <FormDialog
+          title="Reply on Notion"
+          submitLabel="Send reply"
+          canSubmit={text.trim() !== ""}
+          submitting={run.isPending}
+          dirty={(typed ?? "").trim() !== ""}
+          onSubmit={() => run.mutate({ action: "reply", body: { text }, done: "Reply sent" })}
+          onClose={() => setReplying(false)}
+        >
+          <Typography variant="subtitle2">{typeof item.payload.page === "string" ? item.payload.page : item.title}</Typography>
+          {thread.length > 0 ? (
+            <CommentThread comments={thread} />
+          ) : (
+            <Typography variant="body2" color="text.secondary">
+              {item.title}
+            </Typography>
+          )}
+          <Stack direction="row" spacing={1} alignItems="center" sx={{ flexWrap: "wrap" }}>
+            <Button
+              size="small"
+              variant="outlined"
+              startIcon={<AutoAwesomeOutlined />}
+              disabled={busyDrafting || askDraft.isPending}
+              loading={askDraft.isPending}
+              onClick={() => askDraft.mutate()}
+              sx={{ textTransform: "none" }}
+            >
+              {agentDraft ? "Draft again" : "Draft with agent"}
+            </Button>
+            {typed !== null && agentDraft !== null && typed !== agentDraft && (
+              <Button size="small" onClick={() => setTyped(null)} sx={{ textTransform: "none" }}>
+                Use the agent&apos;s draft
+              </Button>
+            )}
+          </Stack>
+          {!busyDrafting && !agentDraft && item.run?.finished_at && (
+            <Typography variant="caption" color="text.secondary" role="note">
+              The agent&apos;s last run ended without a draft{item.run.result ? `: ${item.run.result.slice(-300)}` : "."}
+            </Typography>
+          )}
+          {busyDrafting && (
+            <Stack spacing={0.5} role="status" aria-label="Drafting">
+              <LinearProgress />
+              <Typography variant="caption" color="text.secondary">
+                An agent reads the page and, when the thread asks, the code; it never posts. The draft lands here.
+              </Typography>
+            </Stack>
+          )}
           <TextField
             autoFocus
             fullWidth
             multiline
             minRows={3}
+            maxRows={14}
             label="Your reply"
-            value={draft}
-            onChange={(e) => setReply(e.target.value)}
+            value={text}
+            onChange={(e) => setTyped(e.target.value)}
+            slotProps={{ htmlInput: { maxLength: 2000 } }}
+            helperText={`${text.length}/2000`}
           />
-          {run.error && (
-            <Alert severity="error" sx={{ mt: 2 }}>
-              {run.error.message}
-            </Alert>
-          )}
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setReply(null)}>Cancel</Button>
-          <Button
-            variant="contained"
-            disabled={!draft.trim() || run.isPending}
-            onClick={() => run.mutate({ action: "reply", body: { text: draft } })}
-          >
-            Send reply
-          </Button>
-        </DialogActions>
-      </Dialog>
+        </FormDialog>
+      )}
     </span>
   );
 
@@ -187,7 +247,10 @@ function useItemActions(item: ItemOut) {
     current,
     dialogs,
     ask: (action: ConfirmAction) => setPending(confirmation(item, action)),
-    reply: () => setReply(""),
+    reply: () => {
+      setTyped(null);
+      setReplying(true);
+    },
     pickStatus: (anchor: HTMLElement) => setMenu(anchor),
   };
 }
@@ -209,7 +272,14 @@ export function PrimaryAction({
   const primary = primaryAction(item);
   const act = useItemActions(item);
 
-  if (primary === "none") return null;
+  if (primary === "none") {
+    // Renovate was asked to recreate its conflicting branch: nothing to do until it does.
+    return isBot(item) && item.payload.conflicts === true && item.payload.renovate_rebase === "ticked" ? (
+      <Tooltip title="Renovate recreates the branch at its next run; then the pipeline runs">
+        <Chip size="small" label="Waiting for Renovate" />
+      </Tooltip>
+    ) : null;
+  }
   // While a session works on it the row shows that; once it ended (done or failed) you can start another.
   if (primary === "start_session" && item.run && (item.run.status === "queued" || item.run.status === "running")) {
     return (

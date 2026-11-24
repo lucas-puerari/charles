@@ -7,7 +7,6 @@ import Stack from "@mui/material/Stack";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { PageHeader } from "@/ui-kit";
 import { ConfirmDelete } from "@/ui-kit";
 import { ScheduleDialog } from "@/components/ScheduleDialog";
 import { SchedulesTable } from "@/components/SchedulesTable";
@@ -23,23 +22,13 @@ export default function SchedulePage() {
   const toggle = useMutation({
     mutationFn: ({ s, enabled }: { s: ScheduleOut; enabled: boolean }) =>
       api.updateSchedule(s.id, { agent_id: s.agent_id, every_minutes: s.every_minutes, daily_at: s.daily_at, enabled }),
+    meta: { success: (_data, v) => ((v as { enabled: boolean }).enabled ? "Schedule turned on" : "Schedule turned off") },
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["schedules"] }),
   });
 
   return (
     <Stack spacing={2}>
-      <PageHeader
-        actions={
-          <Button variant="contained" startIcon={<AddOutlined />} onClick={() => setEditing(null)}>
-            New schedule
-          </Button>
-        }
-      >
-        Run an agent every few minutes or hours, or daily at a set time. It can work across every repository of the
-        workspace, and each run shows up in Sessions.
-      </PageHeader>
       {error && <Alert severity="error">{error.message}</Alert>}
-      {toggle.error && <Alert severity="error">{toggle.error.message}</Alert>}
       {data && (
         <SchedulesTable
           schedules={data}
@@ -47,6 +36,11 @@ export default function SchedulePage() {
           onDelete={setDeleting}
           onToggle={(s, enabled) => toggle.mutate({ s, enabled })}
           toggling={toggle.isPending ? toggle.variables.s.id : null}
+          actions={
+            <Button variant="contained" startIcon={<AddOutlined />} onClick={() => setEditing(null)}>
+              New schedule
+            </Button>
+          }
         />
       )}
       {editing !== undefined && (

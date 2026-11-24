@@ -8,6 +8,7 @@ import logging
 import pytest
 
 from charles.core.exceptions import DomainValidationError
+from charles.core.exceptions import InvalidOperationError
 from charles.core.exceptions import NotFoundError
 from charles.modules.schedules.domain import model as schedules
 from charles.modules.schedules.domain.events import ScheduleFired
@@ -138,6 +139,19 @@ class TestFire:
         assert not fire(s, agent=None)
         assert "agent is gone" in caplog.text
         assert s.events == []
+
+    def test_runs_now_as_a_manual_run_or_says_why_not(self):
+        s = stored(enabled=False)
+        s.run_now(busy=False, agent=AGENT, workspace_folders=("/a",), docs_page=None)
+        [event] = s.events
+        assert (event.title, event.project_dir) == ("Triage (manual)", "/a")
+        with pytest.raises(InvalidOperationError, match="still running"):
+            s.run_now(busy=True, agent=AGENT, workspace_folders=("/a",), docs_page=None)
+        with pytest.raises(DomainValidationError, match="no workspace folder"):
+            s.run_now(busy=False, agent=AGENT, workspace_folders=(), docs_page=None)
+        with pytest.raises(DomainValidationError, match="agent is gone"):
+            s.run_now(busy=False, agent=None, workspace_folders=("/a",), docs_page=None)
+        assert len(s.events) == 1
 
     def test_advance_keeps_the_rhythm_from_the_time_that_fired(self):
         s = stored(next_run_at=T0.replace(tzinfo=None))  # as read back from SQLite

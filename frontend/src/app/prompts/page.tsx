@@ -8,7 +8,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
-import { PageHeader } from "@/ui-kit";
 import { ConfirmDelete } from "@/ui-kit";
 import { PromptEditor } from "@/components/PromptEditor";
 import { PromptsTable } from "@/components/PromptsTable";
@@ -35,18 +34,19 @@ function PromptsPage() {
 
   return (
     <Stack spacing={2}>
-      <PageHeader
-        actions={
-          <Button variant="contained" startIcon={<AddOutlined />} onClick={() => setOpen("new")}>
-            New prompt
-          </Button>
-        }
-      >
-        Every agent uses one prompt: it goes before the instructions of every session or schedule the agent runs.
-        Editing it changes all of them from their next run.
-      </PageHeader>
       {error && <Alert severity="error">{error.message}</Alert>}
-      {data && <PromptsTable prompts={data} onEdit={(p) => setOpen(p.id)} onDelete={setDeleting} />}
+      {data && (
+        <PromptsTable
+          prompts={data}
+          onEdit={(p) => setOpen(p.id)}
+          onDelete={setDeleting}
+          actions={
+            <Button variant="contained" startIcon={<AddOutlined />} onClick={() => setOpen("new")}>
+              New prompt
+            </Button>
+          }
+        />
+      )}
       {(open === "new" || prompt) && (
         <PromptEditor
           key={prompt?.id ?? "new"}

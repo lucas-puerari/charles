@@ -6,6 +6,7 @@ import { presented } from "@/test-utils/items";
 
 import { InboxList } from "@/components/InboxList";
 import { requestBody, requestUrl } from "@/test-utils/fetch";
+import { wrap } from "@/test-utils/render";
 
 const item = (over: Partial<ItemOut> = {}): ItemOut => presented({
   id: 1,
@@ -56,11 +57,7 @@ function mockApi(failMergeId?: number) {
 }
 
 function renderList(items = ITEMS(), snoozed = SNOOZED(), onStartSession = vi.fn()) {
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <InboxList items={items} snoozed={snoozed} onStartSession={onStartSession} />
-    </QueryClientProvider>,
-  );
+  wrap(<InboxList items={items} snoozed={snoozed} onStartSession={onStartSession} />);
   return onStartSession;
 }
 
@@ -97,10 +94,10 @@ describe("InboxList sections", () => {
     fireEvent.click(screen.getByRole("tab", { name: /Code/ }));
     expect(headers()).toEqual(["Merge request", "Project", "Size", "CI/CD", "Threads", "Approvals", "Branch"]);
     expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
+      "With sessions",
       "As author",
       "As reviewer",
       "Opened by bots",
-      "With sessions",
       "Snoozed",
     ]);
     expect(screen.getByRole("tab", { name: /Code/ }).querySelector('[title="1 new"]')).toBeInTheDocument();
@@ -176,10 +173,9 @@ describe("InboxList approvals", () => {
       item({ id: 23, title: "Missing approvals", payload: { ref: "g/app!23" } }),
       item({ id: 24, title: "Issue", kind: "issue_assigned", payload: { ref: "g/app#24", approvals_left: 0, approved: true } }),
     ], []);
-    expect(within(row("Approved MR")).getByText("2/2")).toBeInTheDocument();
     expect(within(row("Pending MR")).getByText("1 left")).toBeInTheDocument();
     expect(within(row("No rule, nobody approved")).getByText("None")).toBeInTheDocument();
-    expect(within(row("No rule, approved")).getByText("Approved")).toBeInTheDocument();
+    expect(within(row("No rule, approved")).getByRole("img", { name: "ana" })).toBeInTheDocument();
     fireEvent.mouseOver(within(row("No rule, nobody approved")).getByText("None"));
     expect(await screen.findByText("No approvals yet")).toBeInTheDocument();
     fireEvent.mouseOut(within(row("No rule, nobody approved")).getByText("None"));
@@ -188,17 +184,15 @@ describe("InboxList approvals", () => {
     expect(await screen.findByText("No approvals yet")).toBeInTheDocument();
     expect(within(row("Missing approvals")).getAllByRole("cell")[7]).toHaveTextContent(/^-$/);
     expect(screen.queryByRole("row", { name: "Open Issue" })).toBeNull();
-    fireEvent.mouseOver(within(row("Approved MR")).getByText("2/2"));
-    expect(await screen.findByText("Approved by: ana, bob")).toBeInTheDocument();
-    fireEvent.mouseOut(within(row("Approved MR")).getByText("2/2"));
-    await waitFor(() => expect(screen.queryByText("Approved by: ana, bob")).toBeNull());
-    fireEvent.mouseOver(within(row("Pending MR")).getByText("1 left"));
-    expect(await screen.findByText("Approved by: ana")).toBeInTheDocument();
+    expect(within(row("Approved MR")).getByRole("img", { name: "ana" })).toHaveTextContent("A");
+    expect(within(row("Approved MR")).getByRole("img", { name: "bob" })).toHaveTextContent("B");
+    expect(within(row("Pending MR")).getByRole("img", { name: "ana" })).toBeInTheDocument();
+    expect(within(within(row("Pending, nobody yet")).getAllByRole("cell")[7]!).queryByRole("img")).toBeNull(); // the Approvals cell
     fireEvent.click(row("Approved MR"));
     const panel = screen.getByRole("region", { name: "Item details" });
     expect(within(panel).getByText("Approvals needed")).toBeInTheDocument();
     expect(within(panel).getByText("Approved by")).toBeInTheDocument();
-    expect(within(panel).getByText("ana, bob")).toBeInTheDocument();
+    expect(within(panel).getByRole("img", { name: "bob" })).toHaveTextContent("B");
     fireEvent.click(screen.getByRole("button", { name: "Close details" }));
     await waitFor(() => expect(screen.queryByRole("region", { name: "Item details" })).toBeNull());
     fireEvent.click(row("Missing approvals"));
@@ -287,25 +281,11 @@ describe("InboxList details", () => {
     vi.unstubAllGlobals();
   });
 
-  it("moves to the previous and next item without closing, and closes on Escape", async () => {
+  it("closes the details on Escape", async () => {
     mockApi();
     renderList();
     fireEvent.click(row("Fix CI"));
     const panel = () => screen.getByRole("region", { name: "Item details" });
-    const title = () => within(panel()).getByRole("heading", { level: 2 }).textContent;
-    const first = title();
-    const next = within(panel()).getByRole("button", { name: "Next" });
-    const prev = within(panel()).getByRole("button", { name: "Previous" });
-    if (!(next as HTMLButtonElement).disabled) {
-      fireEvent.click(next);
-      expect(title()).not.toBe(first);
-      fireEvent.click(within(panel()).getByRole("button", { name: "Previous" }));
-    } else {
-      fireEvent.click(prev);
-      expect(title()).not.toBe(first);
-      fireEvent.click(within(panel()).getByRole("button", { name: "Next" }));
-    }
-    expect(title()).toBe(first);
     fireEvent.keyDown(panel(), { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("region", { name: "Item details" })).toBeNull());
   });
@@ -443,7 +423,7 @@ describe("InboxList errors", () => {
     expect(await screen.findByText("Item not found")).toBeInTheDocument();
   });
 
-  it("shows a failure that is not an Error, and closes the notice", async () => {
+  it("shows a failure that is not an Error in a toast, which closes on its button", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(() => Promise.reject("Network down")); // eslint-disable-line @typescript-eslint/prefer-promise-reject-errors -- a non-Error rejection is the case under test
     renderList();
     fireEvent.click(within(row("Fix CI")).getByRole("button", { name: "More actions" }));
@@ -536,8 +516,7 @@ describe("InboxList proposals", () => {
     fireEvent.click(chat.getByRole("radio", { name: /Hard cutover/ }));
     fireEvent.click(chat.getByRole("radio", { name: /Hard cutover/ }));  // a second click clears the pick
     expect(chat.getByLabelText("Your answer or a question")).toBeInTheDocument();
-    fireEvent.click(chat.getByRole("button", { name: "Mark resolved" }));
-    await waitFor(() => expect(calls).toContainEqual({ method: "POST", url: "/api/proposals/5/resolve", body: { by: "user" } }));
+    expect(chat.queryByRole("button", { name: "Mark resolved" })).toBeNull();
     // Done on the MR closes its open proposals too, so nothing waits unseen.
     fireEvent.click(screen.getByRole("button", { name: "Close details" }));
     await waitFor(() => expect(screen.queryByRole("region", { name: "Item details" })).toBeNull());
@@ -580,7 +559,7 @@ describe("InboxList proposals", () => {
     const other = within(await screen.findByRole("region", { name: "Proposal: Other" }));
     fireEvent.change(other.getByLabelText("Your answer or a question"), { target: { value: "why?" } });
     fireEvent.click(other.getByRole("button", { name: "Send" }));
-    expect(await other.findByText("Not waiting for an answer")).toBeInTheDocument();
+    expect(await screen.findByText("Not waiting for an answer")).toBeInTheDocument();
   });
   it("opens an item's details on its tab when asked from outside (Your call)", async () => {
     mockProposals([]);

@@ -71,3 +71,13 @@ def test_git_that_cannot_run_is_a_handled_error(tmp_path, monkeypatch):
     assert worktree.remove_worktree(3, str(workdir), str(tmp_path)) == (
         f"Worktree kept at {workdir}: git could not run ([Errno 2] No such file or directory: 'git')."
     )
+
+
+def _missing(*_args, cwd):
+    raise FileNotFoundError(2, "No such file or directory", "git")
+
+
+def test_missing_git_is_a_handled_error(tmp_path, monkeypatch):
+    monkeypatch.setattr(worktree, "_git", _missing)
+    with pytest.raises(InvalidOperationError, match="git is not installed"):
+        worktree.prepare_workdir(3, str(tmp_path), None)  # never taken for "not a git project"

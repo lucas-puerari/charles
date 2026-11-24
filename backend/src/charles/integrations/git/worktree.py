@@ -35,12 +35,15 @@ def prepare_workdir(run_id: int, project_dir: str, worktree_path: str | None) ->
     A run that resumes a session comes with the folder that session lives in (``worktree_path``), and runs there.
 
     Raises:
-        InvalidOperationError: ``git worktree add`` failed, or git timed out (never taken for "not a git project").
+        InvalidOperationError: ``git worktree add`` failed, git timed out or is not installed (never taken for
+            "not a git project").
     """
     if worktree_path and Path(worktree_path).is_dir():
         return worktree_path
     try:
         return _prepare(run_id, project_dir)
+    except FileNotFoundError as exc:
+        raise InvalidOperationError("git is not installed: install it (Settings, Workspace, Git)") from exc
     except subprocess.TimeoutExpired as exc:
         raise InvalidOperationError(_failed(exc)) from exc
 

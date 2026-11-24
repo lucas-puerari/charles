@@ -7,6 +7,7 @@ import type { ConversationEntry, ConversationPage, SessionOut } from "@/lib/api"
 import { ConversationDrawer, EntryView, TriggerChips, pendingCalls, questionsOf, slashCommand, toolSummary, visibleEntries } from "@/components/Conversation";
 import { SessionsTable } from "@/components/SessionsTable";
 import { requestBody, requestUrl } from "@/test-utils/fetch";
+import { inApp } from "@/test-utils/render";
 
 const SESSION: SessionOut = {
   id: 7,
@@ -66,7 +67,7 @@ function mockPages(pages: ConversationPage[]) {
 }
 
 function wrap(node: ReactNode) {
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{node}</QueryClientProvider>);
+  render(inApp(node));
 }
 
 const observers: MockObserver[] = [];
@@ -206,12 +207,36 @@ describe("Conversation", () => {
     expect(screen.getByText("auth.py")).toBeInTheDocument(); // a tool call shows what it is about, not raw JSON
     const log = screen.getByRole("log", { name: "Conversation" });
     log.scrollTo = vi.fn();
+    expect(screen.queryByRole("button", { name: "Scroll to the last loaded message" })).toBeNull(); // at the end
+    Object.defineProperty(log, "scrollHeight", { configurable: true, value: 2000 });
+    Object.defineProperty(log, "clientHeight", { configurable: true, value: 500 });
+    fireEvent.scroll(log);
     fireEvent.click(screen.getByRole("button", { name: "Scroll to the last loaded message" }));
     expect(log.scrollTo).toHaveBeenCalled();
     fireEvent.change(screen.getByRole("textbox", { name: "Search the conversation" }), { target: { value: "nothing-like-this" } });
     expect(screen.getByText("Nothing matches in the loaded part.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Close conversation" }));
     await waitFor(() => expect(onClose).toHaveBeenCalled()); // after it slides out
+  });
+
+  it("closes once the session is ended, not when the confirmation is cancelled", async () => {
+    const calls: { url: string; method: string }[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = requestUrl(input);
+      calls.push({ url, method: init?.method ?? "GET" });
+      if (url.endsWith("/close")) return new Response(null, { status: 204 });
+      return new Response(JSON.stringify({ items: [], total: 0, available: true, reason: null }));
+    });
+    const onClose = vi.fn();
+    wrap(<ConversationDrawer session={{ ...SESSION, controllable: true, activity: "online" }} onClose={onClose} />);
+    fireEvent.click(screen.getByRole("button", { name: "End session" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "End this session?" })).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "End this session?" })).toBeNull());
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "End session" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "End this session?" })).getByRole("button", { name: "End session" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce()); // after it slides out
+    expect(calls.filter((c) => c.method === "POST").map((c) => c.url)).toEqual([expect.stringMatching(/\/api\/sessions\/7\/close$/)]);
   });
 
   it("fetches the next page at the sentinel, without duplicate requests while pending", async () => {
@@ -673,7 +698,7 @@ describe("answering from the console", () => {
     expect(await card.findByLabelText("The session's terminal")).toHaveTextContent("Which color do you prefer?");
     fireEvent.click(card.getByRole("button", { name: "1. Red: Pick red" }));
     await waitFor(() => expect(posts).toEqual([{ url: "/api/sessions/7/input", body: { choice: 1 } }]));
-    expect(await card.findByText("Someone is typing in the session's terminal")).toBeInTheDocument();
+    expect(await screen.findByText("Someone is typing in the session's terminal")).toBeInTheDocument();
     expect(card.getByRole("button", { name: "2. Blue" })).toBeInTheDocument();
     expect(card.queryByText("Which version?")).not.toBeInTheDocument(); // the transcript's card is for read-only ones
   });

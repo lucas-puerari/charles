@@ -1,7 +1,6 @@
 "use client";
 
 import OpenInNewOutlined from "@mui/icons-material/OpenInNewOutlined";
-import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
@@ -9,7 +8,6 @@ import Link from "@mui/material/Link";
 import Paper from "@mui/material/Paper";
 import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
-import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import NextLink from "next/link";
@@ -48,9 +46,18 @@ function Bubble({ message }: { message: ProposalMessage }) {
 /**
  * A decision an agent left to you: why, the options it proposes (the recommended one marked, each with what it
  * means), the chat so far, and the answer box. Sending starts a session that acts on the answer; its reply comes
- * back here. ``header`` (title and link) is left out where the surrounding panel already shows them.
+ * back here. ``header`` (title and link) is left out where the surrounding panel already shows them;
+ * ``onAnswered`` runs once the answer is sent (a panel that holds only this decision closes).
  */
-export function ProposalChat({ proposal, header = true }: { proposal: ProposalOut; header?: boolean }) {
+export function ProposalChat({
+  proposal,
+  header = true,
+  onAnswered,
+}: {
+  proposal: ProposalOut;
+  header?: boolean;
+  onAnswered?: () => void;
+}) {
   const queryClient = useQueryClient();
   // A pick holds for the version of the proposal it was made on: when the agent asks again (new options),
   // it no longer counts and is not sent. The words stay.
@@ -64,15 +71,15 @@ export function ProposalChat({ proposal, header = true }: { proposal: ProposalOu
   };
   const send = useMutation({
     mutationFn: () => api.answerProposal(proposal.id, { ...(option !== null && { option }), ...(text.trim() && { text: text.trim() }) }),
+    meta: { success: "Answer sent" },
     onSuccess: () => {
       setOption(null);
       setText("");
       refresh();
+      onAnswered?.();
     },
   });
-  const dismiss = useMutation({ mutationFn: () => api.dismissProposal(proposal.id), onSuccess: refresh });
   const working = proposal.status === "answered";
-  const error = send.error ?? dismiss.error;
 
   return (
     <Paper variant="outlined" sx={{ p: 1.5 }} aria-label={`Proposal: ${proposal.title}`} component="section">
@@ -155,16 +162,9 @@ export function ProposalChat({ proposal, header = true }: { proposal: ProposalOu
               <Button variant="contained" size="small" disabled={(option === null && !text.trim()) || send.isPending} onClick={() => send.mutate()}>
                 Send
               </Button>
-              <Box sx={{ flex: 1 }} />
-              <Tooltip describeChild title="Done, handled elsewhere or no longer relevant: it leaves Your call">
-                <Button size="small" color="inherit" disabled={dismiss.isPending} onClick={() => dismiss.mutate()}>
-                  Mark resolved
-                </Button>
-              </Tooltip>
             </Stack>
           </>
         )}
-        {error && <Alert severity="error">{error.message}</Alert>}
       </Stack>
     </Paper>
   );

@@ -18,6 +18,7 @@ import { useState } from "react";
 import { CardSection, FormPanel, LinkChip } from "@/ui-kit";
 import { api, type ScheduleIn, type ScheduleOut } from "@/lib/api";
 import { modelName } from "@/lib/format";
+import { RunScheduleButton } from "@/components/RunScheduleButton";
 import {
   timingFromForm,
   timingLabel,
@@ -70,6 +71,7 @@ export function ScheduleDialog({
       schedule
         ? api.updateSchedule(schedule.id, body)
         : api.createSchedule(body),
+    meta: { success: schedule ? "Schedule saved" : "Schedule created" },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["schedules"] });
       onClose();
@@ -101,8 +103,8 @@ export function ScheduleDialog({
       onSubmit={() => save.mutate(current)}
       canSubmit={form.agent_id > 0 && !problem}
       submitting={save.isPending}
-      error={save.error}
       dirty={dirty}
+      footerStart={schedule && <RunScheduleButton schedule={schedule} variant="button" />}
     >
       {/* The whole schedule in one sentence, kept up to date while you edit. */}
       <Box sx={{ bgcolor: "action.hover", borderRadius: 1.5, px: 2, py: 1.5 }}>

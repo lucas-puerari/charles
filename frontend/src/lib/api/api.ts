@@ -121,6 +121,16 @@ export interface TerminalStatus {
   terminals: number;
 }
 
+/** git on this machine: runs of a git project work in their own worktree. */
+export interface GitStatus {
+  installed: boolean;
+  path: string | null;
+  version: string | null;
+  min_version: string;
+  supported: boolean;
+  ready: boolean;
+}
+
 export interface AgentCliStatus {
   cli: string;
   /** Turned on in Charles: off, its sessions are never read and it is never started (nor probed). */
@@ -149,7 +159,7 @@ export interface NotionProperty {
 }
 
 /** Writes the backend offers for an item in its current state (``AttentionItem.actions`` in ``charles.modules.inbox``). */
-export type ItemAction = "approve" | "merge" | "rebase" | "retry_pipeline" | "reply" | "set_status";
+export type ItemAction = "approve" | "merge" | "rebase" | "recreate" | "retry_pipeline" | "reply" | "set_status";
 
 export interface ItemOut {
   id: number;
@@ -277,6 +287,11 @@ export interface PromptOut extends PromptIn {
   id: number;
   use_for: string | null;
   used_by: string[];
+  /**
+   * The prompts that include this one (``{{> name}}``): a shared block. Missing from a platform older than the
+   * console (``make dev`` reloads the console before the platform restarts).
+   */
+  included_by?: string[];
   version: number;
   created_at: string;
   updated_at: string;
@@ -440,6 +455,7 @@ export const api = {
   closeSession: (id: number) => requestJson<undefined>("POST", `/api/sessions/${id}/close`),
   sessionScreen: (id: number) => getJson<SessionScreen>(`/api/sessions/${id}/screen`),
   terminalStatus: () => getJson<TerminalStatus>("/api/terminal"),
+  gitStatus: () => getJson<GitStatus>("/api/git"),
   inbox: () => getJson<InboxOut>("/api/inbox"),
   itemDone: (id: number) => requestJson<ItemOut>("POST", `/api/inbox/${id}/done`),
   itemSnooze: (id: number, until: Date) =>
@@ -448,6 +464,7 @@ export const api = {
   itemsSeen: (ids: number[], seen = true) => requestJson<undefined>("POST", "/api/inbox/seen", { ids, seen }),
   itemAction: (id: number, action: string, body: { status?: string; text?: string } = {}) =>
     requestJson<ItemOut>("POST", `/api/inbox/${id}/actions/${action}`, body),
+  draftReply: (id: number) => requestJson<ItemOut>("POST", `/api/inbox/${id}/draft`),
   proposals: () => getJson<ProposalOut[]>("/api/proposals"),
   answerProposal: (id: number, body: { option?: number; text?: string }) =>
     requestJson<ProposalOut>("POST", `/api/proposals/${id}/answer`, body),
@@ -484,6 +501,8 @@ export const api = {
   createSchedule: (body: ScheduleIn) => requestJson<ScheduleOut>("POST", "/api/schedules", body),
   updateSchedule: (id: number, body: ScheduleIn) => requestJson<ScheduleOut>("PUT", `/api/schedules/${id}`, body),
   deleteSchedule: (id: number) => requestJson<undefined>("DELETE", `/api/schedules/${id}`),
+  /** Queue a run of the schedule now, paused or not; its next time stays. 409 while one of its runs is active. */
+  runSchedule: (id: number) => requestJson<ScheduleOut>("POST", `/api/schedules/${id}/run`),
   workspace: () => getJson<WorkspaceOut>("/api/workspace"),
   setWorkspace: (folders: string[]) => requestJson<WorkspaceOut>("PUT", "/api/workspace", { folders }),
   browse: (path: string) => getJson<BrowseOut>(`/api/workspace/browse?path=${encodeURIComponent(path)}`),

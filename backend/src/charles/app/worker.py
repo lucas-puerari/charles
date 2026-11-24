@@ -6,6 +6,7 @@ import logging
 import threading
 
 from charles.app.bootstrap import bootstrap
+from charles.app.bots import BotAutopilot
 from charles.app.runs import RunSessionProbe
 from charles.app.runs import enabled_clis
 from charles.app.schedules import run_due_schedules
@@ -68,6 +69,7 @@ class Worker:
             probe=RunSessionProbe(database, settings.opencode_db),
             clis=lambda: enabled_clis(database),
         )
+        self.bots = BotAutopilot(database)
         self.loops = [
             Loop("live", settings.live_interval_s, self.fast_step, self.stop_event),
             Loop("scan", settings.scan_interval_s, self.slow_step, self.stop_event),
@@ -75,10 +77,14 @@ class Worker:
         ]
 
     def provider_step(self) -> None:
-        """Re-check provider CLIs when stale, poll the active providers that are due, close settled decisions."""
+        """Re-check provider CLIs when stale, poll the providers that are due, then the rest of the round.
+
+        After a GitLab sync, dependency updates move on (when turned on); settled decisions close.
+        """
         bus = bootstrap(self.database)
         _each("refresh stale status", lambda: refresh_stale_status(self.database, bus, self.detector))
         _each("sync due", lambda: sync_due(self.database, bus, self.factory))
+        _each("bot autopilot", self.bots.step)
         _each("settle proposals", lambda: bus.handle(SettleProposals()))
 
     def fast_step(self) -> None:

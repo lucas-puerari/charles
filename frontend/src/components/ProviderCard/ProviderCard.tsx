@@ -2,7 +2,10 @@
 
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
+import FormControlLabel from "@mui/material/FormControlLabel";
 import MenuItem from "@mui/material/MenuItem";
+import Stack from "@mui/material/Stack";
+import Switch from "@mui/material/Switch";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -52,6 +55,30 @@ function BotAuthors({ provider, onSave }: { provider: ProviderOut; onSave: (conf
   );
 }
 
+/** Providers whose dependency updates Charles can rebase and merge on its own (``app/bots.py``: GitLab). */
+const AUTOPILOT = new Set(["gitlab"]);
+
+/** Let Charles rebase dependency updates and merge them once their pipeline passes, as you. */
+function AutoMergeBots({ provider, onSave }: { provider: ProviderOut; onSave: (config: Record<string, unknown>) => void }) {
+  return (
+    <Stack spacing={0.25}>
+      <FormControlLabel
+        control={
+          <Switch
+            checked={provider.config.auto_merge_bots === true}
+            onChange={(e) => onSave({ auto_merge_bots: e.target.checked })}
+          />
+        }
+        label="Rebase and merge dependency updates on their own"
+      />
+      <Typography variant="caption" color="text.secondary">
+        After each sync, as you: a rebase when one is behind, a merge once its pipeline passed. Only updates by
+        an access-token bot or exactly one of the bots above. With conflicts it asks Renovate to recreate the branch; a failed pipeline waits for you.
+      </Typography>
+    </Stack>
+  );
+}
+
 /**
  * Whether the provider is set up; the switch says whether it is on. Ready when it syncs, or when it is off
  * and could be turned on; turned on without syncing means something is still missing.
@@ -66,13 +93,25 @@ export function ProviderCard({ p }: { p: ProviderOut }) {
     void queryClient.invalidateQueries({ queryKey: ["providers"] });
     void queryClient.invalidateQueries({ queryKey: ["inbox"] });
   };
-  const update = useMutation({ mutationFn: (body: ProviderPatch) => api.updateProvider(p.kind, body), onSuccess: refresh });
-  const check = useMutation({ mutationFn: () => api.checkProvider(p.kind), onSuccess: refresh });
-  const sync = useMutation({ mutationFn: () => api.syncProvider(p.kind), onSuccess: refresh });
+  const update = useMutation({
+    mutationFn: (body: ProviderPatch) => api.updateProvider(p.kind, body),
+    meta: { success: `${p.name} saved` },
+    onSuccess: refresh,
+  });
+  // Check and sync answer even when they fail: the card then shows the CLI's or the sync's error.
+  const check = useMutation({
+    mutationFn: () => api.checkProvider(p.kind),
+    meta: { success: (data) => ((data as ProviderOut).cli_status.error ? null : `${p.name} checked`) },
+    onSuccess: refresh,
+  });
+  const sync = useMutation({
+    mutationFn: () => api.syncProvider(p.kind),
+    meta: { success: (data) => ((data as ProviderOut).last_error ? null : `${p.name} synced`) },
+    onSuccess: refresh,
+  });
   const st = p.cli_status;
   const cliReady = st.installed && st.authenticated;
   const canTurnOn = cliReady && !p.config_problem;
-  const error = update.error ?? check.error ?? sync.error;
   const title = providerTitle(p);
   const workspace = workspaceOf(p);
   const Settings = SETTINGS[p.kind];
@@ -141,12 +180,12 @@ export function ProviderCard({ p }: { p: ProviderOut }) {
       footerEnd={
         <>
           {p.active ? (
-            <Button size="small" onClick={() => sync.mutate()} disabled={sync.isPending}>
-              {sync.isPending ? "Syncing..." : "Sync now"}
+            <Button size="small" onClick={() => sync.mutate()} loading={sync.isPending}>
+              Sync now
             </Button>
           ) : (
-            <Button size="small" onClick={() => check.mutate()} disabled={check.isPending}>
-              {check.isPending ? "Checking..." : "Check again"}
+            <Button size="small" onClick={() => check.mutate()} loading={check.isPending}>
+              Check again
             </Button>
           )}
         </>
@@ -172,6 +211,7 @@ export function ProviderCard({ p }: { p: ProviderOut }) {
           )}
           {Settings && <Settings provider={p} onSave={(config) => update.mutate({ config })} />}
           {p.category === "code_host" && <BotAuthors provider={p} onSave={(config) => update.mutate({ config })} />}
+          {AUTOPILOT.has(p.kind) && <AutoMergeBots provider={p} onSave={(config) => update.mutate({ config })} />}
         </CardSection>
       )}
       <CardSection title="Sync">
@@ -194,11 +234,6 @@ export function ProviderCard({ p }: { p: ProviderOut }) {
           <Code>{p.rate_env}</Code>
         </Typography>
       </CardSection>
-      {error && (
-        <Alert severity="error" sx={{ mt: 2 }}>
-          {error.message}
-        </Alert>
-      )}
       {p.active && p.last_error && (
         <Alert severity="warning" sx={{ mt: 2 }}>
           {p.last_error}

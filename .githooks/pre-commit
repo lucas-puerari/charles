@@ -10,6 +10,11 @@ cd "$(git rev-parse --show-toplevel)"
 staged="$(git diff --cached --name-only --diff-filter=ACMRD)"
 [ -z "$staged" ] && exit 0
 
+# Git exports GIT_DIR, GIT_INDEX_FILE and the like to hooks: the tests that run git in temporary repositories
+# would act on this commit's index instead. The checks run as from a plain shell.
+# shellcheck disable=SC2046
+unset $(git rev-parse --local-env-vars)
+
 backend=false
 frontend=false
 while IFS= read -r path; do
