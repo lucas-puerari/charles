@@ -201,7 +201,7 @@ function useItemActions(item: ItemOut) {
           onClose={() => setReplying(false)}
         >
           <Stack direction={{ xs: "column", md: "row" }} spacing={3} alignItems="stretch">
-            <Stack spacing={1.5} sx={{ flex: 1, minWidth: 0 }} component="section" aria-label="Thread and agent">
+            <Stack spacing={1.5} sx={{ flex: 1, minWidth: 0 }} component="section" aria-label="Thread and reply">
               <Typography variant="subtitle2">{typeof item.payload.page === "string" ? item.payload.page : item.title}</Typography>
               {thread.length > 0 ? (
                 <CommentThread comments={thread} />
@@ -210,13 +210,43 @@ function useItemActions(item: ItemOut) {
                   {item.title}
                 </Typography>
               )}
-              <Divider />
-              {chat.length > 0 && (
+              <TextField
+                autoFocus
+                fullWidth
+                multiline
+                minRows={8}
+                maxRows={20}
+                label="Your reply"
+                value={text}
+                onChange={(e) => setTyped(e.target.value)}
+                slotProps={{ htmlInput: { maxLength: 2000 } }}
+                helperText={`${text.length}/2000`}
+              />
+              {typed !== null && agentDraft !== null && typed !== agentDraft && (
+                <Button size="small" onClick={() => setTyped(null)} sx={{ textTransform: "none", alignSelf: "flex-start" }}>
+                  Use the agent&apos;s draft
+                </Button>
+              )}
+            </Stack>
+            <Stack
+              spacing={1.5}
+              sx={{ flex: 1, minWidth: 0, borderLeft: { md: 1 }, borderColor: { md: "divider" }, pl: { md: 3 } }}
+              component="section"
+              aria-label="Agent"
+            >
+              <Typography variant="subtitle2">Chat with the agent</Typography>
+              {chat.length > 0 ? (
                 <Stack spacing={1} role="log" aria-label="Chat with the agent">
                   {chat.map((m, i) => (
                     <ChatBubble key={i} role={m.role} text={m.text} at={m.at} plain />
                   ))}
                 </Stack>
+              ) : (
+                !busyDrafting && (
+                  <Typography variant="body2" color="text.secondary">
+                    Ask the agent for a draft, with instructions if you like; then tell it what to change.
+                  </Typography>
+                )
               )}
               {!busyDrafting && !agentDraft && item.run?.finished_at && (
                 <Typography variant="caption" color="text.secondary" role="note">
@@ -227,7 +257,7 @@ function useItemActions(item: ItemOut) {
                 <Stack spacing={0.5} role="status" aria-label="Drafting">
                   <LinearProgress />
                   <Typography variant="caption" color="text.secondary">
-                    An agent reads the page and, when the thread asks, the code; it never posts. The draft lands here.
+                    An agent reads the page and, when the thread asks, the code; it never posts. The draft lands in your reply.
                   </Typography>
                 </Stack>
               )}
@@ -243,38 +273,17 @@ function useItemActions(item: ItemOut) {
                 onChange={(e) => setFeedback(e.target.value)}
                 slotProps={{ htmlInput: { maxLength: 2000 } }}
               />
-              <Stack direction="row" spacing={1} alignItems="center">
-                <Button
-                  size="small"
-                  variant="outlined"
-                  startIcon={<AutoAwesomeOutlined />}
-                  disabled={busyDrafting || askDraft.isPending}
-                  loading={askDraft.isPending}
-                  onClick={() => askDraft.mutate()}
-                  sx={{ textTransform: "none" }}
-                >
-                  {draftLabel}
-                </Button>
-              </Stack>
-            </Stack>
-            <Stack spacing={1} sx={{ flex: 1, minWidth: 0 }} component="section" aria-label="Reply">
-              <TextField
-                autoFocus
-                fullWidth
-                multiline
-                minRows={10}
-                maxRows={24}
-                label="Your reply"
-                value={text}
-                onChange={(e) => setTyped(e.target.value)}
-                slotProps={{ htmlInput: { maxLength: 2000 } }}
-                helperText={`${text.length}/2000`}
-              />
-              {typed !== null && agentDraft !== null && typed !== agentDraft && (
-                <Button size="small" onClick={() => setTyped(null)} sx={{ textTransform: "none", alignSelf: "flex-start" }}>
-                  Use the agent&apos;s draft
-                </Button>
-              )}
+              <Button
+                size="small"
+                variant="outlined"
+                startIcon={<AutoAwesomeOutlined />}
+                disabled={busyDrafting || askDraft.isPending}
+                loading={askDraft.isPending}
+                onClick={() => askDraft.mutate()}
+                sx={{ textTransform: "none", alignSelf: "flex-start" }}
+              >
+                {draftLabel}
+              </Button>
             </Stack>
           </Stack>
         </FormDialog>
