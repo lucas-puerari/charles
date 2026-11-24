@@ -419,6 +419,27 @@ export function replyDraftOf(item: ItemOut): string | null {
   return typeof text === "string" && text.trim() ? text : null;
 }
 
+/** A message of the chat about a reply draft: your feedback, or a draft the agent saved. */
+export interface DraftMessage {
+  role: "user" | "agent";
+  text: string;
+  at: string | null;
+}
+
+/** The chat about the item's reply draft, oldest first; empty before any draft or feedback. */
+export function draftChatOf(item: ItemOut): DraftMessage[] {
+  const draft = item.payload.draft;
+  if (typeof draft !== "object" || draft === null) return [];
+  const raw = (draft as Record<string, unknown>).messages;
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((m: unknown) => {
+    if (typeof m !== "object" || m === null) return [];
+    const { role, text, at } = m as Record<string, unknown>;
+    if ((role !== "user" && role !== "agent") || typeof text !== "string") return [];
+    return [{ role, text, at: typeof at === "string" ? at : null }];
+  });
+}
+
 /** An agent is drafting a reply to the item now (its run is queued or working). */
 export function drafting(item: ItemOut): boolean {
   return item.run?.status === "queued" || item.run?.status === "running";

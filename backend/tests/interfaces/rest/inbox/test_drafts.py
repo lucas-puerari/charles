@@ -76,3 +76,42 @@ def test_a_run_saves_its_draft_on_its_item(client, database, tmp_path):
     assert client.post("/api/inbox/drafts", json={"run_id": 999, "text": "x"}).status_code == 404
     assert client.post("/api/inbox/drafts", json={"run_id": run_id, "text": ""}).status_code == 422
     assert client.post("/api/inbox/drafts", json={"run_id": run_id, "text": "x" * 2001}).status_code == 422
+
+
+def test_feedback_drafts_again_from_your_edits_and_the_chat(client, database, tmp_path):
+    allow_workspace(database, tmp_path)
+    item_id = add_item(database)
+    first = client.post(f"/api/inbox/{item_id}/draft", json={"feedback": "Agree, but ask about staleness."})
+    assert first.status_code == 202
+    assert first.json()["payload"]["draft"]["messages"][0]["text"] == "Agree, but ask about staleness."
+    run_id = first.json()["run"]["id"]
+    with database.session() as db:
+        prompt = db.get(Task, run_id).prompt
+        assert "What I want changed now, my instructions:\n  > Agree, but ask about staleness." in prompt
+        assert "Earlier drafts" not in prompt  # nothing earlier yet
+    # A second draft run waits: two runs would race to save their draft.
+    busy = client.post(f"/api/inbox/{item_id}/draft", json={"feedback": "Shorter."})
+    assert busy.status_code == 409
+    client.post("/api/inbox/drafts", json={"run_id": run_id, "text": "Store them.\nWhat about staleness?"})
+    with database.session() as db:
+        db.get(Task, run_id).status = "done"
+    again = client.post(
+        f"/api/inbox/{item_id}/draft", json={"current": "Store them, with scores.", "feedback": "Shorter."}
+    )
+    assert again.status_code == 202
+    messages = again.json()["payload"]["draft"]["messages"]
+    assert [m["role"] for m in messages] == ["user", "agent", "user"]  # the 409 left no feedback behind
+    with database.session() as db:
+        prompt = db.get(Task, again.json()["run"]["id"]).prompt
+    assert "- My feedback:\n  > Agree, but ask about staleness." in prompt
+    assert "- Your draft:\n  > Store them.\n  > What about staleness?" in prompt
+    assert "my edits included: start from it.\n  > Store them, with scores." in prompt
+    assert "- My feedback:\n  > Shorter." not in prompt  # the feedback of this round is the instruction, not history
+    assert "What I want changed now, my instructions:\n  > Shorter." in prompt
+    with database.session() as db:
+        db.get(Task, again.json()["run"]["id"]).status = "failed"
+    plain = client.post(f"/api/inbox/{item_id}/draft", json={"feedback": "   "})  # blank: drafts again, no message
+    assert plain.status_code == 202
+    assert len(plain.json()["payload"]["draft"]["messages"]) == 3
+    long = "x" * 2001
+    assert client.post(f"/api/inbox/{item_id}/draft", json={"feedback": long}).status_code == 422

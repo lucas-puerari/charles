@@ -119,6 +119,50 @@ describe("PrimaryAction", () => {
     await waitFor(() => expect(calls.at(-1)).toMatchObject({ url: "/api/inbox/4/actions/reply", body: { text: "Stored, with the ids." } }));
   });
 
+  it("chats with the agent about the draft, and sends your edits along", async () => {
+    const chat = [
+      { role: "user", text: "Agree, ask about staleness." }, // no time: just who
+      { role: "agent", text: "Store them.\nStale?", at: "2026-11-17T10:01:00Z" },
+    ];
+    const comment = (over: Partial<ItemOut> = {}) =>
+      item({ source: "notion_docs", kind: "notion_comment", actions: ["reply"], payload: { ref: "d1", draft: { text: "Store them.\nStale?", messages: chat } }, ...over });
+    const calls = mockFetch();
+    const client = testClient();
+    const view = wrap(<PrimaryAction item={comment()} onStartSession={vi.fn()} />, client);
+    fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+    const log = within(screen.getByRole("log", { name: "Chat with the agent" }));
+    expect(log.getByText("Agree, ask about staleness.")).toBeInTheDocument();
+    expect(log.getByText(/Store them\.\s+Stale\?/)).toBeInTheDocument();
+    expect(log.getByText(/^You/)).toBeInTheDocument();
+    expect(log.getByText(/^Agent/)).toBeInTheDocument();
+    // Edit the draft, then ask for a change: the feedback and your edits go to the agent.
+    fireEvent.change(screen.getByLabelText("Your reply"), { target: { value: "Store them, with scores." } });
+    fireEvent.change(screen.getByLabelText("Feedback on the draft"), { target: { value: "  Shorter.  " } });
+    fireEvent.click(screen.getByRole("button", { name: "Send feedback" }));
+    await waitFor(() =>
+      expect(calls[0]).toMatchObject({ url: "/api/inbox/4/draft", method: "POST", body: { feedback: "Shorter.", current: "Store them, with scores." } }),
+    );
+    await waitFor(() => expect(screen.getByLabelText("Feedback on the draft")).toHaveValue(""));
+    expect(screen.getByLabelText("Your reply")).toHaveValue("Store them.\nStale?"); // the next draft fills it in
+    // While the agent works, the feedback box waits.
+    view.rerender(inApp(<PrimaryAction item={comment({ run: { ...RUN, status: "running" } })} onStartSession={vi.fn()} />, client));
+    expect(screen.getByLabelText("Feedback on the draft")).toBeDisabled();
+    // Nothing edited and no feedback: it just drafts again.
+    view.rerender(inApp(<PrimaryAction item={comment({ run: { ...RUN, status: "done" } })} onStartSession={vi.fn()} />, client));
+    fireEvent.click(screen.getByRole("button", { name: "Draft again" }));
+    await waitFor(() => expect(calls.at(-1)).toMatchObject({ url: "/api/inbox/4/draft", body: {} }));
+  });
+
+  it("takes instructions before the first draft", async () => {
+    const calls = mockFetch();
+    wrap(<PrimaryAction item={item({ source: "notion_docs", kind: "notion_comment", actions: ["reply"], payload: { ref: "d1" } })} onStartSession={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+    expect(screen.queryByRole("log")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Instructions for the agent (optional)"), { target: { value: "In Italian" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send feedback" }));
+    await waitFor(() => expect(calls[0]).toMatchObject({ url: "/api/inbox/4/draft", body: { feedback: "In Italian" } }));
+  });
+
   it("falls back to the title without a thread, and ignores a blank draft", () => {
     mockFetch();
     wrap(<PrimaryAction item={item({ source: "notion_docs", kind: "notion_comment", actions: ["reply"], title: "Spec: why?", payload: { ref: "d1", thread: "?", draft: { text: " " } } })} onStartSession={vi.fn()} />);

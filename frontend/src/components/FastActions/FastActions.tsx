@@ -19,11 +19,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import NextLink from "next/link";
 import { useState, type MouseEvent, type ReactNode } from "react";
 
+import { ChatBubble } from "@/components/ChatBubble";
 import { CommentThread } from "@/components/CommentThread";
 import { api, type ItemOut } from "@/lib/api";
 import { sessionsUrl } from "@/lib/urls";
 import { ConfirmDialog, FormDialog } from "@/ui-kit";
 import {
+  draftChatOf,
   drafting,
   isBot,
   pipelineUrl,
@@ -123,12 +125,22 @@ function useItemActions(item: ItemOut) {
   const agentDraft = replyDraftOf(item);
   const text = typed ?? agentDraft ?? "";
   const thread = threadOf(item);
+  const chat = draftChatOf(item);
   const busyDrafting = drafting(item);
+  // What you tell the agent about the draft; empty, the button just drafts (again).
+  const [feedback, setFeedback] = useState("");
+  const edited = typed !== null && typed !== agentDraft && typed.trim() !== "";
   const askDraft = useMutation({
-    mutationFn: () => api.draftReply(item.id),
+    // Your edits go along: the agent drafts again from the box as you left it, not from its last draft.
+    mutationFn: () => api.draftReply(item.id, { ...(feedback.trim() && { feedback: feedback.trim() }), ...(edited && { current: typed }) }),
     meta: { success: "Drafting a reply: it shows up here when ready" },
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["inbox"] }),
+    onSuccess: () => {
+      setFeedback("");
+      setTyped(null); // the next draft fills the box; it starts from your edits
+      void queryClient.invalidateQueries({ queryKey: ["inbox"] });
+    },
   });
+  const draftLabel = feedback.trim() ? "Send feedback" : agentDraft ? "Draft again" : "Draft with agent";
   const run = useMutation({
     mutationFn: (w: Write) => api.itemAction(item.id, w.action, w.body),
     meta: { success: (_data, w) => (w as Write).done },
@@ -181,63 +193,90 @@ function useItemActions(item: ItemOut) {
         <FormDialog
           title="Reply on Notion"
           submitLabel="Send reply"
+          maxWidth="lg"
           canSubmit={text.trim() !== ""}
           submitting={run.isPending}
-          dirty={(typed ?? "").trim() !== ""}
+          dirty={(typed ?? "").trim() !== "" || feedback.trim() !== ""}
           onSubmit={() => run.mutate({ action: "reply", body: { text }, done: "Reply sent" })}
           onClose={() => setReplying(false)}
         >
-          <Typography variant="subtitle2">{typeof item.payload.page === "string" ? item.payload.page : item.title}</Typography>
-          {thread.length > 0 ? (
-            <CommentThread comments={thread} />
-          ) : (
-            <Typography variant="body2" color="text.secondary">
-              {item.title}
-            </Typography>
-          )}
-          <Stack direction="row" spacing={1} alignItems="center" sx={{ flexWrap: "wrap" }}>
-            <Button
-              size="small"
-              variant="outlined"
-              startIcon={<AutoAwesomeOutlined />}
-              disabled={busyDrafting || askDraft.isPending}
-              loading={askDraft.isPending}
-              onClick={() => askDraft.mutate()}
-              sx={{ textTransform: "none" }}
-            >
-              {agentDraft ? "Draft again" : "Draft with agent"}
-            </Button>
-            {typed !== null && agentDraft !== null && typed !== agentDraft && (
-              <Button size="small" onClick={() => setTyped(null)} sx={{ textTransform: "none" }}>
-                Use the agent&apos;s draft
-              </Button>
-            )}
-          </Stack>
-          {!busyDrafting && !agentDraft && item.run?.finished_at && (
-            <Typography variant="caption" color="text.secondary" role="note">
-              The agent&apos;s last run ended without a draft{item.run.result ? `: ${item.run.result.slice(-300)}` : "."}
-            </Typography>
-          )}
-          {busyDrafting && (
-            <Stack spacing={0.5} role="status" aria-label="Drafting">
-              <LinearProgress />
-              <Typography variant="caption" color="text.secondary">
-                An agent reads the page and, when the thread asks, the code; it never posts. The draft lands here.
-              </Typography>
+          <Stack direction={{ xs: "column", md: "row" }} spacing={3} alignItems="stretch">
+            <Stack spacing={1.5} sx={{ flex: 1, minWidth: 0 }} component="section" aria-label="Thread and agent">
+              <Typography variant="subtitle2">{typeof item.payload.page === "string" ? item.payload.page : item.title}</Typography>
+              {thread.length > 0 ? (
+                <CommentThread comments={thread} />
+              ) : (
+                <Typography variant="body2" color="text.secondary">
+                  {item.title}
+                </Typography>
+              )}
+              <Divider />
+              {chat.length > 0 && (
+                <Stack spacing={1} role="log" aria-label="Chat with the agent">
+                  {chat.map((m, i) => (
+                    <ChatBubble key={i} role={m.role} text={m.text} at={m.at} plain />
+                  ))}
+                </Stack>
+              )}
+              {!busyDrafting && !agentDraft && item.run?.finished_at && (
+                <Typography variant="caption" color="text.secondary" role="note">
+                  The agent&apos;s last run ended without a draft{item.run.result ? `: ${item.run.result.slice(-300)}` : "."}
+                </Typography>
+              )}
+              {busyDrafting && (
+                <Stack spacing={0.5} role="status" aria-label="Drafting">
+                  <LinearProgress />
+                  <Typography variant="caption" color="text.secondary">
+                    An agent reads the page and, when the thread asks, the code; it never posts. The draft lands here.
+                  </Typography>
+                </Stack>
+              )}
+              <TextField
+                fullWidth
+                multiline
+                minRows={2}
+                maxRows={8}
+                size="small"
+                label={agentDraft ? "Feedback on the draft" : "Instructions for the agent (optional)"}
+                value={feedback}
+                disabled={busyDrafting}
+                onChange={(e) => setFeedback(e.target.value)}
+                slotProps={{ htmlInput: { maxLength: 2000 } }}
+              />
+              <Stack direction="row" spacing={1} alignItems="center">
+                <Button
+                  size="small"
+                  variant="outlined"
+                  startIcon={<AutoAwesomeOutlined />}
+                  disabled={busyDrafting || askDraft.isPending}
+                  loading={askDraft.isPending}
+                  onClick={() => askDraft.mutate()}
+                  sx={{ textTransform: "none" }}
+                >
+                  {draftLabel}
+                </Button>
+              </Stack>
             </Stack>
-          )}
-          <TextField
-            autoFocus
-            fullWidth
-            multiline
-            minRows={3}
-            maxRows={14}
-            label="Your reply"
-            value={text}
-            onChange={(e) => setTyped(e.target.value)}
-            slotProps={{ htmlInput: { maxLength: 2000 } }}
-            helperText={`${text.length}/2000`}
-          />
+            <Stack spacing={1} sx={{ flex: 1, minWidth: 0 }} component="section" aria-label="Reply">
+              <TextField
+                autoFocus
+                fullWidth
+                multiline
+                minRows={10}
+                maxRows={24}
+                label="Your reply"
+                value={text}
+                onChange={(e) => setTyped(e.target.value)}
+                slotProps={{ htmlInput: { maxLength: 2000 } }}
+                helperText={`${text.length}/2000`}
+              />
+              {typed !== null && agentDraft !== null && typed !== agentDraft && (
+                <Button size="small" onClick={() => setTyped(null)} sx={{ textTransform: "none", alignSelf: "flex-start" }}>
+                  Use the agent&apos;s draft
+                </Button>
+              )}
+            </Stack>
+          </Stack>
         </FormDialog>
       )}
     </span>

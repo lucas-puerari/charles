@@ -6,6 +6,7 @@ from charles.core.registry import command_handler
 from charles.integrations import ratelimit
 from charles.integrations import registry
 from charles.integrations.adapter import ItemRef
+from charles.modules.inbox.domain.commands import AskItemRedraft
 from charles.modules.inbox.domain.commands import DismissItem
 from charles.modules.inbox.domain.commands import MarkItemsSeen
 from charles.modules.inbox.domain.commands import ReconcileItems
@@ -94,7 +95,15 @@ def mark_items_seen(cmd: MarkItemsSeen, inbox_uow: InboxUnitOfWork) -> None:
 def save_item_draft(cmd: SaveItemDraft, inbox_uow: InboxUnitOfWork) -> None:
     """Keep the drafted reply on the item; saving again replaces it."""
     with inbox_uow:
-        _get(inbox_uow, cmd.item_id).save_draft(cmd.text, cmd.run_id)
+        _get(inbox_uow, cmd.item_id).save_draft(cmd.text, cmd.run_id, now())
+        inbox_uow.commit()
+
+
+@command_handler(AskItemRedraft)
+def ask_item_redraft(cmd: AskItemRedraft, inbox_uow: InboxUnitOfWork) -> None:
+    """Keep your feedback in the draft's chat."""
+    with inbox_uow:
+        _get(inbox_uow, cmd.item_id).ask_redraft(cmd.feedback, now())
         inbox_uow.commit()
 
 

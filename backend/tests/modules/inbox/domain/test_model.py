@@ -169,15 +169,54 @@ def test_a_draft_lasts_while_the_thread_does_not_move():
     thread = {"updated_at": "2026-11-17T10:00:00Z", "thread": [{"author": "Ana", "at": None, "text": "why?"}]}
     comment = reported(kind="notion_comment", ref="d1", payload=thread)
     item = AttentionItem.report(provider_id=7, source="notion_docs", reported=comment, at=AT)
-    item.save_draft("  Because of X.  ", run_id=4)
-    assert item.payload["draft"] == {"text": "Because of X.", "run_id": 4, "for": "2026-11-17T10:00:00Z"}
+    item.save_draft("  Because of X.  ", run_id=4, at=AT)
+    agent = {"role": "agent", "text": "Because of X.", "at": AT.isoformat(), "run_id": 4}
+    assert item.payload["draft"] == {
+        "text": "Because of X.",
+        "run_id": 4,
+        "for": "2026-11-17T10:00:00Z",
+        "messages": [agent],
+    }
     item.refresh(comment, LATER)  # the same thread, polled again
     assert item.payload["draft"]["text"] == "Because of X."
+    assert item.draft_messages() == [agent]  # the chat survives the poll too
     item.refresh(
         reported(kind="notion_comment", ref="d1", payload={**thread, "updated_at": "2026-11-17T11:00:00Z"}), LATER
     )
     assert "draft" not in item.payload  # a new comment: the draft no longer answers the thread
+    assert item.draft_messages() == []
     with pytest.raises(DomainValidationError):
-        item.save_draft("   ", run_id=4)
+        item.save_draft("   ", run_id=4, at=AT)
     with pytest.raises(DomainValidationError):
-        item.save_draft("x" * 2001, run_id=4)
+        item.save_draft("x" * 2001, run_id=4, at=AT)
+
+
+def test_feedback_and_each_draft_make_the_draft_chat():
+    comment = reported(kind="notion_comment", ref="d1", payload={"updated_at": "2026-11-17T10:00:00Z"})
+    item = AttentionItem.report(provider_id=7, source="notion_docs", reported=comment, at=AT)
+    item.ask_redraft("  Answer in Italian.  ", at=AT)  # instructions before any draft
+    assert item.payload["draft"] == {
+        "messages": [{"role": "user", "text": "Answer in Italian.", "at": AT.isoformat()}],
+        "for": "2026-11-17T10:00:00Z",
+    }
+    item.refresh(comment, LATER)
+    assert len(item.draft_messages()) == 1  # your feedback survives a poll of the same thread
+    item.save_draft("Prima bozza.", run_id=4, at=AT)
+    item.save_draft("Prima bozza, rivista.", run_id=4, at=LATER)  # the same run saved again: it replaces its own
+    item.ask_redraft("Shorter.", at=LATER)
+    item.save_draft("Breve.", run_id=5, at=LATER)
+    assert [(m["role"], m["text"]) for m in item.draft_messages()] == [
+        ("user", "Answer in Italian."),
+        ("agent", "Prima bozza, rivista."),
+        ("user", "Shorter."),
+        ("agent", "Breve."),
+    ]
+    assert (item.payload["draft"]["text"], item.payload["draft"]["run_id"]) == ("Breve.", 5)
+    with pytest.raises(DomainValidationError):
+        item.ask_redraft("  ", at=AT)
+    with pytest.raises(DomainValidationError):
+        item.ask_redraft("x" * 2001, at=AT)
+    item.payload["draft"] = {"messages": "not a list"}
+    assert item.draft_messages() == []
+    item.payload["draft"] = {"messages": ["not a message", {"role": "user", "text": "kept"}]}
+    assert item.draft_messages() == [{"role": "user", "text": "kept"}]

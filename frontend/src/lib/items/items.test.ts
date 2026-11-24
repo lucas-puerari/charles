@@ -1,5 +1,6 @@
 import type { ItemOut } from "@/lib/api";
 import {
+  draftChatOf,
   drafting,
   replyDraftOf,
   threadOf,
@@ -366,5 +367,16 @@ describe("comment threads and drafted replies", () => {
     expect(replyDraftOf(item({ payload: { draft: true } }))).toBeNull(); // a merge request's draft flag
     expect(replyDraftOf(item({ payload: { draft: null } }))).toBeNull();
     expect(drafting(item({ run: null }))).toBe(false);
+  });
+
+  it("reads the chat about a draft, skipping what is not a message", () => {
+    const messages = [null, { role: "charles", text: "x" }, { role: "user", text: 4 }, { role: "user", text: "Shorter." }, { role: "agent", text: "Ok.", at: "t" }];
+    expect(draftChatOf(item({ payload: { draft: { messages } } }))).toEqual([
+      { role: "user", text: "Shorter.", at: null },
+      { role: "agent", text: "Ok.", at: "t" },
+    ]);
+    expect(draftChatOf(item({ payload: { draft: { messages: "?" } } }))).toEqual([]);
+    expect(draftChatOf(item({ payload: { draft: true } }))).toEqual([]);
+    expect(draftChatOf(item({ payload: {} }))).toEqual([]);
   });
 });

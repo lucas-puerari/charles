@@ -63,6 +63,13 @@ class DraftIn(BaseModel):
     text: str = Field(min_length=1, max_length=DRAFT_MAX)
 
 
+class RedraftIn(BaseModel):
+    """Draft again: ``current`` is the reply box as you left it (your edits included), ``feedback`` what to change."""
+
+    current: str | None = Field(default=None, max_length=DRAFT_MAX)
+    feedback: str | None = Field(default=None, max_length=DRAFT_MAX)
+
+
 class SnoozeIn(BaseModel):
     """Hide an item until ``until``, or for ``hours`` (default 4) when no time is given."""
 

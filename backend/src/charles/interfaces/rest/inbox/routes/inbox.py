@@ -23,11 +23,13 @@ from charles.interfaces.rest.inbox.schemas.inbox import ActionIn
 from charles.interfaces.rest.inbox.schemas.inbox import DraftIn
 from charles.interfaces.rest.inbox.schemas.inbox import Inbox
 from charles.interfaces.rest.inbox.schemas.inbox import ItemOut
+from charles.interfaces.rest.inbox.schemas.inbox import RedraftIn
 from charles.interfaces.rest.inbox.schemas.inbox import SeenIn
 from charles.interfaces.rest.inbox.schemas.inbox import SnoozeIn
 from charles.interfaces.rest.runs.schemas.run import run_out
 from charles.interfaces.rest.sessions.schemas.sessions import to_out
 from charles.modules.inbox import views
+from charles.modules.inbox.domain.commands import AskItemRedraft
 from charles.modules.inbox.domain.commands import DismissItem
 from charles.modules.inbox.domain.commands import MarkItemsSeen
 from charles.modules.inbox.domain.commands import RunItemAction
@@ -144,11 +146,18 @@ def run_action(  # ruff: ignore[too-many-arguments] - FastAPI injects each depen
 
 
 @router.post("/{item_id}/draft", status_code=status.HTTP_202_ACCEPTED)
-def draft_reply(item_id: int, database: DatabaseDep, bus: MessageBusDep) -> ItemOut:
-    """Start a read-only run that drafts a reply to the item; its draft lands on the item (``payload.draft``)."""
+def draft_reply(item_id: int, database: DatabaseDep, bus: MessageBusDep, body: RedraftIn | None = None) -> ItemOut:
+    """Start a read-only run that drafts a reply to the item; its draft lands on the item (``payload.draft``).
+
+    With ``body`` it drafts again from your edits and feedback; the feedback joins the draft's chat once the run
+    is queued. 409 while a run on the item is at work.
+    """
+    body = body or RedraftIn()
     with database.session() as session:
-        command = queue_draft_command(session, item_id)
+        command = queue_draft_command(session, item_id, current=body.current, feedback=body.feedback)
     bus.handle(command)
+    if body.feedback and body.feedback.strip():
+        bus.handle(AskItemRedraft(item_id=item_id, feedback=body.feedback))
     return _read(database, item_id)
 
 

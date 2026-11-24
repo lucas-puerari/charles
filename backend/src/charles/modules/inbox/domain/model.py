@@ -3,7 +3,8 @@
 States: ``open``, ``snoozed`` (hidden until ``snooze_until``) and ``done``. ``payload["closed_by"]`` says who
 closed a done item: ``source`` (the provider stopped reporting it) or ``user`` (dismissed in Charles).
 A dismissed item's ``payload["missing_since"]`` tracks the first consecutive poll that omitted it.
-``payload["draft"]`` is a reply an agent drafted for you; it lasts while the source reports the item unchanged.
+``payload["draft"]`` is a reply an agent drafted for you, with its chat (your feedback and each draft); it lasts
+while the source reports the item unchanged.
 """
 
 from collections.abc import Mapping
@@ -218,8 +219,24 @@ class AttentionItem(BaseAggregateRoot):
         if self.state == SNOOZED:
             self.state, self.snooze_until = OPEN, None
 
-    def save_draft(self, text: str, run_id: int | None) -> None:
-        """A reply an agent drafted (``run_id``), for the item as it is now: a change at the source drops it.
+    def draft_messages(self) -> list[dict[str, Any]]:
+        """The chat about the draft, oldest first: your feedback (``user``) and each draft the agent saved."""
+        draft = self.payload.get("draft")
+        messages = draft.get("messages") if isinstance(draft, dict) else None
+        return [m for m in messages if isinstance(m, dict)] if isinstance(messages, list) else []
+
+    def _set_draft(self, **changes: object) -> None:
+        """The draft with ``changes``, for the item as it is now: a change at the source drops it with its chat."""
+        draft = self.payload.get("draft")
+        self.payload = {
+            **self.payload,
+            "draft": {**(draft if isinstance(draft, dict) else {}), **changes, "for": self.payload.get("updated_at")},
+        }
+
+    def save_draft(self, text: str, run_id: int | None, at: datetime) -> None:
+        """A reply an agent drafted (``run_id``): it becomes the draft and a message of its chat.
+
+        A run that saves again replaces its own message: it revised its draft before you saw it.
 
         Raises:
             DomainValidationError: Blank, or longer than ``DRAFT_MAX``.
@@ -227,10 +244,22 @@ class AttentionItem(BaseAggregateRoot):
         text = text.strip()
         if not text or len(text) > DRAFT_MAX:
             raise DomainValidationError(f"A draft is 1 to {DRAFT_MAX} characters")
-        self.payload = {
-            **self.payload,
-            "draft": {"text": text, "run_id": run_id, "for": self.payload.get("updated_at")},
-        }
+        messages = self.draft_messages()
+        if messages and messages[-1].get("role") == "agent" and messages[-1].get("run_id") == run_id:
+            messages.pop()
+        messages.append({"role": "agent", "text": text, "at": at.isoformat(), "run_id": run_id})
+        self._set_draft(text=text, run_id=run_id, messages=messages)
+
+    def ask_redraft(self, feedback: str, at: datetime) -> None:
+        """Your feedback on the draft, for the next draft run: a message of the draft's chat.
+
+        Raises:
+            DomainValidationError: Blank, or longer than ``DRAFT_MAX``.
+        """
+        feedback = feedback.strip()
+        if not feedback or len(feedback) > DRAFT_MAX:
+            raise DomainValidationError(f"Feedback is 1 to {DRAFT_MAX} characters")
+        self._set_draft(messages=[*self.draft_messages(), {"role": "user", "text": feedback, "at": at.isoformat()}])
 
     def mark_seen(self, at: datetime | None) -> None:
         """Seen at ``at`` (read), or never (``None``: unread)."""

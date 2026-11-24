@@ -13,35 +13,9 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import NextLink from "next/link";
 import { useState } from "react";
 
-import { MarkdownView } from "@/ui-kit";
-import { api, type ProposalMessage, type ProposalOut } from "@/lib/api";
-import { relativeTime } from "@/lib/format";
+import { ChatBubble } from "@/components/ChatBubble";
+import { api, type ProposalOut } from "@/lib/api";
 import { sessionsUrl } from "@/lib/urls";
-
-function Bubble({ message }: { message: ProposalMessage }) {
-  const mine = message.role === "user";
-  return (
-    <Stack alignItems={mine ? "flex-end" : "flex-start"}>
-      <Box
-        sx={{
-          maxWidth: "90%",
-          px: 1.5,
-          py: 1,
-          borderRadius: 2,
-          bgcolor: mine ? "primary.main" : "action.hover",
-          color: mine ? "primary.contrastText" : "text.primary",
-          whiteSpace: mine ? "pre-wrap" : undefined,
-          fontSize: 14,
-        }}
-      >
-        {mine ? message.text : <MarkdownView source={message.text} />}
-      </Box>
-      <Typography variant="caption" color="text.secondary" sx={{ mt: 0.25 }}>
-        {mine ? "You" : message.role === "charles" ? "Charles" : "Agent"} · {relativeTime(message.at)}
-      </Typography>
-    </Stack>
-  );
-}
 
 /**
  * A decision an agent left to you: why, the options it proposes (the recommended one marked, each with what it
@@ -134,7 +108,7 @@ export function ProposalChat({
         {proposal.messages.length > 0 && (
           <Stack spacing={1} sx={{ pt: 0.5 }}>
             {proposal.messages.map((m, index) => (
-              <Bubble key={index} message={m} />
+              <ChatBubble key={index} role={m.role} text={m.text} at={m.at} />
             ))}
           </Stack>
         )}

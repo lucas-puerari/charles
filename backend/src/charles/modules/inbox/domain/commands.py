@@ -69,6 +69,14 @@ class SaveItemDraft(Command):
 
 
 @dataclass(frozen=True)
+class AskItemRedraft(Command):
+    """Your feedback on the item's draft, kept in the draft's chat for the run that drafts again."""
+
+    item_id: int
+    feedback: str = field(repr=False)
+
+
+@dataclass(frozen=True)
 class RunItemAction(Command):
     """Approve, merge, rebase, retry, change a status or reply, through the provider's CLI, as you.
 
