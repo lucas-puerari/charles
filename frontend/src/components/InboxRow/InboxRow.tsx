@@ -295,6 +295,8 @@ export interface InboxColumn {
   key: string;
   header: string;
   width: number;
+  /** Icon-only columns are centered, so the icon sits under its header and apart from the next column. */
+  align?: "center";
   hide?: { display: Record<string, string> };
   render: (item: ItemOut, ctx: { onStartSession: (item: ItemOut) => void }) => ReactNode;
 }
@@ -310,7 +312,7 @@ export interface InboxColumn {
  */
 export const TAB_COLUMNS: Record<InboxTab, InboxColumn[]> = {
   tasks: [
-    { key: "priority", header: "Priority", width: 64, hide: HIDE_SM, render: (i) => <Priority item={i} /> },
+    { key: "priority", header: "Priority", width: 80, align: "center", hide: HIDE_SM, render: (i) => <Priority item={i} /> },
     { key: "epic", header: "Epic", width: 150, hide: HIDE_MD, render: (i) => <Muted title={epicOf(i) ?? undefined}>{epicOf(i) ?? "-"}</Muted> },
     {
       key: "estimate",
@@ -351,7 +353,7 @@ export const TAB_COLUMNS: Record<InboxTab, InboxColumn[]> = {
         return <Muted>{files === null ? "-" : `${files >= 1000 ? "1000+" : files} file${files === 1 ? "" : "s"}`}</Muted>;
       },
     },
-    { key: "ci", header: "CI/CD", width: 60, hide: HIDE_SM, render: (i) => <Pipeline item={i} /> },
+    { key: "ci", header: "CI/CD", width: 64, align: "center", hide: HIDE_SM, render: (i) => <Pipeline item={i} /> },
     { key: "threads", header: "Threads", width: 80, hide: HIDE_SM, render: (i) => <Threads item={i} /> },
     { key: "approvals", header: "Approvals", width: 100, hide: HIDE_SM, render: (i) => <Approvals item={i} /> },
   ],
@@ -386,7 +388,7 @@ export function InboxHead({ tab }: { tab: InboxTab }) {
       {/* The title takes whatever the fixed columns leave. */}
       <TableCell sx={{ ...head, width: "100%" }}>{TAB_HEAD[tab]}</TableCell>
       {TAB_COLUMNS[tab].map((c) => (
-        <TableCell key={c.key} sx={{ ...head, ...c.hide, ...fixed(c.width), px: COLUMN_PX }}>
+        <TableCell key={c.key} align={c.align} sx={{ ...head, ...c.hide, ...fixed(c.width), px: COLUMN_PX }}>
           {c.header}
         </TableCell>
       ))}
@@ -472,7 +474,7 @@ export function InboxRow({ item, tab, active, checked, onOpen, onCheck, onUnsnoo
         </Typography>
       </TableCell>
       {TAB_COLUMNS[tab].map((c) => (
-        <TableCell key={c.key} sx={{ ...c.hide, ...fixed(c.width), px: COLUMN_PX, whiteSpace: "nowrap", overflow: "hidden" }}>
+        <TableCell key={c.key} align={c.align} sx={{ ...c.hide, ...fixed(c.width), px: COLUMN_PX, whiteSpace: "nowrap", overflow: "hidden" }}>
           {c.render(item, { onStartSession: handlers.onStartSession })}
         </TableCell>
       ))}
