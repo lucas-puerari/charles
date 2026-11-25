@@ -10,6 +10,7 @@ import { useState, type ReactNode } from "react";
 
 import { AgentCliCards } from "@/components/AgentCliCards";
 import { AppearanceSettings } from "@/components/AppearanceSettings";
+import { EditorSettings } from "@/components/EditorSettings";
 import { ProfileSettings } from "@/components/ProfileSettings";
 import { ProviderCard } from "@/components/ProviderCard";
 import { GitSettings } from "@/components/GitSettings";
@@ -88,6 +89,7 @@ export default function SettingsPage() {
           <WorkspaceSettings />
           <TerminalSettings />
           <GitSettings />
+          <EditorSettings />
         </CardGrid>
       </Box>
       <Box role="tabpanel" id="settings-panel-clis" aria-labelledby="settings-tab-clis" hidden={tab !== "clis"}>

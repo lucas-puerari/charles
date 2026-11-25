@@ -31,6 +31,7 @@ import {
   SearchField,
   SidePanel,
 } from "@/ui-kit";
+import { LocalPath } from "@/components/LocalPath";
 import { api, type ConversationEntry, type ConversationPage, type SessionOut } from "@/lib/api";
 import {
   formatCost,
@@ -759,7 +760,7 @@ function SessionFacts({ session }: { session: SessionOut }) {
       <CardSection title="Session">
         <FactList
           facts={[
-            { label: "Project", value: session.project_dir ?? "-" },
+            { label: "Project", value: <LocalPath path={session.project_dir}>{session.project_dir ?? "-"}</LocalPath> },
             { label: "CLI", value: session.cli },
             { label: "Model", value: modelName(session.model) },
             { label: "Status", value: session.status },
@@ -975,7 +976,12 @@ export function ConversationDrawer({
       onClose={onClose}
       onClosing={() => setClosing(true)}
       icon={<TerminalOutlined fontSize="small" />}
-      overline={`${session.cli} · ${modelName(session.model)} · ${shortPath(session.project_dir)}`}
+      overline={
+        <>
+          {session.cli} · {modelName(session.model)} ·{" "}
+          <LocalPath path={session.project_dir}>{shortPath(session.project_dir)}</LocalPath>
+        </>
+      }
       title={sessionName(session).text}
       chips={
         <>

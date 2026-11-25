@@ -121,6 +121,22 @@ export interface TerminalStatus {
   terminals: number;
 }
 
+/** A code editor Charles knows; ``path``: its command or macOS app, when installed. */
+export interface EditorOut {
+  key: string;
+  name: string;
+  cli: string;
+  installed: boolean;
+  path: string | null;
+}
+
+/** The editor local folders open in: ``ready`` when one is picked and installed. */
+export interface EditorStatus {
+  selected: string | null;
+  ready: boolean;
+  editors: EditorOut[];
+}
+
 /** git on this machine: runs of a git project work in their own worktree. */
 export interface GitStatus {
   installed: boolean;
@@ -458,6 +474,9 @@ export const api = {
   sessionScreen: (id: number) => getJson<SessionScreen>(`/api/sessions/${id}/screen`),
   terminalStatus: () => getJson<TerminalStatus>("/api/terminal"),
   gitStatus: () => getJson<GitStatus>("/api/git"),
+  editor: () => getJson<EditorStatus>("/api/editor"),
+  setEditor: (editor: string | null) => requestJson<EditorStatus>("PUT", "/api/editor", { editor }),
+  openInEditor: (path: string) => requestJson<undefined>("POST", "/api/editor/open", { path }),
   inbox: () => getJson<InboxOut>("/api/inbox"),
   itemDone: (id: number) => requestJson<ItemOut>("POST", `/api/inbox/${id}/done`),
   itemSnooze: (id: number, until: Date) =>

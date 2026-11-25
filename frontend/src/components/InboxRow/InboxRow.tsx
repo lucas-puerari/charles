@@ -44,6 +44,7 @@ import {
 
 import { AvatarStack } from "@/ui-kit";
 import { BrandIcon } from "@/components/BrandIcon";
+import { LocalPath } from "@/components/LocalPath";
 import { PrimaryAction, RowMenu, StatusPicker, type RowHandlers } from "@/components/FastActions";
 
 export const HIDE_MD = { display: { xs: "none", md: "table-cell" } };
@@ -202,7 +203,11 @@ export function BranchState({ item }: { item: ItemOut }) {
 export function Worktree({ item }: { item: ItemOut }) {
   const ws = useQuery({ queryKey: ["workspace"], queryFn: api.workspace });
   const repo = worktreeOf(item, ws.data?.repos ?? []);
-  return <Muted title={repo?.path}>{repo?.name ?? "-"}</Muted>;
+  return (
+    <Muted title={repo?.path}>
+      <LocalPath path={repo?.path}>{repo?.name ?? "-"}</LocalPath>
+    </Muted>
+  );
 }
 
 /** The project of a merge request without its group ("frontend"); the full path on hover. */

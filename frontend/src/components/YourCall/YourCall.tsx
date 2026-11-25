@@ -16,6 +16,7 @@ import { Fragment, useState, type ReactNode } from "react";
 
 import { CardSection, Section, SidePanel } from "@/ui-kit";
 import type { ItemOut, ProposalOut, SessionOut } from "@/lib/api";
+import { LocalPath } from "@/components/LocalPath";
 import { modelName, relativeTime, sessionName, shortPath } from "@/lib/format";
 import { groupByMr, refOf, shortRef } from "@/lib/items";
 import { sessionsUrl } from "@/lib/urls";
@@ -131,7 +132,8 @@ function SessionCall({ session, onOpen }: { session: SessionOut; onOpen: () => v
         </Link>
         <Typography variant="caption" color="text.secondary" component="div" noWrap aria-label="References">
           Session waiting for you · {session.cli}
-          {session.model ? ` · ${modelName(session.model)}` : ""} · {shortPath(session.project_dir)}
+          {session.model ? ` · ${modelName(session.model)}` : ""} ·{" "}
+          <LocalPath path={session.project_dir}>{shortPath(session.project_dir)}</LocalPath>
           {session.last_event_at ? ` · ${relativeTime(session.last_event_at)}` : ""}
         </Typography>
       </Box>

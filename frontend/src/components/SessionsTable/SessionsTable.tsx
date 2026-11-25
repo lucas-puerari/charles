@@ -11,6 +11,7 @@ import { SourceChip, TriggerChip } from "@/components/Conversation";
 import { ReadOnlyChip } from "@/components/SessionControls";
 
 import type { ScheduleOut, SessionOut } from "@/lib/api";
+import { LocalPath } from "@/components/LocalPath";
 import { modelName, relativeTime, sessionName, shortPath } from "@/lib/format";
 import { optionsFrom, type FilterDef } from "@/lib/query";
 import { timingLabel } from "@/lib/schedule";
@@ -142,7 +143,7 @@ export function SessionsTable({
           title={s.project_dir ?? undefined}
           sx={{ display: "block", maxWidth: 200, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
         >
-          {shortPath(s.project_dir)}
+          <LocalPath path={s.project_dir}>{shortPath(s.project_dir)}</LocalPath>
         </Box>
       ),
     },

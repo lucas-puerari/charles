@@ -21,6 +21,7 @@ import Typography from "@mui/material/Typography";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { LocalPath } from "@/components/LocalPath";
 import { api } from "@/lib/api";
 
 import { CardSection, Code, Requirement, SettingsCard, readiness } from "@/ui-kit";
@@ -143,7 +144,9 @@ export function WorkspaceSettings() {
               <FolderOutlined fontSize="small" color="action" />
               <Box sx={{ flex: 1, minWidth: 0 }}>
                 <Box sx={{ wordBreak: "break-all" }}>
-                  <Code>{f}</Code>
+                  <Code>
+                    <LocalPath path={f}>{f}</LocalPath>
+                  </Code>
                 </Box>
                 <Typography variant="caption" color="text.secondary" display="block">
                   {countIn(f)} repositories

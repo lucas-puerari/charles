@@ -6,6 +6,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
 import { Providers } from "@/components/Providers";
+import { EditorProvider } from "@/components/LocalPath";
 import { Shell } from "@/components/Shell";
 import { COLOR_SCHEME_ATTRIBUTE } from "@/lib/theme";
 
@@ -22,7 +23,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <InitColorSchemeScript attribute={COLOR_SCHEME_ATTRIBUTE} />
         <AppRouterCacheProvider>
           <Providers>
-            <Shell>{children}</Shell>
+            <EditorProvider>
+              <Shell>{children}</Shell>
+            </EditorProvider>
           </Providers>
         </AppRouterCacheProvider>
       </body>

@@ -8,6 +8,7 @@ import { useState } from "react";
 import { MoreTile, Section, Tile, Tiles } from "@/ui-kit";
 import { ConversationDrawer } from "@/components/Conversation";
 import type { SessionOut } from "@/lib/api";
+import { LocalPath } from "@/components/LocalPath";
 import { modelName, relativeTime, sessionName, shortPath } from "@/lib/format";
 
 export const MAX_SHOWN = 8;
@@ -44,7 +45,7 @@ function SessionCard({ s, onOpen }: { s: SessionOut; onOpen: () => void }) {
       </Typography>
       <Typography variant="caption" color="text.secondary" noWrap component="div" title={s.project_dir ?? undefined}>
         {s.cli}
-        {s.model ? ` · ${modelName(s.model)}` : ""} · {shortPath(s.project_dir)}
+        {s.model ? ` · ${modelName(s.model)}` : ""} · <LocalPath path={s.project_dir}>{shortPath(s.project_dir)}</LocalPath>
       </Typography>
     </Tile>
   );

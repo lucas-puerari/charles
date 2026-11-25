@@ -7,6 +7,7 @@ import { requestUrl } from "@/test-utils/fetch";
 vi.mock("@/components/WorkspaceSettings", () => ({ WorkspaceSettings: () => <div>Workspace card</div> }));
 vi.mock("@/components/TerminalSettings", () => ({ TerminalSettings: () => <div>Terminal card</div> }));
 vi.mock("@/components/GitSettings", () => ({ GitSettings: () => <div>Git card</div> }));
+vi.mock("@/components/EditorSettings", () => ({ EditorSettings: () => <div>Editor card</div> }));
 vi.mock("@/components/ProfileSettings", () => ({ ProfileSettings: () => <input aria-label="Profile draft" /> }));
 vi.mock("@/components/ProviderCard", () => ({ ProviderCard: ({ p }: { p: { name: string } }) => <article>{p.name}</article> }));
 
@@ -40,6 +41,7 @@ it("shows User, App, System, CLIs and separate provider tabs, keeping drafts whe
   expect(screen.getByText("Workspace card")).toBeVisible();
   expect(screen.getByText("Terminal card")).toBeVisible();
   expect(screen.getByText("Git card")).toBeVisible();
+  expect(screen.getByText("Editor card")).toBeVisible();
   expect(screen.queryByRole("textbox", { name: "Profile draft" })).toBeNull();
   fireEvent.click(screen.getByRole("tab", { name: "CLIs" }));
   const cliPanel = screen.getByRole("tabpanel", { name: "CLIs" });
