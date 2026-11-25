@@ -4,6 +4,7 @@ import CallSplit from "@mui/icons-material/CallSplit";
 import ChatBubbleOutline from "@mui/icons-material/ChatBubbleOutline";
 import History from "@mui/icons-material/History";
 import Sync from "@mui/icons-material/Sync";
+import TaskAlt from "@mui/icons-material/TaskAlt";
 import Box from "@mui/material/Box";
 import Link from "@mui/material/Link";
 import Button from "@mui/material/Button";
@@ -107,9 +108,20 @@ export function Pipeline({ item }: { item: ItemOut }) {
   );
 }
 
-/** Unresolved review threads of a merge request; "-" when none. */
+/** Unresolved review threads of a merge request; a check when every thread is resolved; "-" when there are none. */
 export function Threads({ item }: { item: ItemOut }) {
   const threads = threadsOf(item);
+  const total = typeof item.payload.threads_total === "number" ? item.payload.threads_total : 0;
+  if (threads === 0 && total > 0) {
+    const label = total === 1 ? "The thread is resolved" : `All ${total} threads resolved`;
+    return (
+      <Tooltip title={label}>
+        <Box component="span" role="img" aria-label={label} sx={{ display: "inline-flex", color: "success.main" }}>
+          <TaskAlt sx={{ fontSize: 16 }} />
+        </Box>
+      </Tooltip>
+    );
+  }
   if (!threads) return <Muted>-</Muted>;
   return (
     <Tooltip title={`${threads} unresolved thread${threads > 1 ? "s" : ""}`}>

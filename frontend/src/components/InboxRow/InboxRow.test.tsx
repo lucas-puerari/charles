@@ -99,6 +99,18 @@ describe("InboxRow cells", () => {
     expect(screen.getByText("3")).toBeInTheDocument();
     rerender(<Threads item={mr({ threads: 0 })} />);
     expect(screen.getByText("-")).toBeInTheDocument();
+    rerender(<Threads item={mr({ threads: 0, threads_total: 0 })} />);
+    expect(screen.getByText("-")).toBeInTheDocument();
+  });
+
+  it("checks a merge request whose threads are all resolved", () => {
+    const { rerender } = render(<Threads item={mr({ threads: 0, threads_total: 4 })} />);
+    expect(screen.getByRole("img", { name: "All 4 threads resolved" })).toBeInTheDocument();
+    rerender(<Threads item={mr({ threads: 0, threads_total: 1 })} />);
+    expect(screen.getByRole("img", { name: "The thread is resolved" })).toBeInTheDocument();
+    rerender(<Threads item={mr({ threads: 2, threads_total: 4 })} />);
+    expect(screen.getByText("2")).toBeInTheDocument();
+    expect(screen.queryByRole("img")).toBeNull();
   });
 
   it.each([

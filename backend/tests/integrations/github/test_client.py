@@ -112,6 +112,7 @@ def test_fetch(monkeypatch):
         "bot": False,
         "ci": "success",
         "threads": 1,
+        "threads_total": 2,
         "head_sha": "sha1",
         "pipeline_url": "https://github.com/o/app/pull/1/checks",
         "files": 3,

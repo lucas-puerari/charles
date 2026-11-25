@@ -124,6 +124,7 @@ class GitHub:
         return {
             "ci": _CI.get(str(rollup.get("state"))) if rollup else None,
             "threads": sum(1 for t in _nodes(pr.get("reviewThreads")) if t.get("isResolved") is False),
+            "threads_total": len(_nodes(pr.get("reviewThreads"))),
             "head_sha": pr.get("headRefOid"),
             "pipeline_url": f"{pr['url']}/checks" if rollup else None,
             "files": files if type(files) is int else None,

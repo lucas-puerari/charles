@@ -142,6 +142,7 @@ class TestGitLab:
         assert (bare.title, bare.payload["page"]) == ("Mention", "#2")
         by_ref = {f.ref: f.payload for f in found}
         assert (by_ref["grp/app!1"]["ci"], by_ref["grp/app!1"]["threads"]) == ("success", 1)
+        assert by_ref["grp/app!1"]["threads_total"] == 2  # resolved + unresolved, not the chatter
         assert (by_ref["grp/app!1"]["you_approved"], by_ref["grp/app!1"]["bot"]) == (False, False)
         assert (by_ref["grp/app!10"]["you_approved"], by_ref["grp/app!10"]["bot"]) == (True, True)
         assert (by_ref["grp/app!3"]["ci"], by_ref["grp/app!3"]["threads"]) == ("failed", 2)

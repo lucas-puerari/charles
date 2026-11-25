@@ -143,11 +143,13 @@ class GitLab:
         open_threads = sum(
             1 for d in discussions if any(n.get("resolvable") and not n.get("resolved") for n in d.get("notes") or [])
         )
+        all_threads = sum(1 for d in discussions if any(n.get("resolvable") for n in d.get("notes") or []))
         pipeline = detail.get("head_pipeline") or {}
         changes = str(detail.get("changes_count") or "").rstrip("+")
         return {
             "ci": ci_status(pipeline.get("status")),
             "threads": open_threads,
+            "threads_total": all_threads,  # resolvable ones: all resolved when > 0 and ``threads`` is 0
             "pipeline_id": pipeline.get("id"),
             "pipeline_url": pipeline.get("web_url"),
             "files": int(changes) if changes.isdigit() else None,
