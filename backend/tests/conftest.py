@@ -13,7 +13,7 @@ from charles.database.orm.mappers import start_mappers
 from charles.integrations.agent_cli import launcher
 from charles.integrations.base import Found
 from charles.integrations.base import ProviderError
-from charles.integrations.terminal import tmux
+from charles.integrations.tmux import client as tmux
 from charles.interfaces.rest.app import create_app
 from tests.utils.settings import allow_folders
 

@@ -14,7 +14,7 @@ from charles.app.settings import Settings
 from charles.app.settings import get_settings
 from charles.integrations.agent_cli.launcher import RUN_ENV
 from charles.integrations.agent_cli.launcher import RUN_TEMPLATES
-from charles.integrations.terminal import tmux
+from charles.integrations.tmux import client as tmux
 from charles.interfaces.cli.client import Client
 from charles.interfaces.cli.client import PlatformError
 

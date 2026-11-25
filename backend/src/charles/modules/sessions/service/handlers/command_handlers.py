@@ -8,7 +8,7 @@ from charles.core.exceptions import InvalidOperationError
 from charles.core.exceptions import NotFoundError
 from charles.core.registry import command_handler
 from charles.integrations.agent_cli.keys import choice_keys
-from charles.integrations.terminal import tmux
+from charles.integrations.tmux import client as tmux
 from charles.modules.sessions.domain.commands import ApplySessionDelta
 from charles.modules.sessions.domain.commands import ApplySessionTotals
 from charles.modules.sessions.domain.commands import CloseSessionTerminal

@@ -16,7 +16,7 @@ import subprocess  # ruff: ignore[suspicious-subprocess-import]
 from typing import Any
 
 from charles.core.messagebus import MessageBus
-from charles.integrations.terminal import tmux
+from charles.integrations.tmux import client as tmux
 from charles.modules.sessions.domain.commands import MarkLive
 from charles.modules.sessions.domain.model import LiveSession
 

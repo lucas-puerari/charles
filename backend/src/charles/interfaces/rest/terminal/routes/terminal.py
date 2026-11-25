@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter
 
-from charles.integrations.terminal import tmux
+from charles.integrations.tmux import client as tmux
 from charles.interfaces.rest.terminal.schemas.terminal import TerminalStatusOut
 
 router = APIRouter()

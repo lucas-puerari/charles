@@ -16,7 +16,7 @@ from charles.app.sync import sync_due
 from charles.database.engine import Database
 from charles.integrations.base import Detector
 from charles.integrations.base import Factory
-from charles.integrations.terminal import tmux
+from charles.integrations.tmux import client as tmux
 from charles.modules.proposals.domain.commands import SettleProposals
 from charles.modules.sessions.domain.commands import MarkLive
 from charles.modules.sessions.service.ingest import claude_code

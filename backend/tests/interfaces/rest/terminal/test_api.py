@@ -1,4 +1,4 @@
-from charles.integrations.terminal import tmux
+from charles.integrations.tmux import client as tmux
 from charles.interfaces.rest.terminal.routes import terminal
 
 

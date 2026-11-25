@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from charles.integrations.terminal import tmux
+from charles.integrations.tmux import client as tmux
 
 PANES = tmux.panes
 AVAILABLE = tmux.available

@@ -11,7 +11,7 @@ import pytest
 from charles.app.bootstrap import bootstrap
 from charles.core import clock
 from charles.integrations.agent_cli import launcher
-from charles.integrations.terminal import tmux
+from charles.integrations.tmux import client as tmux
 from charles.modules.tasks.domain.model import Task
 from charles.modules.tasks.service import runner as runner_module
 from charles.modules.tasks.service.runner import CLOSED

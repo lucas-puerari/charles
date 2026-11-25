@@ -20,7 +20,7 @@ from charles.app.settings import Settings
 from charles.core.exceptions import InvalidOperationError
 from charles.core.exceptions import NotFoundError
 from charles.integrations.agent_cli.keys import screen_options
-from charles.integrations.terminal import tmux
+from charles.integrations.tmux import client as tmux
 from charles.interfaces.rest.sessions.schemas.sessions import ConversationEntry
 from charles.interfaces.rest.sessions.schemas.sessions import ConversationPage
 from charles.interfaces.rest.sessions.schemas.sessions import ScreenOptionOut

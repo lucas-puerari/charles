@@ -1,6 +1,6 @@
 """The runner: starts queued runs in Charles' terminal, at most ``limit`` at a time, and follows them.
 
-A run is the CLI's own TUI in a tmux session (``charles.integrations.terminal.tmux``): the user can answer it from
+A run is the CLI's own TUI in a tmux session (``charles.integrations.tmux``): the user can answer it from
 the console or attach to it, and the run ends when its turn does. The session goes back to idle after working, read
 through ``SessionProbe`` (the sessions module, wired by the worker), and Charles closes it then; one stopped on a
 question stays open for an answer. Charles needs tmux: without it a run fails to start.
@@ -27,7 +27,7 @@ from charles.core.messagebus import MessageBus
 from charles.database.engine import Database
 from charles.integrations.agent_cli import launcher
 from charles.integrations.git import worktree
-from charles.integrations.terminal import tmux
+from charles.integrations.tmux import client as tmux
 from charles.modules.tasks.domain.commands import FinishRun
 from charles.modules.tasks.domain.commands import NoteRun
 from charles.modules.tasks.domain.commands import ReconcileOrphans

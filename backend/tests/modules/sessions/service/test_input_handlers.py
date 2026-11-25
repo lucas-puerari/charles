@@ -5,7 +5,7 @@ import pytest
 from charles.core.exceptions import DomainValidationError
 from charles.core.exceptions import InvalidOperationError
 from charles.core.exceptions import NotFoundError
-from charles.integrations.terminal import tmux
+from charles.integrations.tmux import client as tmux
 from charles.modules.sessions.domain.commands import CloseSessionTerminal
 from charles.modules.sessions.domain.commands import SendSessionInput
 from charles.modules.sessions.domain.model import AgentSession

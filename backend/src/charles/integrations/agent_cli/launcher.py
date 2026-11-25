@@ -10,7 +10,7 @@ import subprocess  # ruff: ignore[suspicious-subprocess-import]
 
 PROMPT, SESSION_ID, RUN_ID = "<prompt>", "<session_id>", "<run_id>"
 
-# Invocation per CLI: the CLI's own TUI in a terminal Charles can type into (``charles.integrations.terminal``),
+# Invocation per CLI: the CLI's own TUI in a terminal Charles can type into (``charles.integrations.tmux``),
 # given the prompt as its first message. opencode's TUI takes the prompt as a flag value: written as one
 # ``--prompt=<prompt>`` argument, a prompt that starts with ``-`` is still read as the value.
 # claude runs in auto mode: its classifier approves safe actions itself; an agent's allowed tools
