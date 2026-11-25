@@ -89,6 +89,16 @@ describe("theme", () => {
     });
   });
 
+  it("pads a multiline field's textarea, so its scrollbar sits against the border", () => {
+    const overrides = theme.components?.MuiOutlinedInput?.styleOverrides as {
+      multiline: Record<string, unknown>;
+      inputMultiline: (p: { ownerState: { size?: string } }) => Record<string, unknown>;
+    };
+    expect(overrides.multiline).toEqual({ padding: 0 });
+    expect(overrides.inputMultiline({ ownerState: {} })).toEqual({ padding: "16.5px 14px" });
+    expect(overrides.inputMultiline({ ownerState: { size: "small" } })).toEqual({ padding: "8.5px 14px" });
+  });
+
   it("sets table headers and list subheaders as small monospace labels", () => {
     const { text, action } = css.vars.palette;
     const label = { fontFamily: FONT_MONO, fontSize: 11, textTransform: "uppercase" };

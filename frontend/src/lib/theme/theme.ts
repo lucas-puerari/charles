@@ -185,6 +185,9 @@ export const theme = createTheme({
           "&:hover:not(.Mui-focused):not(.Mui-error) .MuiOutlinedInput-notchedOutline": { borderColor: theme.vars.palette.text.secondary },
           "&.Mui-focused .MuiOutlinedInput-notchedOutline": { borderWidth: 1 },
         }),
+        // MUI pads a multiline field's box, not its textarea: the scrollbar then sits inset. Pad the textarea instead.
+        multiline: { padding: 0 },
+        inputMultiline: ({ ownerState }) => ({ padding: ownerState.size === "small" ? "8.5px 14px" : "16.5px 14px" }),
       },
     },
     MuiAlert: { styleOverrides: { root: { borderRadius: 4 } } },
