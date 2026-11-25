@@ -244,7 +244,7 @@ describe("InboxList one row per merge request", () => {
     ], [], onStartSession);
     expect(screen.getAllByRole("row", { name: /^Open feat: one MR/ })).toHaveLength(1);
     expect(within(row("feat: one MR")).getByText("Draft")).toBeInTheDocument();
-    expect(within(row("feat: one MR")).queryByText(/You ·/)).toBeNull();
+    expect(within(row("feat: one MR")).getByText(/You ·/)).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /Code/ })).toHaveTextContent("Code1");
     fireEvent.click(within(row("feat: one MR")).getByRole("button", { name: "More actions" }));
     fireEvent.click(screen.getByText("Start a session: Resolve conflicts"));

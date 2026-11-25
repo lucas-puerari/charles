@@ -445,8 +445,7 @@ export function InboxRow({ item, tab, active, checked, onOpen, onCheck, onUnsnoo
         </Typography>
         {/* Who and when (a snoozed item: when it comes back); a task also its sprint and merge requests. */}
         <Typography variant="caption" color="text.secondary" noWrap component="div">
-          {/* "You" would repeat the section ("As author") on every row. */}
-          {author && author !== "You" && `${author} · `}
+          {author && `${author} · `}
           <Tooltip title={snoozed ? "Back then" : new Date(itemTime(item)).toLocaleString()}>
             <span>{snoozed ? `Back ${snoozedUntil(item)}` : relativeTime(itemTime(item))}</span>
           </Tooltip>

@@ -223,8 +223,8 @@ describe("InboxRow", () => {
     expect(screen.getByRole("checkbox", { name: "Select Fix login" })).toBeChecked();
     await waitFor(() => expect(columns("code")).toEqual(["v2", "v2-login", "fix/login", "1000+ files", "✗", "2", "-"]));
     expect(within(row).getByText("v2-login")).toHaveAttribute("title", "/w/v2-login");
-    // Your own MR: no "You ·" before the time.
-    expect(within(row).queryByText(/You ·/)).toBeNull();
+    // Your own MR: "You" before the time, like any author.
+    expect(within(row).getByText(/You ·/)).toBeInTheDocument();
     fireEvent.click(within(row).getByRole("button", { name: "Fix pipeline" }));
     expect(onStartSession).toHaveBeenCalledTimes(1);
   });
