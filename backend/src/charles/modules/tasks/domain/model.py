@@ -17,6 +17,8 @@ from charles.modules.tasks.domain.events import RunFinished
 from charles.modules.tasks.domain.events import RunStarted
 
 RESULT_MAX = 2000
+# How Claude Code reports a request that failed, in place of the rest of its answer.
+API_ERROR = "API Error: "
 TITLE_MAX = 300
 
 
@@ -255,17 +257,25 @@ class Task(BaseAggregateRoot):
         self.updated_at = at
 
     def finish(self, *, exit_code: int, output: str | None, at: datetime, note: str | None = None) -> None:
-        """Its process ended: done on exit code 0, failed otherwise.
+        """Its process ended: done on exit code 0, failed otherwise or when its answer ends on an API error.
 
-        The tail of the output, then ``note``, is its result; the output goes to the proposal it continued.
+        A CLI whose request failed (the computer slept, the API was overloaded) still exits 0, with the error as
+        its last line. The tail of the output, then ``note``, is its result; the output goes to the proposal it
+        continued.
         """
-        ok = exit_code == 0
+        ok = exit_code == 0 and not _ends_on_api_error(output)
         result = f"{output}\n\n{note}" if note else output
         self.exit_code, self.pid = exit_code, None
         self.status = "done" if ok else "failed"
         self.result = (result or "")[-RESULT_MAX:] or None
         self.finished_at = self.updated_at = at
         self.events.append(RunFinished(run_id=self.id, ok=ok, proposal_id=self.proposal_id, output=output))
+
+
+def _ends_on_api_error(output: str | None) -> bool:
+    """The answer's last line is the CLI's report of a failed request (``API Error: ...``)."""
+    lines = (output or "").strip().splitlines()
+    return bool(lines) and API_ERROR in lines[-1]
 
 
 @dataclass

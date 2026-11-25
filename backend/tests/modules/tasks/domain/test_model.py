@@ -127,6 +127,16 @@ class TestStates:
             RunFinished(run_id=7, ok=False, output=""),
         ]
 
+    def test_an_answer_ending_on_an_api_error_fails(self):
+        slept = "I'll wait for it. API Error: Your computer went to sleep mid-response."
+        task = self.stored(status="running")
+        task.finish(exit_code=0, output=f"Checking the MRs.\n{slept}\n", at=T1)
+        assert (task.status, task.exit_code, task.result) == ("failed", 0, f"Checking the MRs.\n{slept}\n")
+        assert task.events == [RunFinished(run_id=7, ok=False, output=f"Checking the MRs.\n{slept}\n")]
+        quoted = self.stored(status="running")
+        quoted.finish(exit_code=0, output="The job logged API Error: 503.\nFixed the retry.", at=T1)
+        assert quoted.status == "done"
+
 
 class TestBusy:
     def run(self, **kw) -> Task:
