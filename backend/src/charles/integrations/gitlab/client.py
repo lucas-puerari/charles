@@ -263,7 +263,14 @@ class GitLab:
             approvals = self.approvals(mr)
         except ProviderError:
             approvals = {}
-        base = {"updated_at": mr.get("updated_at"), "draft": mr.get("draft"), **health, **approval_fields(approvals)}
+        author = mr.get("author") or {}
+        base = {
+            "author": author.get("name") or author.get("username"),  # your account's name, shown under the title
+            "updated_at": mr.get("updated_at"),
+            "draft": mr.get("draft"),
+            **health,
+            **approval_fields(approvals),
+        }
 
         def item(kind: str) -> Found:
             return Found(kind, ref, mr["title"], mr["web_url"], project, base)

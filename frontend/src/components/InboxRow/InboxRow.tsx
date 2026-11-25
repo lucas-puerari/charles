@@ -82,8 +82,10 @@ export function displayTitle(item: ItemOut): string {
 
 export function authorOf(item: ItemOut): string | null {
   if (isBot(item)) return "Dependency bot";
-  if (item.work === "author") return "You";
-  return typeof item.payload.author === "string" ? item.payload.author : null;
+  const author = typeof item.payload.author === "string" && item.payload.author ? item.payload.author : null;
+  // Your own: your account's name, "You" until the next fetch brings it.
+  if (item.work === "author") return author ?? "You";
+  return author;
 }
 
 /** Pipeline status of a merge request as its mark alone (a sync icon while running), named on hover; a link to the pipeline when known; "-" without one. */

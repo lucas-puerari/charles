@@ -60,8 +60,13 @@ class TestGitLab:
             "projects/7/merge_requests/5/approvals": {},
             "projects/7/merge_requests/6/approvals": {},
             "merge_requests?scope=created_by_me&state=opened&per_page=100": [
-                mr(3, detailed_merge_status="ci_must_pass", blocking_discussions_resolved=False),
-                mr(4, detailed_merge_status="mergeable", blocking_discussions_resolved=True),
+                mr(
+                    3,
+                    detailed_merge_status="ci_must_pass",
+                    blocking_discussions_resolved=False,
+                    author={"username": "me", "name": "Me Myself"},
+                ),
+                mr(4, detailed_merge_status="mergeable", blocking_discussions_resolved=True, author={"username": "me"}),
                 mr(5, detailed_merge_status="conflict", has_conflicts=True),
                 mr(6, detailed_merge_status="need_rebase"),
             ],
@@ -150,6 +155,9 @@ class TestGitLab:
         first = by_ref["grp/app!1"]
         assert (first["approvals_left"], first["pipeline_id"], first["pipeline_url"]) == (1, 41, "https://gl/p/41")
         assert (first["approvals_required"], first["approved"], first["approved_by"]) == (2, False, ["sam"])
+        # Your own MRs carry your account's name, the username when the host gives no name.
+        assert next(f.payload for f in found if f.ref == "grp/app!3")["author"] == "Me Myself"
+        assert next(f.payload for f in found if f.ref == "grp/app!4")["author"] == "me"
         for kind in ("checks_failed", "changes_requested"):
             own = next(f.payload for f in found if f.ref == "grp/app!3" and f.kind == kind)
             assert (own["approvals_required"], own["approvals_left"], own["approved"], own["approved_by"]) == (

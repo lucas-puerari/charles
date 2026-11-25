@@ -166,7 +166,7 @@ class GitHub:
 
     def _classify_own(self, pr: dict[str, Any]) -> list[Found]:
         health = self.health(pr)
-        payload = {"updated_at": pr.get("updatedAt"), "draft": pr.get("isDraft"), **health}
+        payload = {"author": _login(pr), "updated_at": pr.get("updatedAt"), "draft": pr.get("isDraft"), **health}
         out: list[Found] = []
         if health["ci"] == "failed":
             out.append(self._found("checks_failed", pr, payload))

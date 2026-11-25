@@ -43,7 +43,7 @@ SEARCHES = {
         {},  # a search hit GitHub could not type: dropped by the fragments, never a crash
     ],
     "is:pr author:@me": [
-        pr(3, commits=checks("FAILURE"), reviewDecision="CHANGES_REQUESTED"),
+        pr(3, commits=checks("FAILURE"), reviewDecision="CHANGES_REQUESTED", author={"login": "me"}),
         pr(4, commits=checks("SUCCESS"), mergeStateStatus="CLEAN", reviewDecision="APPROVED"),
         pr(5, mergeable="CONFLICTING", mergeStateStatus="DIRTY"),
         pr(6, mergeStateStatus="BEHIND", commits=checks(None)),
@@ -104,6 +104,7 @@ def test_fetch(monkeypatch):
         ("github_mention", "notification:71"),
         ("github_mention", "notification:72"),
     }
+    assert found["checks_failed", "o/app#3"].payload["author"] == "me"  # your own: your login under the title
     review = found["review_requested", "o/app#1"]
     assert review.project == "o/app"
     assert review.payload == {

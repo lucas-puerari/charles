@@ -64,6 +64,7 @@ describe("InboxRow helpers", () => {
   it("names who an item comes from", () => {
     expect(authorOf(checksItem({ payload: { bot: true } }))).toBe("Dependency bot");
     expect(authorOf(checksItem())).toBe("You");
+    expect(authorOf(checksItem({ payload: { author: "Lucas Puerari" } }))).toBe("Lucas Puerari");
     expect(authorOf(checksItem({ kind: "review_requested", payload: { author: "ann" } }))).toBe("ann");
     expect(authorOf(checksItem({ kind: "review_requested" }))).toBeNull();
   });
