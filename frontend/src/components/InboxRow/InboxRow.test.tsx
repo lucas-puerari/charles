@@ -79,13 +79,13 @@ describe("InboxRow helpers", () => {
 describe("InboxRow cells", () => {
   const mr = (payload: Record<string, unknown>) => checksItem({ payload: { ref: "o/v2!3", ...payload } });
 
-  it("links the pipeline when known and shows its state otherwise", () => {
+  it("shows the pipeline state as its mark alone, named on hover, linking the pipeline when known", () => {
     const { rerender } = render(<Pipeline item={mr({ ci: "failed", pipeline_url: "https://gl/p/9" })} />);
-    const link = screen.getByRole("link", { name: "Open the pipeline" });
+    const link = screen.getByRole("link", { name: "CI failed, open the pipeline" });
     expect(link).toHaveAttribute("href", "https://gl/p/9");
-    expect(link).toHaveTextContent("✗ Failed");
+    expect(link).toHaveTextContent(/^✗$/);
     rerender(<Pipeline item={mr({ ci: "running" })} />);
-    expect(screen.getByText("● Running")).toBeInTheDocument();
+    expect(screen.getByLabelText("CI running")).toHaveTextContent(/^●$/);
     expect(screen.queryByRole("link")).toBeNull();
     rerender(<Pipeline item={mr({ ci: "unknown" })} />);
     expect(screen.getByText("-")).toBeInTheDocument();
@@ -197,7 +197,7 @@ describe("InboxRow", () => {
     expect(within(row).getByText("!3")).toBeInTheDocument();
     expect(within(row).getByText("Draft")).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Select Fix login" })).toBeChecked();
-    expect(columns("code")).toEqual(["v2", "1000+ files", "✗ Failed", "2", "-", "1 behind"]);
+    expect(columns("code")).toEqual(["v2", "1000+ files", "✗", "2", "-", "1 behind"]);
     // Your own MR: no "You ·" before the time.
     expect(within(row).queryByText(/You ·/)).toBeNull();
     fireEvent.click(within(row).getByRole("button", { name: "Fix pipeline" }));

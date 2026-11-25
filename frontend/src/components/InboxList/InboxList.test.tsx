@@ -101,7 +101,7 @@ describe("InboxList sections", () => {
       "Snoozed",
     ]);
     expect(screen.getByRole("tab", { name: /Code/ }).querySelector('[title="1 new"]')).toBeInTheDocument();
-    expect(screen.getByText("✗ Failed")).toBeInTheDocument();
+    expect(screen.getByLabelText("CI failed")).toHaveTextContent(/^✗$/);
     expect(screen.getAllByText("Dependency bot", { exact: false })).toHaveLength(2);
     expect(screen.getByText("Session working")).toBeInTheDocument(); // delegated item, out of Fix
     expect(screen.queryByText("Write docs")).toBeNull();

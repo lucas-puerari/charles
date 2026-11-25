@@ -79,13 +79,13 @@ export function authorOf(item: ItemOut): string | null {
   return typeof item.payload.author === "string" ? item.payload.author : null;
 }
 
-/** Pipeline status of a merge request, a link to the pipeline when known; "-" without one. */
+/** Pipeline status of a merge request as its mark alone, named on hover; a link to the pipeline when known; "-" without one. */
 export function Pipeline({ item }: { item: ItemOut }) {
   const ci = ciOf(item);
   const url = pipelineUrl(item);
   if (!ci) return <Muted>-</Muted>;
   return (
-    <Tooltip title={url ? "Open the pipeline" : `CI ${ci.label.toLowerCase()}`}>
+    <Tooltip title={`CI ${ci.label.toLowerCase()}${url ? ", open the pipeline" : ""}`}>
       <Typography
         variant="body2"
         component={url ? "a" : "span"}
@@ -95,7 +95,7 @@ export function Pipeline({ item }: { item: ItemOut }) {
         onClick={stop}
         sx={{ color: ci.color, fontWeight: 500, textDecoration: "none", "&:hover": url ? { textDecoration: "underline" } : {} }}
       >
-        {ci.mark} {ci.label}
+        {ci.mark}
       </Typography>
     </Tooltip>
   );
@@ -290,7 +290,7 @@ export const TAB_COLUMNS: Record<InboxTab, InboxColumn[]> = {
         return <Muted>{files === null ? "-" : `${files >= 1000 ? "1000+" : files} file${files === 1 ? "" : "s"}`}</Muted>;
       },
     },
-    { key: "ci", header: "CI/CD", width: 110, hide: HIDE_SM, render: (i) => <Pipeline item={i} /> },
+    { key: "ci", header: "CI/CD", width: 60, hide: HIDE_SM, render: (i) => <Pipeline item={i} /> },
     { key: "threads", header: "Threads", width: 80, hide: HIDE_SM, render: (i) => <Threads item={i} /> },
     { key: "approvals", header: "Approvals", width: 100, hide: HIDE_SM, render: (i) => <Approvals item={i} /> },
     { key: "branch", header: "Branch", width: 110, hide: HIDE_MD, render: (i) => <BranchState item={i} /> },
