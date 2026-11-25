@@ -10,6 +10,7 @@ import {
   InboxHead,
   InboxRow,
   Pipeline,
+  Priority,
   TAB_COLUMNS,
   Threads,
   authorOf,
@@ -256,7 +257,8 @@ describe("InboxRow", () => {
       // The same MR open twice (failing checks, then threads) links once.
       linked: [mrItem, { ...mrItem, id: 21, kind: "changes_requested" }],
     });
-    expect(columns("tasks")).toEqual(["High", "Docs", "3 h", "In progressBlocked"]);
+    expect(columns("tasks")).toEqual(["", "Docs", "3 h", "In progressBlocked"]);
+    expect(screen.getByRole("img", { name: "Priority: High" }).querySelector('[data-testid="KeyboardDoubleArrowUpIcon"]')).not.toBeNull();
     const row = screen.getByRole("row", { name: "Open Write the docs" });
     expect(within(row).getByText(/Current sprint/)).toBeInTheDocument();
     // Named by the MR title, labelled by its reference.
@@ -283,10 +285,24 @@ describe("InboxRow", () => {
     expect(within(row).getByText("Loose note", { selector: "a" })).not.toHaveAttribute("href");
   });
 
-  it("shows a priority Charles does not rank", () => {
+  it("shows each priority as its icon, named on hover, one Charles does not rank as a dash icon", async () => {
     mockFetch();
-    renderRow({ tab: "tasks", item: task({ payload: { priority: "Someday" } }) });
-    expect(columns("tasks")[0]).toBe("Someday");
+    const icon = (priority: string) => {
+      const { unmount } = render(<Priority item={task({ payload: { priority } })} />);
+      const testId = screen.getByRole("img", { name: `Priority: ${priority}` }).querySelector("svg")?.getAttribute("data-testid");
+      unmount();
+      return testId;
+    };
+    expect(["Urgent", "High", "Medium", "Low", "Someday"].map(icon)).toEqual([
+      "PriorityHighIcon",
+      "KeyboardDoubleArrowUpIcon",
+      "DragHandleIcon",
+      "KeyboardArrowDownIcon",
+      "RemoveIcon",
+    ]);
+    render(<Priority item={task({ payload: { priority: "Low" } })} />);
+    fireEvent.mouseOver(screen.getByRole("img", { name: "Priority: Low" }));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Priority: Low");
   });
 
   it("names an unknown source by its key on hover", async () => {

@@ -2,7 +2,12 @@
 
 import CallSplit from "@mui/icons-material/CallSplit";
 import ChatBubbleOutline from "@mui/icons-material/ChatBubbleOutline";
+import DragHandle from "@mui/icons-material/DragHandle";
 import History from "@mui/icons-material/History";
+import KeyboardArrowDown from "@mui/icons-material/KeyboardArrowDown";
+import KeyboardDoubleArrowUp from "@mui/icons-material/KeyboardDoubleArrowUp";
+import PriorityHigh from "@mui/icons-material/PriorityHigh";
+import Remove from "@mui/icons-material/Remove";
 import Sync from "@mui/icons-material/Sync";
 import TaskAlt from "@mui/icons-material/TaskAlt";
 import Box from "@mui/material/Box";
@@ -227,15 +232,26 @@ function Linked({ items }: { items: ItemOut[] }) {
   );
 }
 
-const PRIORITY_COLOR = ["error.main", "error.main", "warning.main", "text.secondary"];
+/** By rank (urgent, high, medium, low); a priority Charles does not rank gets the last one. */
+const PRIORITY_ICON = [
+  { Icon: PriorityHigh, color: "error.main" },
+  { Icon: KeyboardDoubleArrowUp, color: "error.main" },
+  { Icon: DragHandle, color: "warning.main" },
+  { Icon: KeyboardArrowDown, color: "text.secondary" },
+];
+const UNRANKED = { Icon: Remove, color: "text.secondary" };
 
-function Priority({ item }: { item: ItemOut }) {
+/** A task's priority as an icon, named on hover; "-" without one. */
+export function Priority({ item }: { item: ItemOut }) {
   const label = priorityOf(item);
   if (!label) return <Muted>-</Muted>;
+  const { Icon, color } = PRIORITY_ICON[priorityRank(item)] ?? UNRANKED;
   return (
-    <Typography variant="body2" sx={{ color: PRIORITY_COLOR[priorityRank(item)] ?? "text.secondary", fontWeight: 500, whiteSpace: "nowrap" }}>
-      {label}
-    </Typography>
+    <Tooltip title={`Priority: ${label}`}>
+      <Box component="span" role="img" aria-label={`Priority: ${label}`} sx={{ display: "inline-flex", color }}>
+        <Icon sx={{ fontSize: 18 }} />
+      </Box>
+    </Tooltip>
   );
 }
 
@@ -294,7 +310,7 @@ export interface InboxColumn {
  */
 export const TAB_COLUMNS: Record<InboxTab, InboxColumn[]> = {
   tasks: [
-    { key: "priority", header: "Priority", width: 90, hide: HIDE_SM, render: (i) => <Priority item={i} /> },
+    { key: "priority", header: "Priority", width: 64, hide: HIDE_SM, render: (i) => <Priority item={i} /> },
     { key: "epic", header: "Epic", width: 150, hide: HIDE_MD, render: (i) => <Muted title={epicOf(i) ?? undefined}>{epicOf(i) ?? "-"}</Muted> },
     {
       key: "estimate",
