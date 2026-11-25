@@ -92,7 +92,7 @@ describe("InboxList sections", () => {
     expect(headers()).toEqual(["Comment", "Where", "Thread", "Why you"]);
 
     fireEvent.click(screen.getByRole("tab", { name: /Code/ }));
-    expect(headers()).toEqual(["Merge request", "Project", "Size", "CI/CD", "Threads", "Approvals", "Branch"]);
+    expect(headers()).toEqual(["Merge request", "Project", "Branch", "Size", "CI/CD", "Threads", "Approvals"]);
     expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
       "With sessions",
       "As author",
@@ -209,10 +209,10 @@ describe("InboxList branch state", () => {
       item({ id: 32, title: "Current", payload: { ref: "g/app!32", merge_status: "mergeable", behind: 0, target_branch: "main" } }),
       item({ id: 33, title: "No data", payload: { ref: "g/app!33" } }),
     ], []);
-    expect(within(row("Both")).getAllByRole("cell")[8]).toHaveTextContent("Conflicts");
-    expect(within(row("Status only")).getAllByRole("cell")[8]).toHaveTextContent("Rebase");
-    expect(within(row("Current")).getAllByRole("cell")[8]).toHaveTextContent("Up to date");
-    expect(within(row("No data")).getAllByRole("cell")[8]).toHaveTextContent(/^-$/);
+    expect(within(row("Both")).getAllByRole("cell")[4]).toHaveTextContent("Conflicts");
+    expect(within(row("Status only")).getAllByRole("cell")[4]).toHaveTextContent("Rebase");
+    expect(within(row("Current")).getAllByRole("cell")[4]).toHaveTextContent("Up to date");
+    expect(within(row("No data")).getAllByRole("cell")[4]).toHaveTextContent(/^-$/);
     fireEvent.mouseOver(within(row("Both")).getByText("Conflicts"));
     expect(await screen.findByRole("tooltip")).toHaveTextContent("Conflicts with main; 8 commits behind main");
     fireEvent.mouseOut(within(row("Both")).getByText("Conflicts"));

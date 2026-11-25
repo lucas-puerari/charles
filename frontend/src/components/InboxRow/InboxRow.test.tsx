@@ -155,7 +155,7 @@ describe("InboxRow cells", () => {
 describe("InboxHead", () => {
   it.each([
     ["tasks", ["Task", "Priority", "Epic", "Estimate", "Status"]],
-    ["code", ["Merge request", "Project", "Size", "CI/CD", "Threads", "Approvals", "Branch"]],
+    ["code", ["Merge request", "Project", "Branch", "Size", "CI/CD", "Threads", "Approvals"]],
     ["mentions", ["Comment", "Where", "Thread", "Why you"]],
   ] as const)("heads the %s tab with its columns", (tab, headers) => {
     render(inTable(<InboxHead tab={tab} />));
@@ -197,7 +197,7 @@ describe("InboxRow", () => {
     expect(within(row).getByText("!3")).toBeInTheDocument();
     expect(within(row).getByText("Draft")).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Select Fix login" })).toBeChecked();
-    expect(columns("code")).toEqual(["v2", "1000+ files", "✗", "2", "-", "1 behind"]);
+    expect(columns("code")).toEqual(["v2", "1 behind", "1000+ files", "✗", "2", "-"]);
     // Your own MR: no "You ·" before the time.
     expect(within(row).queryByText(/You ·/)).toBeNull();
     fireEvent.click(within(row).getByRole("button", { name: "Fix pipeline" }));
@@ -207,7 +207,7 @@ describe("InboxRow", () => {
   it("sizes a merge request in files, a dash when unknown", () => {
     mockFetch();
     renderRow({ item: checksItem({ project: null, payload: { ref: "o/v2!3", files: 1 } }) });
-    expect(columns("code").slice(0, 2)).toEqual(["-", "1 file"]);
+    expect(columns("code").slice(0, 3)).toEqual(["-", "-", "1 file"]);
   });
 
   it("tags a dependency update and names its author", () => {

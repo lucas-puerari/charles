@@ -245,8 +245,8 @@ export interface InboxColumn {
  * about, its state, then one action. Only what helps decide what to do next is a column; the rest is in the
  * details panel.
  * - Tasks: how important (priority), which area (epic), how big (estimate), where it stands (status, blocked).
- * - Code: which project, how big (changed files), its pipeline, open review threads, approvals, branch state
- *   (conflicts, behind its target). One row per merge request, whatever the number of open problems.
+ * - Code: which project, branch state (conflicts, behind its target), how big (changed files), its pipeline,
+ *   open review threads, approvals. One row per merge request, whatever the number of open problems.
  * - Mentions (comments for you in Notion docs and tasks, GitLab MRs and issues): where, thread length, why you.
  */
 export const TAB_COLUMNS: Record<InboxTab, InboxColumn[]> = {
@@ -280,6 +280,7 @@ export const TAB_COLUMNS: Record<InboxTab, InboxColumn[]> = {
   ],
   code: [
     { key: "project", header: "Project", width: 130, hide: HIDE_MD, render: (i) => <Project item={i} /> },
+    { key: "branch", header: "Branch", width: 110, hide: HIDE_MD, render: (i) => <BranchState item={i} /> },
     {
       key: "size",
       header: "Size",
@@ -293,7 +294,6 @@ export const TAB_COLUMNS: Record<InboxTab, InboxColumn[]> = {
     { key: "ci", header: "CI/CD", width: 60, hide: HIDE_SM, render: (i) => <Pipeline item={i} /> },
     { key: "threads", header: "Threads", width: 80, hide: HIDE_SM, render: (i) => <Threads item={i} /> },
     { key: "approvals", header: "Approvals", width: 100, hide: HIDE_SM, render: (i) => <Approvals item={i} /> },
-    { key: "branch", header: "Branch", width: 110, hide: HIDE_MD, render: (i) => <BranchState item={i} /> },
   ],
   mentions: [
     { key: "where", header: "Where", width: 220, hide: HIDE_MD, render: (i) => <Muted title={pageOf(i) ?? undefined}>{pageOf(i) ?? "-"}</Muted> },
