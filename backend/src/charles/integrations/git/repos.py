@@ -19,6 +19,21 @@ class Repo:
     name: str
     remote: str | None  # e.g. "acme/webshop/frontend"
     worktree: bool = False
+    branch: str | None = None  # checked out; None when detached or unreadable
+
+
+def _own_git_dir(repo: Path) -> Path | None:
+    """The git directory of this checkout: ``.git`` itself, or the one a worktree's ``.git`` file points to."""
+    dot_git = repo / ".git"
+    if dot_git.is_dir():
+        return dot_git
+    try:
+        line = dot_git.read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    gitdir = Path(line.removeprefix("gitdir:").strip())
+    # git worktree.useRelativePaths: relative to the worktree, not to our cwd
+    return gitdir if gitdir.is_absolute() else repo / gitdir
 
 
 def git_dir(repo: Path) -> tuple[Path, bool]:
@@ -28,20 +43,28 @@ def git_dir(repo: Path) -> tuple[Path, bool]:
     config lives in the main repository's ``.git``.
     """
     dot_git = repo / ".git"
-    if dot_git.is_dir():
+    own = _own_git_dir(repo)
+    if own is None:
+        return dot_git, True
+    if own == dot_git:
         return dot_git, False
     try:
-        line = dot_git.read_text(encoding="utf-8").strip()
+        return (own / (own / "commondir").read_text(encoding="utf-8").strip()).resolve(), True
     except OSError:
-        return dot_git, True
-    gitdir = Path(line.removeprefix("gitdir:").strip())
-    if not gitdir.is_absolute():  # git worktree.useRelativePaths: relative to the worktree, not to our cwd
-        gitdir = repo / gitdir
-    common = gitdir / "commondir"
+        return own, True
+
+
+def head_branch(repo: Path) -> str | None:
+    """The branch checked out in ``repo``, read from its ``HEAD`` (no subprocess); None when detached or unreadable."""
+    own = _own_git_dir(repo)
+    if own is None:
+        return None
     try:
-        return (gitdir / common.read_text(encoding="utf-8").strip()).resolve(), True
+        head = (own / "HEAD").read_text(encoding="utf-8").strip()
     except OSError:
-        return gitdir, True
+        return None
+    ref = head.removeprefix("ref: ")
+    return ref.removeprefix("refs/heads/") if ref != head and ref.startswith("refs/heads/") else None
 
 
 def remote_path(repo: Path) -> str | None:
@@ -62,7 +85,7 @@ def find_repos(folders: list[str]) -> list[Repo]:
 
     def walk(path: Path, depth: int) -> None:
         if (path / ".git").exists():
-            repos[str(path)] = Repo(str(path), path.name, remote_path(path), git_dir(path)[1])
+            repos[str(path)] = Repo(str(path), path.name, remote_path(path), git_dir(path)[1], head_branch(path))
             return
         if depth >= MAX_DEPTH:
             return

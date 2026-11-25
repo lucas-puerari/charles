@@ -14,6 +14,7 @@ class RepoOut(BaseModel):
     name: str
     remote: str | None
     worktree: bool
+    branch: str | None
 
 
 class WorkspaceOut(BaseModel):

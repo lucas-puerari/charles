@@ -25,6 +25,7 @@ def test_api(client, home, monkeypatch):
         "name": "app",
         "remote": "grp/sub/app",
         "worktree": False,
+        "branch": None,
     }
     assert client.get("/api/workspace").json() == out
     assert client.post("/api/runs", json=run).status_code == 201

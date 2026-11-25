@@ -15,6 +15,7 @@ import {
   fillPrompt,
   groupByMr,
   guessProject,
+  worktreeOf,
   itemTime,
   kindLabel,
   labelsOf,
@@ -265,6 +266,26 @@ describe("inbox items", () => {
   });
 });
 
+describe("worktreeOf", () => {
+  it("finds the checkout of the MR branch in the same project, worktrees first", () => {
+    const repo = (path: string, remote: string | null, branch: string | null, worktree = false) => ({
+      path,
+      name: path.split("/").pop() ?? "",
+      remote,
+      worktree,
+      branch,
+    });
+    const mr = (over: Partial<ItemOut> = {}) => checksItem({ payload: { ref: "o/v2!3", source_branch: "feat/x" }, ...over });
+    const main = repo("/w/v2", "O/V2", "feat/x");
+    const wt = repo("/w/v2-x", "o/v2", "feat/x", true);
+    expect(worktreeOf(mr(), [main, wt])).toBe(wt);
+    expect(worktreeOf(mr(), [main])).toBe(main); // the main clone when no worktree has it
+    expect(worktreeOf(mr(), [repo("/w/v2", "o/v2", "main"), repo("/w/other", "o/other", "feat/x")])).toBeNull();
+    expect(worktreeOf(mr({ project: null }), [main])).toBeNull();
+    expect(worktreeOf(mr({ payload: { ref: "o/v2!3" } }), [main])).toBeNull();
+  });
+});
+
 describe("runFromItem", () => {
   it("prefills title, instructions, project and agent", () => {
     const repo = (path: string, remote: string | null, worktree = false) => ({
@@ -272,6 +293,7 @@ describe("runFromItem", () => {
       name: path.split("/").pop() ?? "",
       remote,
       worktree,
+      branch: null,
     });
     const repos = [repo("/w/v2-review", "o/v2", true), repo("/w/v2", "o/v2"), repo("/w/other", null)];
     expect(guessProject(checksItem(), repos)).toBe("/w/v2-review"); // same remote wins (list order: main clones first from the API)

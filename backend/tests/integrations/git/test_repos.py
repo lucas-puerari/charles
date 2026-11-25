@@ -68,3 +68,23 @@ def test_worktree_with_a_relative_gitdir(tmp_path, monkeypatch):
     monkeypatch.chdir(elsewhere)  # the process runs from anywhere: the path is relative to the worktree
     assert repos.git_dir(worktree) == ((main / ".git").resolve(), True)
     assert repos.remote_path(worktree) == "grp/sub/app"
+
+
+def test_head_branch_of_clones_and_worktrees(tmp_path):
+    """The checked-out branch comes from the checkout's own ``HEAD``: the worktree's, not the main clone's."""
+    app = make_repo(tmp_path / "app")
+    (app / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
+    wt = make_worktree(app, tmp_path / "app-feat")
+    (app / ".git" / "worktrees" / "app-feat" / "HEAD").write_text("ref: refs/heads/feat/login\n")
+    found = {Path(r.path).name: r.branch for r in repos.find_repos([str(tmp_path)])}
+    assert found == {"app": "main", "app-feat": "feat/login"}
+    assert repos.head_branch(wt) == "feat/login"
+    (app / ".git" / "HEAD").write_text("0123456789abcdef0123456789abcdef01234567\n")
+    assert repos.head_branch(app) is None  # detached
+    (app / ".git" / "HEAD").write_text("ref: refs/remotes/origin/main\n")
+    assert repos.head_branch(app) is None
+    (app / ".git" / "HEAD").unlink()
+    assert repos.head_branch(app) is None
+    nothing = tmp_path / "nothing"
+    nothing.mkdir()
+    assert repos.head_branch(nothing) is None

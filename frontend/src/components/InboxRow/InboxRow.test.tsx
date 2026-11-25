@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 
 import type { ItemOut } from "@/lib/api";
@@ -162,7 +162,7 @@ describe("InboxRow cells", () => {
 describe("InboxHead", () => {
   it.each([
     ["tasks", ["Task", "Priority", "Epic", "Estimate", "Status"]],
-    ["code", ["Merge request", "Project", "Branch", "Size", "CI/CD", "Threads", "Approvals"]],
+    ["code", ["Merge request", "Project", "Worktree", "Branch", "Size", "CI/CD", "Threads", "Approvals"]],
     ["mentions", ["Comment", "Where", "Thread", "Why you"]],
   ] as const)("heads the %s tab with its columns", (tab, headers) => {
     render(inTable(<InboxHead tab={tab} />));
@@ -189,8 +189,10 @@ describe("InboxRow", () => {
     expect(onOpen).toHaveBeenCalledTimes(3);
   });
 
-  it("shows a merge request with its reference, state and next step", () => {
-    mockFetch();
+  it("shows a merge request with its reference, state and next step", async () => {
+    mockFetch((url) =>
+      url === "/api/workspace" ? { folders: ["/w"], repos: [{ path: "/w/v2-login", name: "v2-login", remote: "o/v2", worktree: true, branch: "fix/login" }] } : {},
+    );
     const { onStartSession } = renderRow({
       item: checksItem({
         title: "Draft: Fix login",
@@ -204,7 +206,8 @@ describe("InboxRow", () => {
     expect(within(row).getByText("!3")).toBeInTheDocument();
     expect(within(row).getByText("Draft")).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Select Fix login" })).toBeChecked();
-    expect(columns("code")).toEqual(["v2", "fix/login", "1000+ files", "✗", "2", "-"]);
+    await waitFor(() => expect(columns("code")).toEqual(["v2", "v2-login", "fix/login", "1000+ files", "✗", "2", "-"]));
+    expect(within(row).getByText("v2-login")).toHaveAttribute("title", "/w/v2-login");
     // Your own MR: no "You ·" before the time.
     expect(within(row).queryByText(/You ·/)).toBeNull();
     fireEvent.click(within(row).getByRole("button", { name: "Fix pipeline" }));
@@ -214,7 +217,7 @@ describe("InboxRow", () => {
   it("sizes a merge request in files, a dash when unknown", () => {
     mockFetch();
     renderRow({ item: checksItem({ project: null, payload: { ref: "o/v2!3", files: 1 } }) });
-    expect(columns("code").slice(0, 3)).toEqual(["-", "-", "1 file"]);
+    expect(columns("code").slice(0, 4)).toEqual(["-", "-", "-", "1 file"]);
   });
 
   it("tags a dependency update and names its author", () => {

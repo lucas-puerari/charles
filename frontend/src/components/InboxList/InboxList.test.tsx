@@ -92,7 +92,7 @@ describe("InboxList sections", () => {
     expect(headers()).toEqual(["Comment", "Where", "Thread", "Why you"]);
 
     fireEvent.click(screen.getByRole("tab", { name: /Code/ }));
-    expect(headers()).toEqual(["Merge request", "Project", "Branch", "Size", "CI/CD", "Threads", "Approvals"]);
+    expect(headers()).toEqual(["Merge request", "Project", "Worktree", "Branch", "Size", "CI/CD", "Threads", "Approvals"]);
     expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
       "With sessions",
       "As author",
@@ -209,13 +209,13 @@ describe("InboxList branch state", () => {
       item({ id: 32, title: "Current", payload: { ref: "g/app!32", source_branch: "feat/current", merge_status: "mergeable", behind: 0, target_branch: "main" } }),
       item({ id: 33, title: "No data", payload: { ref: "g/app!33" } }),
     ], []);
-    const branch = (title: string) => within(within(row(title)).getAllByRole("cell")[4]!);
+    const branch = (title: string) => within(within(row(title)).getAllByRole("cell")[5]!);
     expect(branch("Both").getByText("feat/both")).toBeInTheDocument();
     expect(branch("Both").getAllByRole("img").map((i) => i.getAttribute("aria-label"))).toEqual(["Conflicts with main", "8 commits behind main: rebase needed"]);
     expect(branch("Status only").getByRole("img", { name: "Rebase needed" })).toBeInTheDocument();
     expect(branch("Current").getByText("feat/current")).toBeInTheDocument();
     expect(branch("Current").queryByRole("img")).toBeNull();
-    expect(within(row("No data")).getAllByRole("cell")[4]).toHaveTextContent(/^-$/);
+    expect(within(row("No data")).getAllByRole("cell")[5]).toHaveTextContent(/^-$/);
     const conflicts = branch("Both").getByRole("img", { name: "Conflicts with main" });
     fireEvent.mouseOver(conflicts);
     expect(await screen.findByRole("tooltip")).toHaveTextContent("Conflicts with main");

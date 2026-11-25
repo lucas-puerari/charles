@@ -394,6 +394,15 @@ export function guessProject(item: ItemOut, repos: Repo[]): string {
   return repos.find((r) => !r.worktree && r.name.toLowerCase() === name)?.path ?? "";
 }
 
+/** The workspace checkout with the MR's source branch on it: same project, same branch; worktrees before the main clone. */
+export function worktreeOf(item: ItemOut, repos: Repo[]): Repo | null {
+  const project = item.project?.toLowerCase();
+  const branch = sourceBranchOf(item);
+  if (!project || !branch) return null;
+  const matches = repos.filter((r) => r.remote?.toLowerCase() === project && r.branch === branch);
+  return matches.find((r) => r.worktree) ?? matches[0] ?? null;
+}
+
 /** A session draft for the item: its kind's prompt filled in (Prompts), the repository it belongs to. */
 export function runFromItem(item: ItemOut, repos: Repo[], prompts: PromptOut[] = []): RunIn {
   const prompt = fillPrompt(promptFor(item, prompts)?.body ?? FALLBACK_PROMPT, item);

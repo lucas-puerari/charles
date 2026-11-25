@@ -373,6 +373,8 @@ export interface Repo {
   name: string;
   remote: string | null;
   worktree: boolean;
+  /** Checked out; null when detached or unreadable. */
+  branch: string | null;
 }
 
 export interface WorkspaceOut {

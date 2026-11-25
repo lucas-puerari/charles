@@ -40,6 +40,7 @@ def _instructions(row: Proposal, name: str, language: str, thread: ThreadWording
         again = "`charles propose` (no URL)"
     return (
         f"{work}"
+        "Do exactly the option chosen, nothing more: no extra change it did not name.\n"
         f'Once it is handled, run `charles proposal resolve {row.id} --summary "<what you did, one line>"`.\n'
         f"If the answer is a question, or you need more from {name} before acting, change nothing: end with "
         f"your reply in {language}, short (it is shown in Charles), and do not resolve. To offer new options "

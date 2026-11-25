@@ -9,9 +9,9 @@ import { wrap } from "@/test-utils/render";
 const WORKSPACE: WorkspaceOut = {
   folders: ["/w"],
   repos: [
-    { path: "/w/v2", name: "v2", remote: "o/v2", worktree: false },
-    { path: "/w/local", name: "local", remote: null, worktree: false },
-    { path: "/w/v2-fix", name: "v2-fix", remote: "o/v2", worktree: true },
+    { path: "/w/v2", name: "v2", remote: "o/v2", worktree: false, branch: null },
+    { path: "/w/local", name: "local", remote: null, worktree: false, branch: null },
+    { path: "/w/v2-fix", name: "v2-fix", remote: "o/v2", worktree: true, branch: null },
   ],
 };
 

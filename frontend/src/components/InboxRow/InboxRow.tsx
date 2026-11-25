@@ -12,9 +12,10 @@ import TableCell from "@mui/material/TableCell";
 import TableRow from "@mui/material/TableRow";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
+import { useQuery } from "@tanstack/react-query";
 import type { MouseEvent, ReactNode } from "react";
 
-import type { ItemOut } from "@/lib/api";
+import { api, type ItemOut } from "@/lib/api";
 import { relativeTime } from "@/lib/format";
 import {
   approversOf,
@@ -30,6 +31,7 @@ import {
   shortRef,
   sourceBranchOf,
   sourceLabel,
+  worktreeOf,
   type InboxTab,
 } from "@/lib/items";
 
@@ -176,6 +178,13 @@ export function BranchState({ item }: { item: ItemOut }) {
   );
 }
 
+/** The workspace checkout with the MR's branch on it, by folder name; the path on hover; "-" when none. */
+export function Worktree({ item }: { item: ItemOut }) {
+  const ws = useQuery({ queryKey: ["workspace"], queryFn: api.workspace });
+  const repo = worktreeOf(item, ws.data?.repos ?? []);
+  return <Muted title={repo?.path}>{repo?.name ?? "-"}</Muted>;
+}
+
 /** The project of a merge request without its group ("frontend"); the full path on hover. */
 function Project({ item }: { item: ItemOut }) {
   return <Muted title={item.project ?? undefined}>{item.project?.split("/").pop() ?? "-"}</Muted>;
@@ -264,7 +273,7 @@ export interface InboxColumn {
  * about, its state, then one action. Only what helps decide what to do next is a column; the rest is in the
  * details panel.
  * - Tasks: how important (priority), which area (epic), how big (estimate), where it stands (status, blocked).
- * - Code: which project, branch (its name, an icon per problem: conflicts, behind its target), how big (changed files), its pipeline,
+ * - Code: which project, where it is checked out here (worktree), branch (its name, an icon per problem: conflicts, behind its target), how big (changed files), its pipeline,
  *   open review threads, approvals. One row per merge request, whatever the number of open problems.
  * - Mentions (comments for you in Notion docs and tasks, GitLab MRs and issues): where, thread length, why you.
  */
@@ -299,6 +308,7 @@ export const TAB_COLUMNS: Record<InboxTab, InboxColumn[]> = {
   ],
   code: [
     { key: "project", header: "Project", width: 130, hide: HIDE_MD, render: (i) => <Project item={i} /> },
+    { key: "worktree", header: "Worktree", width: 140, hide: HIDE_MD, render: (i) => <Worktree item={i} /> },
     { key: "branch", header: "Branch", width: 180, hide: HIDE_MD, render: (i) => <BranchState item={i} /> },
     {
       key: "size",
