@@ -30,9 +30,14 @@ describe("LocalPath", () => {
     wrap(<EditorProvider><Row path="/h/v2/frontend" onOpen={onOpen} /></EditorProvider>);
     const link = await screen.findByRole("button", { name: "Open in VS Code: /h/v2/frontend" });
     expect(link).toHaveTextContent("v2/frontend");
+    expect(link.tagName).toBe("SPAN"); // never a <button>: it sits inside cards that are buttons
+    const opens = () => calls.filter((c) => c.url === "/api/editor/open");
     fireEvent.keyDown(link, { key: "Enter" });
+    await waitFor(() => expect(opens()).toHaveLength(1));
+    fireEvent.keyDown(link, { key: "Tab" });
     fireEvent.click(link);
-    await waitFor(() => expect(calls.at(-1)).toEqual({ url: "/api/editor/open", method: "POST", body: { path: "/h/v2/frontend" } }));
+    await waitFor(() => expect(opens()).toHaveLength(2));
+    expect(opens().at(-1)).toEqual({ url: "/api/editor/open", method: "POST", body: { path: "/h/v2/frontend" } });
     expect(onOpen).not.toHaveBeenCalled();
   });
 

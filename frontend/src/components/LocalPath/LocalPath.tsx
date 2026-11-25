@@ -3,7 +3,7 @@
 import Link from "@mui/material/Link";
 import Tooltip from "@mui/material/Tooltip";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { createContext, useContext, useMemo, type ReactNode, type SyntheticEvent } from "react";
+import { createContext, useContext, useMemo, type KeyboardEvent, type ReactNode, type SyntheticEvent } from "react";
 
 import { api } from "@/lib/api";
 
@@ -31,6 +31,11 @@ export function EditorProvider({ children }: { children: ReactNode }) {
 const stop = (e: SyntheticEvent) => e.stopPropagation();
 
 /**
+ * A ``span`` with the button role, not a ``<button>``: the path often sits inside a card or row that is itself a
+ * button, and a ``<button>`` cannot nest in another (invalid HTML, a hydration error). Enter and Space open it.
+ */
+
+/**
  * A local folder or file as the console shows it (``children``: its short name): a link that opens ``path`` in the
  * editor picked in Settings, System. No editor ready, or no path: the plain text, as before.
  */
@@ -41,17 +46,23 @@ export function LocalPath({ path, children }: { path: string | null | undefined;
   return (
     <Tooltip title={label}>
       <Link
-        component="button"
-        type="button"
+        component="span"
+        role="button"
+        tabIndex={0}
         color="inherit"
         underline="hover"
         aria-label={label}
-        onKeyDown={stop}
+        onKeyDown={(e: KeyboardEvent) => {
+          stop(e);
+          if (e.key !== "Enter" && e.key !== " ") return;
+          e.preventDefault();
+          editor.open(path);
+        }}
         onClick={(e: SyntheticEvent) => {
           stop(e);
           editor.open(path);
         }}
-        sx={{ font: "inherit", verticalAlign: "baseline", textAlign: "left", maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis" }}
+        sx={{ cursor: "pointer", font: "inherit", verticalAlign: "baseline", textAlign: "left", maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis" }}
       >
         {children}
       </Link>
