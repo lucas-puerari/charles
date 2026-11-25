@@ -455,18 +455,21 @@ export function InboxRow({ item, tab, active, checked, onOpen, onCheck, onUnsnoo
       </TableCell>
       {/* The title takes whatever the fixed columns leave. */}
       <TableCell sx={{ maxWidth: 0, width: "100%" }}>
-        <Typography variant="body2" noWrap title={title} fontWeight={item.unread ? 700 : 400}>
+        {/* A flex line, so the unread dot is centered on the title's line; the text after it truncates on its own. */}
+        <Typography variant="body2" component="div" title={title} fontWeight={item.unread ? 700 : 400} sx={{ display: "flex", alignItems: "center", minWidth: 0 }}>
           {item.unread && (
-            <Box component="span" aria-label="Unread" sx={{ display: "inline-block", width: 7, height: 7, borderRadius: "50%", bgcolor: "info.main", mr: 0.75, verticalAlign: "middle" }} />
+            <Box component="span" aria-label="Unread" sx={{ flexShrink: 0, width: 7, height: 7, borderRadius: "50%", bgcolor: "info.main", mr: 0.75 }} />
           )}
-          {ref && (
-            <Box component="span" sx={{ color: "text.secondary", mr: 0.75, fontVariantNumeric: "tabular-nums", fontWeight: 400 }}>
-              {ref}
-            </Box>
-          )}
-          {isBot(item) && <Tag>Bot</Tag>}
-          {draft && <Tag>Draft</Tag>}
-          {title}
+          <Box component="span" sx={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            {ref && (
+              <Box component="span" sx={{ color: "text.secondary", mr: 0.75, fontVariantNumeric: "tabular-nums", fontWeight: 400 }}>
+                {ref}
+              </Box>
+            )}
+            {isBot(item) && <Tag>Bot</Tag>}
+            {draft && <Tag>Draft</Tag>}
+            {title}
+          </Box>
         </Typography>
         {/* Who and when (a snoozed item: when it comes back); a task also its sprint and merge requests. */}
         <Typography variant="caption" color="text.secondary" noWrap component="div">
