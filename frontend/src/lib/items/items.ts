@@ -289,6 +289,33 @@ export function branchState(item: ItemOut): { label: string; detail: string; war
   return { label: behind !== null ? `${behind} behind` : "Rebase", detail: `Rebase needed${commits ? `: ${commits}` : ""}`, warn: true };
 }
 
+/** One problem of an MR branch against its target, for an icon beside the branch name. */
+export interface BranchProblem {
+  kind: "conflicts" | "rebase";
+  detail: string;
+}
+
+/** What is wrong with the MR branch against its target, one entry per kind: conflicts, then rebase (behind). */
+export function branchProblems(item: ItemOut): BranchProblem[] {
+  const target = typeof item.payload.target_branch === "string" ? item.payload.target_branch : "the target";
+  const rebase = rebaseNeeded(item);
+  const problems: BranchProblem[] = [];
+  if (item.payload.conflicts === true) problems.push({ kind: "conflicts", detail: `Conflicts with ${target}` });
+  if (rebase?.needed) {
+    const behind = rebase.behind;
+    problems.push({
+      kind: "rebase",
+      detail: behind !== null ? `${behind} commit${behind === 1 ? "" : "s"} behind ${target}: rebase needed` : "Rebase needed",
+    });
+  }
+  return problems;
+}
+
+/** The MR source branch name, null when unknown. */
+export function sourceBranchOf(item: ItemOut): string | null {
+  return typeof item.payload.source_branch === "string" && item.payload.source_branch ? item.payload.source_branch : null;
+}
+
 /** "Draft" from the code host's flag or the title prefix, and the title without it. */
 export function draftOf(item: ItemOut): { draft: boolean; title: string } {
   const match = /^(draft:|\[draft\]|\(draft\))\s*/i.exec(item.title);

@@ -201,21 +201,25 @@ describe("InboxList approvals", () => {
 });
 
 describe("InboxList branch state", () => {
-  it("sums conflicts and rebase up in one column, the detail on hover and in details", async () => {
+  it("names the branch with an icon per problem, the detail on hover and the summary in details", async () => {
     mockApi();
     renderList([
-      item({ id: 30, title: "Both", payload: { ref: "g/app!30", conflicts: true, merge_status: "conflict", behind: 8, target_branch: "main" } }),
+      item({ id: 30, title: "Both", payload: { ref: "g/app!30", source_branch: "feat/both", conflicts: true, merge_status: "conflict", behind: 8, target_branch: "main" } }),
       item({ id: 31, title: "Status only", payload: { ref: "g/app!31", merge_status: "need_rebase", behind: null } }),
-      item({ id: 32, title: "Current", payload: { ref: "g/app!32", merge_status: "mergeable", behind: 0, target_branch: "main" } }),
+      item({ id: 32, title: "Current", payload: { ref: "g/app!32", source_branch: "feat/current", merge_status: "mergeable", behind: 0, target_branch: "main" } }),
       item({ id: 33, title: "No data", payload: { ref: "g/app!33" } }),
     ], []);
-    expect(within(row("Both")).getAllByRole("cell")[4]).toHaveTextContent("Conflicts");
-    expect(within(row("Status only")).getAllByRole("cell")[4]).toHaveTextContent("Rebase");
-    expect(within(row("Current")).getAllByRole("cell")[4]).toHaveTextContent("Up to date");
+    const branch = (title: string) => within(within(row(title)).getAllByRole("cell")[4]!);
+    expect(branch("Both").getByText("feat/both")).toBeInTheDocument();
+    expect(branch("Both").getAllByRole("img").map((i) => i.getAttribute("aria-label"))).toEqual(["Conflicts with main", "8 commits behind main: rebase needed"]);
+    expect(branch("Status only").getByRole("img", { name: "Rebase needed" })).toBeInTheDocument();
+    expect(branch("Current").getByText("feat/current")).toBeInTheDocument();
+    expect(branch("Current").queryByRole("img")).toBeNull();
     expect(within(row("No data")).getAllByRole("cell")[4]).toHaveTextContent(/^-$/);
-    fireEvent.mouseOver(within(row("Both")).getByText("Conflicts"));
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("Conflicts with main; 8 commits behind main");
-    fireEvent.mouseOut(within(row("Both")).getByText("Conflicts"));
+    const conflicts = branch("Both").getByRole("img", { name: "Conflicts with main" });
+    fireEvent.mouseOver(conflicts);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Conflicts with main");
+    fireEvent.mouseOut(conflicts);
     fireEvent.click(row("Both"));
     const facts = within(screen.getByRole("region", { name: "Item details" }));
     expect(facts.getByText("Merge state")).toBeInTheDocument();

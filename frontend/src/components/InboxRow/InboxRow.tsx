@@ -1,6 +1,8 @@
 "use client";
 
+import CallSplit from "@mui/icons-material/CallSplit";
 import ChatBubbleOutline from "@mui/icons-material/ChatBubbleOutline";
+import Sync from "@mui/icons-material/Sync";
 import Box from "@mui/material/Box";
 import Link from "@mui/material/Link";
 import Button from "@mui/material/Button";
@@ -16,7 +18,7 @@ import type { ItemOut } from "@/lib/api";
 import { relativeTime } from "@/lib/format";
 import {
   approversOf,
-  branchState,
+  branchProblems,
   draftOf,
   epicOf,
   filesOf,
@@ -26,6 +28,7 @@ import {
   priorityOf,
   priorityRank,
   shortRef,
+  sourceBranchOf,
   sourceLabel,
   type InboxTab,
 } from "@/lib/items";
@@ -144,16 +147,32 @@ export function Approvals({ item }: { item: ItemOut }) {
   );
 }
 
-/** Where the MR branch stands: conflicts, how far behind its target, or up to date; the detail on hover. */
+const BRANCH_ICON = {
+  conflicts: { Icon: CallSplit, color: "error.main" },
+  rebase: { Icon: Sync, color: "warning.main" },
+} as const;
+
+/** The MR source branch, an icon beside it for each problem (conflicts, behind its target), the detail on hover. */
 export function BranchState({ item }: { item: ItemOut }) {
-  const state = branchState(item);
-  if (!state) return <Muted>-</Muted>;
+  const name = sourceBranchOf(item);
+  const problems = branchProblems(item);
+  if (!name && !problems.length) return <Muted>-</Muted>;
   return (
-    <Tooltip title={state.detail}>
-      <Typography variant="body2" noWrap color={state.warn ? "warning.main" : "text.secondary"} fontWeight={state.warn ? 500 : 400}>
-        {state.label}
-      </Typography>
-    </Tooltip>
+    <Stack direction="row" spacing={0.5} alignItems="center" sx={{ minWidth: 0 }}>
+      <Box sx={{ minWidth: 0, flexShrink: 1 }}>
+        <Muted title={name ?? undefined}>{name ?? "-"}</Muted>
+      </Box>
+      {problems.map(({ kind, detail }) => {
+        const { Icon, color } = BRANCH_ICON[kind];
+        return (
+          <Tooltip key={kind} title={detail}>
+            <Box component="span" role="img" aria-label={detail} sx={{ display: "inline-flex", color, flexShrink: 0 }}>
+              <Icon sx={{ fontSize: 16 }} />
+            </Box>
+          </Tooltip>
+        );
+      })}
+    </Stack>
   );
 }
 
@@ -245,7 +264,7 @@ export interface InboxColumn {
  * about, its state, then one action. Only what helps decide what to do next is a column; the rest is in the
  * details panel.
  * - Tasks: how important (priority), which area (epic), how big (estimate), where it stands (status, blocked).
- * - Code: which project, branch state (conflicts, behind its target), how big (changed files), its pipeline,
+ * - Code: which project, branch (its name, an icon per problem: conflicts, behind its target), how big (changed files), its pipeline,
  *   open review threads, approvals. One row per merge request, whatever the number of open problems.
  * - Mentions (comments for you in Notion docs and tasks, GitLab MRs and issues): where, thread length, why you.
  */
@@ -280,7 +299,7 @@ export const TAB_COLUMNS: Record<InboxTab, InboxColumn[]> = {
   ],
   code: [
     { key: "project", header: "Project", width: 130, hide: HIDE_MD, render: (i) => <Project item={i} /> },
-    { key: "branch", header: "Branch", width: 110, hide: HIDE_MD, render: (i) => <BranchState item={i} /> },
+    { key: "branch", header: "Branch", width: 180, hide: HIDE_MD, render: (i) => <BranchState item={i} /> },
     {
       key: "size",
       header: "Size",

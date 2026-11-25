@@ -142,11 +142,18 @@ describe("InboxRow cells", () => {
     expect(screen.queryByRole("img")).toBeNull();
   });
 
-  it("shows where the branch stands", () => {
-    const { rerender } = render(<BranchState item={mr({ conflicts: true, target_branch: "main" })} />);
-    expect(screen.getByText("Conflicts")).toBeInTheDocument();
-    rerender(<BranchState item={mr({ behind: 4 })} />);
-    expect(screen.getByText("4 behind")).toBeInTheDocument();
+  it("names the branch with an icon per problem, each explained on hover", async () => {
+    const { rerender } = render(<BranchState item={mr({ source_branch: "feat/x", conflicts: true, behind: 4, target_branch: "main" })} />);
+    expect(screen.getByText("feat/x")).toHaveAttribute("title", "feat/x");
+    expect(screen.getByRole("img", { name: "Conflicts with main" })).toBeInTheDocument();
+    const behind = screen.getByRole("img", { name: "4 commits behind main: rebase needed" });
+    fireEvent.mouseOver(behind);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("4 commits behind main: rebase needed");
+    rerender(<BranchState item={mr({ source_branch: "feat/x", behind: 0 })} />);
+    expect(screen.queryByRole("img")).toBeNull();
+    rerender(<BranchState item={mr({ merge_status: "need_rebase" })} />);
+    expect(screen.getByText("-")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Rebase needed" })).toBeInTheDocument();
     rerender(<BranchState item={mr({})} />);
     expect(screen.getByText("-")).toBeInTheDocument();
   });
@@ -188,7 +195,7 @@ describe("InboxRow", () => {
       item: checksItem({
         title: "Draft: Fix login",
         unread: true,
-        payload: { ref: "o/v2!3", files: 1000, ci: "failed", threads: 2, behind: 1, updated_at: "2026-11-17T10:00:00Z" },
+        payload: { ref: "o/v2!3", files: 1000, ci: "failed", threads: 2, behind: 1, source_branch: "fix/login", updated_at: "2026-11-17T10:00:00Z" },
       }),
       checked: true,
     });
@@ -197,7 +204,7 @@ describe("InboxRow", () => {
     expect(within(row).getByText("!3")).toBeInTheDocument();
     expect(within(row).getByText("Draft")).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Select Fix login" })).toBeChecked();
-    expect(columns("code")).toEqual(["v2", "1 behind", "1000+ files", "✗", "2", "-"]);
+    expect(columns("code")).toEqual(["v2", "fix/login", "1000+ files", "✗", "2", "-"]);
     // Your own MR: no "You ·" before the time.
     expect(within(row).queryByText(/You ·/)).toBeNull();
     fireEvent.click(within(row).getByRole("button", { name: "Fix pipeline" }));
