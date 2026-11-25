@@ -312,7 +312,7 @@ export interface InboxColumn {
  */
 export const TAB_COLUMNS: Record<InboxTab, InboxColumn[]> = {
   tasks: [
-    { key: "priority", header: "Priority", width: 80, align: "center", hide: HIDE_SM, render: (i) => <Priority item={i} /> },
+    { key: "priority", header: "Priority", width: 80, hide: HIDE_SM, render: (i) => <Priority item={i} /> },
     { key: "epic", header: "Epic", width: 150, hide: HIDE_MD, render: (i) => <Muted title={epicOf(i) ?? undefined}>{epicOf(i) ?? "-"}</Muted> },
     {
       key: "estimate",
