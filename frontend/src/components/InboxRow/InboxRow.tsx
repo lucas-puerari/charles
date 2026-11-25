@@ -2,6 +2,7 @@
 
 import CallSplit from "@mui/icons-material/CallSplit";
 import ChatBubbleOutline from "@mui/icons-material/ChatBubbleOutline";
+import History from "@mui/icons-material/History";
 import Sync from "@mui/icons-material/Sync";
 import Box from "@mui/material/Box";
 import Link from "@mui/material/Link";
@@ -84,7 +85,7 @@ export function authorOf(item: ItemOut): string | null {
   return typeof item.payload.author === "string" ? item.payload.author : null;
 }
 
-/** Pipeline status of a merge request as its mark alone, named on hover; a link to the pipeline when known; "-" without one. */
+/** Pipeline status of a merge request as its mark alone (a sync icon while running), named on hover; a link to the pipeline when known; "-" without one. */
 export function Pipeline({ item }: { item: ItemOut }) {
   const ci = ciOf(item);
   const url = pipelineUrl(item);
@@ -100,7 +101,7 @@ export function Pipeline({ item }: { item: ItemOut }) {
         onClick={stop}
         sx={{ color: ci.color, fontWeight: 500, textDecoration: "none", "&:hover": url ? { textDecoration: "underline" } : {} }}
       >
-        {ci.mark}
+        {item.payload.ci === "running" ? <Sync sx={{ fontSize: 16, verticalAlign: "middle" }} /> : ci.mark}
       </Typography>
     </Tooltip>
   );
@@ -151,7 +152,7 @@ export function Approvals({ item }: { item: ItemOut }) {
 
 const BRANCH_ICON = {
   conflicts: { Icon: CallSplit, color: "error.main" },
-  rebase: { Icon: Sync, color: "warning.main" },
+  rebase: { Icon: History, color: "warning.main" },
 } as const;
 
 /** The MR source branch, an icon beside it for each problem (conflicts, behind its target), the detail on hover. */

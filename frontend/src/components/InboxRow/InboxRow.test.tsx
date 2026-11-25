@@ -84,8 +84,11 @@ describe("InboxRow cells", () => {
     const link = screen.getByRole("link", { name: "CI failed, open the pipeline" });
     expect(link).toHaveAttribute("href", "https://gl/p/9");
     expect(link).toHaveTextContent(/^✗$/);
+    expect(link.querySelector("svg")).toBeNull();
     rerender(<Pipeline item={mr({ ci: "running" })} />);
-    expect(screen.getByLabelText("CI running")).toHaveTextContent(/^●$/);
+    const running = screen.getByLabelText("CI running");
+    expect(running).toHaveTextContent(/^$/);
+    expect(running.querySelector('[data-testid="SyncIcon"]')).not.toBeNull();
     expect(screen.queryByRole("link")).toBeNull();
     rerender(<Pipeline item={mr({ ci: "unknown" })} />);
     expect(screen.getByText("-")).toBeInTheDocument();
