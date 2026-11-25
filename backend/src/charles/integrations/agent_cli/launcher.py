@@ -29,6 +29,10 @@ RESUME_TEMPLATES: dict[str, list[str]] = {
 }
 # Tells the agent which run it is, so ``charles propose`` can link a proposal to the session to resume.
 RUN_ENV = "CHARLES_RUN_ID"
+# Variables a CLI's runs get on top of ``RUN_ENV``. claude moves a Bash call that runs over two minutes to the
+# background and goes idle until it ends: Charles would read the idle session as a finished turn and close it,
+# killing the call. Without background tasks the call stays in the turn. pi and opencode have no such move.
+CLI_ENV: dict[str, dict[str, str]] = {"claude": {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}}
 # Flag that picks the model, followed by the model id as its own argument. No model: the CLI's default.
 MODEL_FLAG: dict[str, str] = {"claude": "--model", "opencode": "-m", "pi": "--model"}
 # Flag that sets the reasoning effort. No effort: the CLI's default.
@@ -39,6 +43,11 @@ ALLOWED_TOOLS_FLAG: dict[str, str] = {"claude": "--allowedTools"}
 # Charles' own CLI, which every run may call to leave a decision to the user (``charles propose``): approved on top
 # of any rules, so an agent with its own rules, or a scheduled run, can still propose instead of guessing.
 CHARLES_TOOLS: tuple[str, ...] = ("Bash(charles propose:*)", "Bash(charles proposal:*)")
+
+
+def run_env(cli: str, run_id: int) -> dict[str, str]:
+    """The variables a run of ``cli`` starts with."""
+    return {**CLI_ENV.get(cli, {}), RUN_ENV: str(run_id)}
 
 
 def build_argv(

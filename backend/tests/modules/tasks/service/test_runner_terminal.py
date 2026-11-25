@@ -3,6 +3,8 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 from dataclasses import field
+from datetime import UTC
+from datetime import datetime
 import threading
 from types import SimpleNamespace
 
@@ -55,6 +57,7 @@ class Probe:
     def __init__(self, turns: list[Turn | None], answer: str | None = "All done.", on_end: Callable | None = None):
         self.turns, self.answer, self.on_end = list(turns), answer, on_end
         self.asked: list[tuple[int, int]] = []
+        self.since: list[datetime] = []
 
     def turn(self, run_id, pid):
         self.asked.append((run_id, pid))
@@ -64,7 +67,8 @@ class Probe:
             self.on_end()
         return self.turns[0]
 
-    def last_answer(self, run_id, pid):
+    def last_answer(self, run_id, pid, since):
+        self.since.append(since)
         return self.answer
 
 
@@ -126,9 +130,14 @@ def test_the_run_ends_with_its_turn(database, repo, terminal):
     assert argv[:5] == ["claude", "--permission-mode", "auto", "--session-id", argv[4]]
     assert argv[-2:] == ["--", "- fix it"]  # interactive: no -p
     assert "--allowedTools" in argv
-    assert (cwd, env, keep_dead) == (done.worktree_path, {launcher.RUN_ENV: str(tid)}, True)
+    assert (cwd, env, keep_dead) == (
+        done.worktree_path,
+        {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1", launcher.RUN_ENV: str(tid)},
+        True,
+    )
     assert terminal.closed == [name]
     assert probe.asked[0] == (tid, 900)
+    assert probe.since[0] <= clock.as_utc(done.finished_at)  # the answer is read from this run on
     assert done.pid is None
     with database.session() as db:
         assert db.get(Task, tid).session_id is not None
@@ -239,14 +248,17 @@ class TestAdopt:
         return get(database, tid)
 
     def test_a_run_whose_terminal_outlived_charles_is_followed_again(self, database, repo, terminal):
-        task = self.running(database, repo, pid=900, worktree_path=str(repo))
+        claimed = datetime(2026, 11, 24, 13, 51, tzinfo=UTC)
+        task = self.running(database, repo, pid=900, worktree_path=str(repo), claimed_at=claimed)
         terminal.panes[f"charles-run-{task.id}"] = tmux.Pane(
             f"charles-run-{task.id}", 900, dead=False, exit_status=None
         )
-        run = runner(database, Probe([Turn("running", 1), Turn("idle", 2)]))
+        probe = Probe([Turn("running", 1), Turn("idle", 2)])
+        run = runner(database, probe)
         assert run.reconcile_orphans() == 0
         done = wait_done(database, task.id)
         assert (done.status, done.result) == ("done", "All done.")  # the project folder itself is never removed
+        assert probe.since == [claimed]  # its answer is read from when it was claimed on
 
     def test_nothing_to_follow(self, database, repo, terminal):
         task = self.running(database, repo, pid=900, worktree_path=str(repo))

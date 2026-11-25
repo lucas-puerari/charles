@@ -15,6 +15,7 @@ fails them at once and removes their worktrees on a thread, so startup never wai
 from collections.abc import Callable
 from collections.abc import Collection
 from dataclasses import dataclass
+from datetime import datetime
 import logging
 import threading
 import time
@@ -22,6 +23,8 @@ from typing import Any
 from typing import Protocol
 import uuid
 
+from charles.core.clock import as_utc
+from charles.core.clock import now
 from charles.core.exceptions import InvalidOperationError
 from charles.core.messagebus import MessageBus
 from charles.database.engine import Database
@@ -63,16 +66,19 @@ class SessionProbe(Protocol):
         """The session's status and requests, found by the run's link or by the pid of its CLI; ``None``: not yet."""
         ...
 
-    def last_answer(self, run_id: int, pid: int) -> str | None:
-        """The agent's last answer in the session, read now from its CLI's files, or ``None``."""
+    def last_answer(self, run_id: int, pid: int, since: datetime) -> str | None:
+        """The agent's last answer in the session since ``since``, read now from its CLI's files, or ``None``.
+
+        A resumed session holds the answers of earlier runs: one of those is never this run's answer.
+        """
         ...
 
 
 class _Terminal:
     """A run in a tmux session: its CLI's TUI, closed once its turn ends (or by whoever closes it first)."""
 
-    def __init__(self, run_id: int, pid: int, probe: SessionProbe, poll_s: float) -> None:
-        self.run_id, self.pid, self.probe, self.poll_s = run_id, pid, probe, poll_s
+    def __init__(self, run_id: int, pid: int, probe: SessionProbe, poll_s: float, since: datetime) -> None:
+        self.run_id, self.pid, self.probe, self.poll_s, self.since = run_id, pid, probe, poll_s, since
         self.name = tmux.run_session_name(run_id)
 
     def kill(self) -> None:
@@ -89,10 +95,10 @@ class _Terminal:
         while True:
             pane = tmux.pane(self.name)
             if pane is None:  # closed by someone else (the console, the user's terminal)
-                answer = self.probe.last_answer(self.run_id, self.pid)
+                answer = self.probe.last_answer(self.run_id, self.pid, self.since)
                 return (0 if answer else 1), answer or CLOSED
             if pane.dead:
-                answer = self.probe.last_answer(self.run_id, self.pid)
+                answer = self.probe.last_answer(self.run_id, self.pid, self.since)
                 tmux.close(self.name)
                 return pane.exit_status or 0, answer
             turn = self.probe.turn(self.run_id, self.pid)
@@ -101,7 +107,7 @@ class _Terminal:
                 over = turn.status == "idle" and turn.requests > first
                 idle_checks = idle_checks + 1 if over else 0
                 if idle_checks >= IDLE_CHECKS:
-                    answer = self.probe.last_answer(self.run_id, self.pid)
+                    answer = self.probe.last_answer(self.run_id, self.pid, self.since)
                     tmux.close(self.name)
                     return 0, answer
             time.sleep(self.poll_s)
@@ -188,7 +194,7 @@ class Runner:
                 + launcher.effort_args(task.cli, task.effort)
                 + launcher.allowed_tools_args(task.cli, task.allowed_tools),
             )
-            pid = self._start(task.id, argv, workdir)
+            pid = self._start(task.id, task.cli or "", argv, workdir)
         except (OSError, InvalidOperationError, tmux.TerminalError) as exc:
             raise LaunchError(str(exc)) from exc
         return Launch(
@@ -197,12 +203,13 @@ class Runner:
             session_external_id=session_id if launcher.SESSION_ID in template else None,
         )
 
-    def _start(self, run_id: int, argv: list[str], workdir: str) -> int:
+    def _start(self, run_id: int, cli: str, argv: list[str], workdir: str) -> int:
         """Start the run's CLI in its tmux session; its pid."""
+        started = now()
         pid = tmux.start(
-            tmux.run_session_name(run_id), argv, cwd=workdir, env={launcher.RUN_ENV: str(run_id)}, keep_dead=True
+            tmux.run_session_name(run_id), argv, cwd=workdir, env=launcher.run_env(cli, run_id), keep_dead=True
         )
-        self._processes[run_id] = _Terminal(run_id, pid, self.probe, self.poll_s)
+        self._processes[run_id] = _Terminal(run_id, pid, self.probe, self.poll_s, started)
         return pid
 
     def watch(self, run_id: int, project_dir: str, launch: Launch) -> None:
@@ -232,7 +239,10 @@ class Runner:
             return False
         try:
             self._follow(
-                task.id, _Terminal(task.id, task.pid, self.probe, self.poll_s), task.worktree_path, task.project_dir
+                task.id,
+                _Terminal(task.id, task.pid, self.probe, self.poll_s, as_utc(task.claimed_at or now())),
+                task.worktree_path,
+                task.project_dir,
             )
         except Exception:
             log.exception("run %s: its terminal cannot be followed again", task.id)

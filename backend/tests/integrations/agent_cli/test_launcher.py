@@ -14,6 +14,12 @@ def test_build_argv_keeps_prompt_as_one_argument():
     assert argv == ["x", "a b; rm -rf /", "--id", "sid", "run-7"]
 
 
+def test_run_env_per_cli():
+    # claude would move a long Bash call to the background and go idle: Charles would close it mid-call
+    assert launcher.run_env("claude", 7) == {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1", launcher.RUN_ENV: "7"}
+    assert launcher.run_env("pi", 7) == launcher.run_env("opencode", 7) == {launcher.RUN_ENV: "7"}
+
+
 def test_model_args_per_cli():
     assert launcher.model_args("claude", "opus") == ["--model", "opus"]
     assert launcher.model_args("opencode", "anthropic/claude-x") == ["-m", "anthropic/claude-x"]

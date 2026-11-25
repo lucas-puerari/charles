@@ -87,7 +87,7 @@ class ProcessProbe:
     def turn(self, run_id, pid) -> Turn | None:
         return None
 
-    def last_answer(self, run_id, pid) -> str | None:
+    def last_answer(self, run_id, pid, since) -> str | None:
         return self.terminal.outputs.get(pid) or None
 
 

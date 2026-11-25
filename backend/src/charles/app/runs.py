@@ -5,11 +5,13 @@ Following a run in a terminal reads its session the same way: ``RunSessionProbe`
 sessions module.
 """
 
+from datetime import datetime
 from pathlib import Path
 
 from sqlalchemy.orm import Session
 
 from charles.app.settings import AGENT_CLIS
+from charles.core.clock import as_utc
 from charles.core.exceptions import DomainValidationError
 from charles.database.engine import Database
 from charles.integrations.agent_cli import rules as cli_rules
@@ -124,8 +126,11 @@ class RunSessionProbe:
             row = session_views.run_session(session, run_id, pid)
             return None if row is None else Turn(status=row.status, requests=row.requests)
 
-    def last_answer(self, run_id: int, pid: int) -> str | None:
-        """The agent's last answer, read now from its CLI's files; ``None`` when there is none or it is unreadable."""
+    def last_answer(self, run_id: int, pid: int, since: datetime) -> str | None:
+        """The agent's last answer since ``since``, read now from its CLI's files; ``None``: none, or unreadable.
+
+        An answer without a time counts: only one dated before ``since`` (an earlier run's) is left out.
+        """
         with self.database.session() as session:
             row = session_views.run_session(session, run_id, pid)
             if row is None:
@@ -135,4 +140,11 @@ class RunSessionProbe:
             entries = conversation.read(cli, source_path, external_id, self.opencode_db)
         except conversation.UnavailableError:
             return None
-        return next((e.text for e in reversed(entries) if e.kind == "assistant" and e.text.strip()), None)
+        return next(
+            (
+                e.text
+                for e in reversed(entries)
+                if e.kind == "assistant" and e.text.strip() and (e.ts is None or as_utc(e.ts) >= since)
+            ),
+            None,
+        )

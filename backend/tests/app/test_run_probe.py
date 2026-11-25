@@ -1,5 +1,9 @@
 """What the runner reads of a run's session: found by the run's link, else by its CLI's pid."""
 
+from datetime import UTC
+from datetime import datetime
+from datetime import timedelta
+
 from charles.app import runs
 from charles.app.runs import RunSessionProbe
 from charles.core import clock
@@ -44,6 +48,7 @@ def test_last_answer(database, settings, monkeypatch):
         Entry("assistant", None, "  "),
         Entry("user", None, "thanks"),
     )
+    since = datetime(2026, 11, 24, 13, 51, tzinfo=UTC)
     asked = []
 
     def read(cli, source_path, external_id, opencode_db):
@@ -51,14 +56,20 @@ def test_last_answer(database, settings, monkeypatch):
         return entries
 
     monkeypatch.setattr(runs.conversation, "read", read)
-    assert probe.last_answer(run, 1) == "Done: fixed it."
+    assert probe.last_answer(run, 1, since) == "Done: fixed it."
     assert asked == [("claude", "/t.jsonl", "a", settings.opencode_db)]
     entries = (Entry("user", None, "hi"),)
-    assert probe.last_answer(run, 1) is None
-    assert probe.last_answer(add_run(database), 999) is None
+    assert probe.last_answer(run, 1, since) is None
+    # a resumed session: the earlier run's answer is not this run's, even when this run wrote nothing yet
+    earlier, later = since - timedelta(minutes=2), since + timedelta(seconds=5)
+    entries = (Entry("assistant", earlier, "Lowering the batch size."), Entry("user", later, "Option 1"))
+    assert probe.last_answer(run, 1, since) is None
+    entries = (*entries, Entry("assistant", later.replace(tzinfo=None), "Done: one dependency."))
+    assert probe.last_answer(run, 1, since) == "Done: one dependency."
+    assert probe.last_answer(add_run(database), 999, since) is None
 
     def unreadable(*_args):
         raise UnavailableError("transcript not found")
 
     monkeypatch.setattr(runs.conversation, "read", unreadable)
-    assert probe.last_answer(run, 1) is None
+    assert probe.last_answer(run, 1, since) is None
