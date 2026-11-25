@@ -3,9 +3,12 @@
 import pytest
 
 from charles.core.exceptions import DomainValidationError
+from charles.modules.workspace.domain.commands import SetEditor
 from charles.modules.workspace.domain.commands import SetFolders
+from charles.modules.workspace.domain.events import EditorSet
 from charles.modules.workspace.domain.events import FoldersSet
 from charles.modules.workspace.domain.model import Workspace
+from charles.modules.workspace.service.handlers.command_handlers import set_editor
 from charles.modules.workspace.service.handlers.command_handlers import set_folders
 from tests.utils.fakes import FakeUnitOfWork
 from tests.utils.repos import fake_home
@@ -49,3 +52,11 @@ def test_invalid_folder_saves_nothing(home, folder, message):
     with pytest.raises(DomainValidationError, match=message):
         set_folders(SetFolders(folders=(str(home / "c"), raw)), uow)
     assert (uow.repository.stored, uow.committed) == (None, 0)
+
+
+def test_set_editor_saves_and_raises_the_event():
+    uow = FakeUnitOfWork(InMemoryWorkspaces())
+    set_editor(SetEditor(editor="cursor", known=frozenset({"cursor"})), uow)
+    assert uow.repository.stored == Workspace(editor="cursor")
+    assert uow.committed == 1
+    assert uow.collect_new_events() == [EditorSet(editor="cursor")]

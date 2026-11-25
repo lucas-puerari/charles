@@ -28,3 +28,19 @@ def test_without_commit_nothing_is_stored(database):
         uow.repository.save(workspace)
     with database.session() as session:
         assert views.get_folders(session) == []
+
+
+def test_the_editor_survives_saving_the_folders(database, tmp_path):
+    uow = WorkspaceUnitOfWork(database.session_factory)
+    with uow:
+        workspace = uow.repository.get()
+        workspace.set_editor("vscode", frozenset({"vscode"}))
+        uow.repository.save(workspace)
+        uow.commit()
+    with uow:  # a later save of the folders writes the whole value: the editor must stay
+        workspace = uow.repository.get()
+        workspace.set_folders([tmp_path])
+        uow.repository.save(workspace)
+        uow.commit()
+    with database.session() as session:
+        assert (views.editor(session), views.get_folders(session)) == ("vscode", [str(tmp_path)])

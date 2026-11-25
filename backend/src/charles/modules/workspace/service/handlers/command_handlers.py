@@ -2,6 +2,7 @@
 
 from charles.core.registry import command_handler
 from charles.modules.workspace.domain.commands import SetCliEnabled
+from charles.modules.workspace.domain.commands import SetEditor
 from charles.modules.workspace.domain.commands import SetFolders
 from charles.modules.workspace.domain.folders import normalize
 from charles.modules.workspace.service.unit_of_work import WorkspaceUnitOfWork
@@ -24,5 +25,15 @@ def set_cli_enabled(cmd: SetCliEnabled, workspace_uow: WorkspaceUnitOfWork) -> N
     with workspace_uow:
         workspace = workspace_uow.repository.get()
         workspace.set_cli(cmd.cli, enabled=cmd.enabled)
+        workspace_uow.repository.save(workspace)
+        workspace_uow.commit()
+
+
+@command_handler(SetEditor)
+def set_editor(cmd: SetEditor, workspace_uow: WorkspaceUnitOfWork) -> None:
+    """Store the editor local folders open in."""
+    with workspace_uow:
+        workspace = workspace_uow.repository.get()
+        workspace.set_editor(cmd.editor, cmd.known)
         workspace_uow.repository.save(workspace)
         workspace_uow.commit()

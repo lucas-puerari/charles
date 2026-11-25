@@ -13,6 +13,14 @@ class SetFolders(Command):
 
 
 @dataclass(frozen=True)
+class SetEditor(Command):
+    """Pick the editor local folders open in (``None``: none); ``known`` are the editors Charles knows."""
+
+    editor: str | None
+    known: frozenset[str]
+
+
+@dataclass(frozen=True)
 class SetCliEnabled(Command):
     """Turn an agent CLI on or off (the caller checks it is one Charles knows)."""
 

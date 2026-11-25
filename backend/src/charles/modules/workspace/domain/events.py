@@ -18,3 +18,10 @@ class CliSet(Event):
 
     cli: str
     enabled: bool
+
+
+@dataclass(frozen=True)
+class EditorSet(Event):
+    """The editor local folders open in changed (``None``: none, so they are plain text)."""
+
+    editor: str | None

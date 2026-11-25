@@ -26,6 +26,7 @@ from charles.integrations.base import Factory
 from charles.integrations.detect import default_factory
 from charles.integrations.detect import detect
 from charles.interfaces.rest.agents.router import router as agents_router
+from charles.interfaces.rest.editor.router import router as editor_router
 from charles.interfaces.rest.git.router import router as git_router
 from charles.interfaces.rest.inbox.router import router as inbox_router
 from charles.interfaces.rest.insights.router import router as insights_router
@@ -156,5 +157,6 @@ def create_app(
     app.include_router(workspace_router)
     app.include_router(terminal_router)
     app.include_router(git_router)
+    app.include_router(editor_router)
     app.get("/{path:path}", include_in_schema=False, response_model=None)(serve_ui)
     return app

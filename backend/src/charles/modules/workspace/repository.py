@@ -20,6 +20,7 @@ def load(session: Session) -> Workspace:
     return Workspace(
         folders=value.get("folders") or [],
         disabled_clis=value.get("disabled_clis") or [],
+        editor=value.get("editor"),
     )
 
 
@@ -36,8 +37,12 @@ class WorkspaceRepository(BaseRepository[Workspace]):
         return self._track(load(self.session))
 
     def save(self, workspace: Workspace) -> None:
-        """Write the workspace's folders and disabled CLIs to its row, creating it the first time."""
-        value = {"folders": list(workspace.folders), "disabled_clis": list(workspace.disabled_clis)}
+        """Write the workspace's folders, disabled CLIs and editor to its row, creating it the first time."""
+        value = {
+            "folders": list(workspace.folders),
+            "disabled_clis": list(workspace.disabled_clis),
+            "editor": workspace.editor,
+        }
         exists = self.session.scalar(select(setting_table.c.key).where(setting_table.c.key == Workspace.key))
         if exists is None:
             self.session.execute(insert(setting_table).values(key=Workspace.key, value=value))

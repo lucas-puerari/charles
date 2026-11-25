@@ -13,3 +13,8 @@ def get_folders(session: Session) -> list[str]:
 def disabled_clis(session: Session) -> list[str]:
     """The agent CLIs turned off."""
     return load(session).disabled_clis
+
+
+def editor(session: Session) -> str | None:
+    """The editor local folders open in, or ``None``."""
+    return load(session).editor
