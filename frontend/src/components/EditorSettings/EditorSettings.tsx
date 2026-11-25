@@ -30,6 +30,8 @@ export function EditorSettings() {
   });
   if (error) return <Alert severity="error">{error.message}</Alert>;
   if (!data) return null;
+  // Editors not installed stay out of sight, except the one picked: it says why folders no longer open.
+  const shown = data.editors.filter((e) => e.installed || e.key === data.selected);
   return (
     <SettingsCard
       icon={<CodeOutlined />}
@@ -39,7 +41,12 @@ export function EditorSettings() {
       footerEnd={<Button size="small" disabled={isFetching} onClick={() => void refetch()}>Check again</Button>}
       checks={
         <>
-          {data.editors.map((e) => (
+          {shown.length === 0 && (
+            <Requirement ok={false}>
+              No editor found: install {data.editors.map((e) => e.name).join(", ")}
+            </Requirement>
+          )}
+          {shown.map((e) => (
             <Requirement key={e.key} ok={e.installed}>
               {e.installed
                 ? <>{e.name}: <Code>{e.path}</Code></>
@@ -60,8 +67,8 @@ export function EditorSettings() {
         sx={{ mt: 1 }}
       >
         <MenuItem value={NONE}>None</MenuItem>
-        {data.editors.map((e) => (
-          <MenuItem key={e.key} value={e.key} disabled={!e.installed && e.key !== data.selected}>
+        {shown.map((e) => (
+          <MenuItem key={e.key} value={e.key}>
             {e.installed ? e.name : `${e.name} (not installed)`}
           </MenuItem>
         ))}
