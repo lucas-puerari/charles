@@ -1,7 +1,6 @@
 "use client";
 
 import ArrowDropDown from "@mui/icons-material/ArrowDropDown";
-import AutoAwesomeOutlined from "@mui/icons-material/AutoAwesomeOutlined";
 import MoreHoriz from "@mui/icons-material/MoreHoriz";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
@@ -23,7 +22,7 @@ import { ChatBubble } from "@/components/ChatBubble";
 import { CommentThread } from "@/components/CommentThread";
 import { api, type ItemOut } from "@/lib/api";
 import { sessionsUrl } from "@/lib/urls";
-import { ConfirmDialog, FormDialog } from "@/ui-kit";
+import { ConfirmDialog, FormDialog, MessageComposer } from "@/ui-kit";
 import {
   draftChatOf,
   drafting,
@@ -261,29 +260,17 @@ function useItemActions(item: ItemOut) {
                   </Typography>
                 </Stack>
               )}
-              <TextField
-                fullWidth
-                multiline
-                minRows={2}
-                maxRows={8}
-                size="small"
+              <MessageComposer
                 label={agentDraft ? "Feedback on the draft" : "Instructions for the agent (optional)"}
                 value={feedback}
+                onChange={setFeedback}
+                onSend={() => askDraft.mutate()}
+                sendLabel={draftLabel}
+                canSend
+                sending={askDraft.isPending}
                 disabled={busyDrafting}
-                onChange={(e) => setFeedback(e.target.value)}
-                slotProps={{ htmlInput: { maxLength: 2000 } }}
+                maxLength={2000}
               />
-              <Button
-                size="small"
-                variant="outlined"
-                startIcon={<AutoAwesomeOutlined />}
-                disabled={busyDrafting || askDraft.isPending}
-                loading={askDraft.isPending}
-                onClick={() => askDraft.mutate()}
-                sx={{ textTransform: "none", alignSelf: "flex-start" }}
-              >
-                {draftLabel}
-              </Button>
             </Stack>
           </Stack>
         </FormDialog>

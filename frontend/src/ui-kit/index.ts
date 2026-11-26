@@ -14,6 +14,7 @@ export * from "./FormPanel";
 export * from "./InitialsAvatar";
 export * from "./LinkChip";
 export * from "./MarkdownView";
+export * from "./MessageComposer";
 export * from "./OptionLabel";
 export * from "./RowActions";
 export * from "./SearchField";

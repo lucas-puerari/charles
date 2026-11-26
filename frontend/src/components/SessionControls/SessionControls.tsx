@@ -1,14 +1,12 @@
 "use client";
 
 import LockOutlined from "@mui/icons-material/LockOutlined";
-import SendOutlined from "@mui/icons-material/SendOutlined";
 import StopCircleOutlined from "@mui/icons-material/StopCircleOutlined";
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
 import Link from "@mui/material/Link";
 import Stack from "@mui/material/Stack";
-import TextField from "@mui/material/TextField";
 import Tooltip from "@mui/material/Tooltip";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
@@ -16,7 +14,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { api, type SessionOut } from "@/lib/api";
-import { Code, ConfirmDialog } from "@/ui-kit";
+import { Code, ConfirmDialog, MessageComposer } from "@/ui-kit";
 
 /** A running session the console cannot type into: it runs in a terminal Charles does not own. */
 export const isReadOnly = (s: Pick<SessionOut, "activity" | "controllable">) => s.activity === "online" && !s.controllable;
@@ -65,37 +63,16 @@ export function SessionComposer({ session }: { session: Pick<SessionOut, "id" | 
     },
   });
   const working = session.status === "running";
-  const submit = () => text.trim() && !working && send.mutate(text);
   return (
-    <Stack spacing={1} role="form" aria-label="Message the session">
-      <Stack direction="row" spacing={1} alignItems="flex-end">
-        <TextField
-          multiline
-          maxRows={8}
-          fullWidth
-          size="small"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-              e.preventDefault();
-              submit();
-            }
-          }}
-          placeholder={working ? "The agent is working: write once it stops or asks you" : "Message the session (Cmd/Ctrl+Enter sends)"}
-          slotProps={{ htmlInput: { "aria-label": "Message" } }}
-        />
-        <Button
-          variant="contained"
-          endIcon={<SendOutlined />}
-          disabled={!text.trim() || working}
-          loading={send.isPending}
-          onClick={submit}
-        >
-          Send
-        </Button>
-      </Stack>
-    </Stack>
+    <MessageComposer
+      label="Message"
+      placeholder={working ? "The agent is working: write once it stops or asks you" : "Message the session"}
+      value={text}
+      onChange={setText}
+      onSend={() => send.mutate(text)}
+      canSend={!working && text.trim() !== ""}
+      sending={send.isPending}
+    />
   );
 }
 

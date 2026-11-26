@@ -7,7 +7,6 @@ import Chip from "@mui/material/Chip";
 import Link from "@mui/material/Link";
 import Paper from "@mui/material/Paper";
 import Stack from "@mui/material/Stack";
-import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import NextLink from "next/link";
@@ -16,6 +15,7 @@ import { useState } from "react";
 import { ChatBubble } from "@/components/ChatBubble";
 import { api, type ProposalOut } from "@/lib/api";
 import { sessionsUrl } from "@/lib/urls";
+import { MessageComposer } from "@/ui-kit";
 
 /**
  * A decision an agent left to you: why, the options it proposes (the recommended one marked, each with what it
@@ -106,7 +106,7 @@ export function ProposalChat({
         </Stack>
 
         {proposal.messages.length > 0 && (
-          <Stack spacing={1} sx={{ pt: 0.5 }}>
+          <Stack spacing={1} sx={{ pt: 0.5 }} role="log" aria-label="Chat with the agent">
             {proposal.messages.map((m, index) => (
               <ChatBubble key={index} role={m.role} text={m.text} at={m.at} />
             ))}
@@ -123,21 +123,14 @@ export function ProposalChat({
             )}
           </Stack>
         ) : (
-          <>
-            <TextField
-              multiline
-              minRows={2}
-              size="small"
-              label={option !== null ? `Option ${option}, and anything to add` : "Your answer or a question"}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-            />
-            <Stack direction="row" spacing={1}>
-              <Button variant="contained" size="small" disabled={(option === null && !text.trim()) || send.isPending} onClick={() => send.mutate()}>
-                Send
-              </Button>
-            </Stack>
-          </>
+          <MessageComposer
+            label={option !== null ? `Option ${option}, and anything to add` : "Your answer or a question"}
+            value={text}
+            onChange={setText}
+            onSend={() => send.mutate()}
+            canSend={option !== null || text.trim() !== ""}
+            sending={send.isPending}
+          />
         )}
       </Stack>
     </Paper>
