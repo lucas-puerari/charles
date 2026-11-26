@@ -32,6 +32,7 @@ def seed(client, database):
             AgentSession(
                 cli="pi",
                 external_id="w",
+                origin="charles-run",
                 status="waiting",
                 online=True,
                 pid=os.getpid(),
@@ -48,6 +49,7 @@ def seed(client, database):
             AgentSession(
                 cli="pi",
                 external_id="r",
+                origin="charles-run",
                 status="running",
                 online=True,
                 turns=0,
@@ -59,6 +61,8 @@ def seed(client, database):
                 cost=0,
             )
         )
+        # Started outside Charles: never in the inbox, even while it waits.
+        db.add(AgentSession(cli="pi", external_id="outside", status="waiting", online=True))
 
 
 def test_inbox_actions(client, database):

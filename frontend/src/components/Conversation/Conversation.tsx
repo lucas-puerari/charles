@@ -70,13 +70,13 @@ export function SourceChip({ source }: Pick<SessionOut, "source">) {
     <Chip
       size="small"
       variant="outlined"
-      label={source === "internal" ? "Internal" : "External"}
+      label={source === "internal" ? "Internal" : "charles run"}
       color={source === "internal" ? "primary" : "default"}
     />
   );
 }
 
-/** "Manual · External": who started a session, and from where. */
+/** "Manual · charles run": who started a session, and from where (a run of Charles, or `charles run`). */
 export function TriggerChips({
   session,
 }: {

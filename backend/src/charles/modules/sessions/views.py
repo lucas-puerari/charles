@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from charles.database.orm.tables.session import agent_session_table
 from charles.database.orm.tables.session import session_usage_daily_table
 from charles.database.orm.tables.task import task_table
+from charles.modules.sessions.domain.model import SHOWN_ORIGINS
 from charles.modules.sessions.domain.model import AgentSession
 from charles.modules.sessions.domain.model import IngestCursor
 from charles.modules.sessions.domain.model import Source
@@ -38,6 +39,9 @@ _HAS_TASK = exists().where(_TASK.session_id == S.id)
 _SCHEDULED = exists().where(_TASK.session_id == S.id, _TASK.schedule_id.is_not(None))
 _INTERNAL = or_(S.origin == "charles", _HAS_TASK)
 _AUTOMATIC = or_(_SCHEDULED, and_(not_(_INTERNAL), S.headless.is_(True)))
+# The console shows only the sessions Charles started: its runs and those of ``charles run``. The others are still
+# read (a later ``charles run`` may resume one) but never listed, counted or opened.
+_VISIBLE = or_(S.origin.in_(SHOWN_ORIGINS), _HAS_TASK)
 
 
 @dataclass(frozen=True)
@@ -146,7 +150,7 @@ def _is(condition: ColumnElement[bool], *, want: bool) -> ColumnElement[bool]:
 
 def list_sessions(session: Session, filters: SessionFilters) -> tuple[list[SessionListing], int]:
     """A page of sessions (online first, then most recently active) and how many match in all."""
-    query = select(AgentSession)
+    query = select(AgentSession).where(_VISIBLE)
     if filters.online is not None:
         query = query.where(S.online.is_(filters.online))
     if filters.cli:
@@ -190,8 +194,8 @@ def run_session(session: Session, run_id: int, pid: int) -> AgentSession | None:
 
 
 def get_session(session: Session, session_id: int) -> SessionListing | None:
-    """One session with its task links, or ``None``."""
-    row = find_session(session, session_id)
+    """One session the console shows, with its task links, or ``None``."""
+    row = session.scalars(select(AgentSession).where(S.id == session_id, _VISIBLE)).first()
     return None if row is None else _listings(session, [row])[0]
 
 
@@ -199,7 +203,7 @@ def inbox_sessions(session: Session) -> list[SessionListing]:
     """Online sessions that are waiting, idle or running: waiting first, then most recently active."""
     rows = session.scalars(
         select(AgentSession)
-        .where(S.online.is_(True), S.status.in_(INBOX_STATUSES))
+        .where(S.online.is_(True), S.status.in_(INBOX_STATUSES), _VISIBLE)
         .order_by(S.status.desc(), S.last_event_at.desc())
     ).all()
     return _listings(session, rows)
@@ -245,9 +249,9 @@ def insights(session: Session, days: int) -> InsightsReport:
     since = date.today() - timedelta(days=days - 1)  # ruff: ignore[call-date-today]
     daily_table = session_usage_daily_table
     joined = select(*_sums()).select_from(daily_table).join(agent_session_table, S.id == D.session_id)
-    joined = joined.where(D.day >= since)
-    totals = session.execute(select(*_sums()).where(D.day >= since)).one()
-    daily = session.execute(select(D.day, *_sums()).where(D.day >= since).group_by(D.day).order_by(D.day)).all()
+    joined = joined.where(D.day >= since, _VISIBLE)
+    totals = session.execute(joined).one()
+    daily = session.execute(joined.add_columns(D.day).group_by(D.day).order_by(D.day)).all()
     by_project = session.execute(
         joined.add_columns(S.project_dir).group_by(S.project_dir).order_by(func.sum(D.cache_read).desc()).limit(TOP)
     ).all()
@@ -263,12 +267,12 @@ def insights(session: Session, days: int) -> InsightsReport:
             func.sum(D.cache_read).label("cache_read"),
         )
         .join(daily_table, D.session_id == S.id)
-        .where(D.day >= since)
+        .where(D.day >= since, _VISIBLE)
         .group_by(S.id)
         .order_by(func.sum(D.cache_read).desc())
         .limit(TOP)
     ).all()
-    online = session.scalar(select(func.count()).where(S.online.is_(True))) or 0
+    online = session.scalar(select(func.count()).where(S.online.is_(True), _VISIBLE)) or 0
 
     total_read = int(totals.cache_read or 0)
     return InsightsReport(

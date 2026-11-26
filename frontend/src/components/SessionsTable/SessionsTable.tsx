@@ -233,7 +233,7 @@ export function SessionsTable({
               key: "source",
               label: "Source",
               options: [
-                { value: "external", label: "External" },
+                { value: "external", label: "charles run" },
                 { value: "internal", label: "Internal" },
               ],
               match: (s, v) => s.source === v,

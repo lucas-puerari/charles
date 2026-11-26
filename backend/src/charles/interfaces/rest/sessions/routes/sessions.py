@@ -82,9 +82,10 @@ def get_conversation(
 ) -> ConversationPage:
     """A page of the session's conversation, read from its CLI's files now and never stored."""
     with database.session() as session:
-        row = views.find_session(session, session_id)
-        if row is None:
+        listing = views.get_session(session, session_id)
+        if listing is None:
             raise NotFoundError("Session not found")
+        row = listing.session
         cli, source_path, external_id = row.cli, row.source_path, row.external_id
     if not _readable(cli, enabled_clis(database)):
         return ConversationPage(items=[], total=0, available=False, reason=f"{cli} is turned off in Charles")

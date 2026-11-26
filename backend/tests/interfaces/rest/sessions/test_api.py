@@ -30,6 +30,14 @@ class TestSessions:
         assert r.status_code == 404
         assert r.json()["code"] == "NOT_FOUND"
 
+    def test_sessions_started_outside_charles_are_hidden(self, client, database):
+        outside = add_session(database, external_id="outside", origin="terminal", online=True)
+        run = add_session(database, external_id="run", origin="terminal")
+        _link_task(database, run, scheduled=False)  # a run linked to it shows it, whatever its origin
+        assert [s["external_id"] for s in client.get("/api/sessions").json()["items"]] == ["run"]
+        assert client.get(f"/api/sessions/{outside}").status_code == 404
+        assert client.get(f"/api/sessions/{outside}/conversation").status_code == 404
+
     def test_database_errors_map_to_503(self, client, database, monkeypatch):
         from charles.interfaces.rest.sessions.routes import sessions
 

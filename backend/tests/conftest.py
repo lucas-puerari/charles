@@ -44,6 +44,7 @@ def add_session(database, **kw):
     from charles.modules.sessions.domain.model import AgentSession
 
     base = {"cli": "pi", "external_id": "s1", "status": "idle", "online": False, "turns": 0, "requests": 0}
+    base |= {"origin": "charles-run"}  # shown in the console; ``origin="terminal"`` for one it hides
     base |= {"tokens_in": 0, "tokens_out": 0, "cache_read": 0, "cache_write": 0, "cost": 0.0}
     with database.session() as db:
         row = AgentSession(**(base | kw))

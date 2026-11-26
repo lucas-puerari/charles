@@ -195,6 +195,19 @@ def test_a_session_in_charles_terminal_is_controllable():
     assert (s.terminal, s.controllable) == (None, False)
 
 
+def test_a_session_seen_in_charles_terminal_came_from_charles_run_for_good():
+    s = session()
+    s.mark_online(LiveSession("s1", 42))  # outside Charles' terminal: still from elsewhere
+    assert s.origin == "terminal"
+    s.mark_online(LiveSession("s1", 42, terminal="charles-claude-1"))
+    s.mark_offline()
+    assert s.origin == "charles-run"
+    s.run_by_charles(project_dir="/wt", title="t")
+    assert s.origin == "charles"
+    s.mark_online(LiveSession("s1", 42, terminal="charles-claude-1"))  # a run is never downgraded
+    assert s.origin == "charles"
+
+
 def test_check_input_says_why_charles_cannot_type():
     s = session()
     with pytest.raises(InvalidOperationError, match="not running"):

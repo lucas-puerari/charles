@@ -100,7 +100,7 @@ describe("Conversation", () => {
   it("labels trigger and source", () => {
     render(<TriggerChips session={{ trigger: "manual", source: "external" }} />);
     expect(screen.getByText("Manual")).toBeInTheDocument();
-    expect(screen.getByText("External")).toBeInTheDocument();
+    expect(screen.getByText("charles run")).toBeInTheDocument();
   });
 
   it("summarizes tool calls and clips long text", () => {

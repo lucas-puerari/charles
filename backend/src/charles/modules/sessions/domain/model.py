@@ -25,6 +25,11 @@ Trigger = Literal["manual", "automatic"]
 Source = Literal["internal", "external"]
 Activity = Literal["online", "offline"]
 
+# Where a session came from: ``terminal`` (found on disk, started outside Charles), ``charles`` (a run Charles started)
+# or ``charles-run`` (seen in Charles' terminal, so started with ``charles run``). The console shows the last two.
+CHARLES_RUN = "charles-run"
+SHOWN_ORIGINS = ("charles", CHARLES_RUN)
+
 RESUME = {
     "claude": "claude --resume {id}",
     "opencode": "opencode --session {id}",
@@ -360,9 +365,12 @@ class AgentSession(BaseAggregateRoot):
         """Its process runs: online with that pid, and what the live source knows. Returns whether it changed.
 
         Only online, status, pid and terminal count as a change; the rest fills in what is still missing.
+        Seen in Charles' terminal without a run, a session came from ``charles run``: its origin says so for good.
         """
         before = (self.online, self.status, self.pid, self.terminal)
         self.online, self.pid, self.terminal = True, live.pid, live.terminal
+        if live.terminal is not None and self.origin == "terminal":
+            self.origin = CHARLES_RUN  # sticky: it stays listed once its process ends
         if live.status:
             self.status = live.status
         if live.status_at:
