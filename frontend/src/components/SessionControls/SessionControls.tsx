@@ -1,55 +1,16 @@
 "use client";
 
-import LockOutlined from "@mui/icons-material/LockOutlined";
 import StopCircleOutlined from "@mui/icons-material/StopCircleOutlined";
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
-import Chip from "@mui/material/Chip";
-import Link from "@mui/material/Link";
 import Stack from "@mui/material/Stack";
-import Tooltip from "@mui/material/Tooltip";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { api, type SessionOut } from "@/lib/api";
-import { Code, ConfirmDialog, MessageComposer } from "@/ui-kit";
-
-/** A running session the console cannot type into: it runs in a terminal Charles does not own. */
-export const isReadOnly = (s: Pick<SessionOut, "activity" | "controllable">) => s.activity === "online" && !s.controllable;
-
-const READ_ONLY_HINT = "Read-only: it runs in a terminal Charles cannot type into. Answer it there.";
-
-/** "Read-only" on a running session the console can only watch; nothing for the others. */
-export function ReadOnlyChip({ session, compact = false }: { session: Pick<SessionOut, "activity" | "controllable">; compact?: boolean }) {
-  if (!isReadOnly(session)) return null;
-  return (
-    <Tooltip title={READ_ONLY_HINT}>
-      <Chip
-        size="small"
-        variant="outlined"
-        color="warning"
-        icon={<LockOutlined />}
-        label={compact ? undefined : "Read-only"}
-        aria-label="Read-only"
-        sx={compact ? { "& .MuiChip-label": { display: "none" }, "& .MuiChip-icon": { mx: 0.5 } } : undefined}
-      />
-    </Tooltip>
-  );
-}
-
-/** Why a running session is read-only, and how to make the next ones answerable from here. */
-export function ReadOnlyNotice({ session }: { session: Pick<SessionOut, "activity" | "controllable" | "cli"> }) {
-  if (!isReadOnly(session)) return null;
-  return (
-    <Alert severity="info" icon={<LockOutlined fontSize="inherit" />}>
-      This session is read-only: it runs in a terminal Charles cannot type into, so answer it there. Start sessions
-      with <Code>charles run {session.cli}</Code> to answer them from here; Charles&apos; terminal needs tmux
-      (<Link href="/settings">Settings, System</Link>).
-    </Alert>
-  );
-}
+import { ConfirmDialog, MessageComposer } from "@/ui-kit";
 
 /** Send a message to a session in Charles' terminal; held while its agent works. Mount it only on a controllable one. */
 export function SessionComposer({ session }: { session: Pick<SessionOut, "id" | "status"> }) {

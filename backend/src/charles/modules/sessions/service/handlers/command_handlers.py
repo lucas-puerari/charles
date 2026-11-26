@@ -79,8 +79,8 @@ def send_session_input(cmd: SendSessionInput, sessions_uow: SessionsUnitOfWork) 
     """Pick an option and/or type a message into the session's terminal (Charles' tmux), outside any transaction.
 
     The terminal comes from the stored session, never from the caller. Refused (``InvalidOperationError``) when the
-    session is read-only, not running or working, or when someone typed in its terminal in the last seconds: the
-    person at the terminal goes first, and Charles never types over them.
+    session is outside Charles' terminal, not running or working, or when someone typed in its terminal in the last
+    seconds: the person at the terminal goes first, and Charles never types over them.
     """
     text = (cmd.text or "").strip() or None
     if text is None and cmd.choice is None:
@@ -106,7 +106,7 @@ def send_session_input(cmd: SendSessionInput, sessions_uow: SessionsUnitOfWork) 
 
 @command_handler(CloseSessionTerminal)
 def close_session_terminal(cmd: CloseSessionTerminal, sessions_uow: SessionsUnitOfWork) -> None:
-    """End the session's CLI by closing its terminal; ``InvalidOperationError`` for a read-only one."""
+    """End the session's CLI by closing its terminal; ``InvalidOperationError`` for one outside it."""
     with sessions_uow:
         session = sessions_uow.repository.get_by_id(cmd.session_id)
         if session is None:

@@ -101,14 +101,14 @@ def get_conversation(
 def send_input(session_id: int, body: SessionInput, bus: MessageBusDep) -> None:
     """Pick an option and/or send a message to a session in Charles' terminal.
 
-    409 when it is read-only, not running, working, or someone is typing in its terminal.
+    409 when it is outside Charles' terminal, not running, working, or someone is typing in its terminal.
     """
     bus.handle(SendSessionInput(session_id=session_id, text=body.text, choice=body.choice))
 
 
 @router.post("/{session_id}/close", status_code=status.HTTP_204_NO_CONTENT)
 def close_session(session_id: int, bus: MessageBusDep) -> None:
-    """End a session in Charles' terminal (a run in it ends too); 409 for a read-only one."""
+    """End a session in Charles' terminal (a run in it ends too); 409 for one outside it."""
     bus.handle(CloseSessionTerminal(session_id=session_id))
 
 
@@ -121,14 +121,14 @@ def get_screen(session_id: int, database: DatabaseDep) -> ScreenOut:
     """What a session in Charles' terminal shows now, and the numbered options on it.
 
     Its CLI may not have written a question it waits on to its transcript yet (Claude Code writes it once
-    answered): the screen has it. Read now, never stored. 409 for a read-only session.
+    answered): the screen has it. Read now, never stored. 409 for a session outside Charles' terminal.
     """
     with database.session() as session:
         row = views.find_session(session, session_id)
         if row is None:
             raise NotFoundError("Session not found")
         if not row.controllable:
-            raise InvalidOperationError("The session is read-only: Charles cannot see its terminal")
+            raise InvalidOperationError("The session no longer runs in Charles' terminal: Charles cannot see it")
         target = row.terminal or ""
     try:
         text = tmux.screen(target)

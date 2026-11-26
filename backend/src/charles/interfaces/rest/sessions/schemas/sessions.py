@@ -34,7 +34,7 @@ class SessionOut(BaseModel):
     cost: float
     resume_command: str | None
     activity: Literal["online", "active", "offline"]
-    # Runs in Charles' terminal: the console can answer it and end it. Otherwise it is read-only here.
+    # Runs in Charles' terminal: the console can answer it and end it. Otherwise the console only reads it.
     controllable: bool
     trigger: Trigger
     source: Source

@@ -33,7 +33,7 @@ export interface SessionOut {
   resume_command: string | null;
   /** ``online`` while the session's CLI process runs. */
   activity: "online" | "offline";
-  /** Runs in Charles' terminal: the console can answer it and end it. Otherwise it is read-only here. */
+  /** Runs in Charles' terminal: the console can answer it and end it. Otherwise the console only reads it. */
   controllable: boolean;
   /** ``manual``: a person started it; ``automatic``: a schedule or a script did. */
   trigger: "manual" | "automatic";

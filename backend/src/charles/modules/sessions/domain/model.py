@@ -268,16 +268,13 @@ class AgentSession(BaseAggregateRoot):
     def check_input(self) -> str:
         """The terminal to type into now; ``InvalidOperationError`` when Charles cannot or must not type.
 
-        A session is read-only unless it runs in Charles' terminal, and is not typed into while its agent works:
+        Charles types only into a session in its own terminal, and is not typed into while its agent works:
         the text would land in the middle of a turn.
         """
         if not self.online:
             raise InvalidOperationError("The session is not running: resume it to continue")
         if self.terminal is None:
-            raise InvalidOperationError(
-                "The session is read-only: it runs in a terminal Charles cannot type into. "
-                f"Answer it there, or start it with `charles run {self.cli}` to answer from the console"
-            )
+            raise InvalidOperationError("The session no longer runs in Charles' terminal: Charles cannot type into it")
         if self.status == "running":
             raise InvalidOperationError("The agent is working: write once it stops or asks you something")
         return self.terminal

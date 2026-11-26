@@ -753,7 +753,7 @@ describe("answering from the console", () => {
     await waitFor(() => expect(posts).toEqual([{ url: "/api/sessions/7/input", body: { choice: 1 } }]));
     expect(await screen.findByText("Someone is typing in the session's terminal")).toBeInTheDocument();
     expect(card.getByRole("button", { name: "2. Blue" })).toBeInTheDocument();
-    expect(card.queryByText("Which version?")).not.toBeInTheDocument(); // the transcript's card is for read-only ones
+    expect(card.queryByText("Which version?")).not.toBeInTheDocument(); // the transcript's card is for sessions outside Charles' terminal
   });
 
   it("refreshes the sessions once an option is picked", async () => {
@@ -824,12 +824,10 @@ describe("answering from the console", () => {
     await waitFor(() => expect(screen.queryByText(/Its CLI exits/)).not.toBeInTheDocument());
   });
 
-  it("marks a running session the console cannot type into as read-only, and says how to change it", async () => {
+  it("offers no controls for a running session outside Charles' terminal", async () => {
     serve([entry({ kind: "user", text: "Hi" })]);
     wrap(<ConversationDrawer session={{ ...live, controllable: false, status: "idle" }} onClose={() => {}} />);
-    expect(await screen.findByText(/This session is read-only/)).toHaveTextContent("charles run claude");
-    expect(screen.getByRole("link", { name: "Settings, System" })).toHaveAttribute("href", "/settings");
-    expect(screen.getAllByLabelText("Read-only").length).toBeGreaterThan(0);
+    expect(await screen.findByText("Hi")).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Message" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "End session" })).not.toBeInTheDocument();
   });

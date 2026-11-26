@@ -2,13 +2,11 @@
 
 import Box from "@mui/material/Box";
 import Chip from "@mui/material/Chip";
-import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import { useMemo } from "react";
 
 import { CopyButton, DataTable, type Column } from "@/ui-kit";
 import { SourceChip, TriggerChip } from "@/components/Conversation";
-import { ReadOnlyChip } from "@/components/SessionControls";
 
 import type { ScheduleOut, SessionOut } from "@/lib/api";
 import { LocalPath } from "@/components/LocalPath";
@@ -107,10 +105,7 @@ export function SessionsTable({
       sortValue: (s) =>
         s.activity === "offline" ? null : (STATUS_LABEL[s.status] ?? s.status),
       render: (s) => (
-        <Stack direction="row" spacing={0.5} alignItems="center">
-          <StatusChip status={s.status} activity={s.activity} />
-          <ReadOnlyChip session={s} compact />
-        </Stack>
+        <StatusChip status={s.status} activity={s.activity} />
       ),
     },
     {

@@ -44,8 +44,6 @@ import {
 import { matchesSearch } from "@/lib/query";
 import {
   EndSessionButton,
-  ReadOnlyChip,
-  ReadOnlyNotice,
   ScreenPrompt,
   SessionComposer,
 } from "@/components/SessionControls";
@@ -991,7 +989,6 @@ export function ConversationDrawer({
             color={activity.color}
             variant={session.activity === "online" ? "filled" : "outlined"}
           />
-          <ReadOnlyChip session={session} />
           <TriggerChips session={session} />
           <Chip
             size="small"
@@ -1117,7 +1114,6 @@ export function ConversationDrawer({
           ) : (
             pending.length > 0 && <PendingCallCard calls={pending} resumeCommand={session.resume_command} />
           )}
-          {session.activity === "online" && <ReadOnlyNotice session={session} />}
           {first?.available && <Box ref={sentinel} data-testid="conversation-sentinel" aria-hidden="true" sx={{ height: 1 }} />}
           {pages.isFetchingNextPage && (
             <Box role="status" aria-label="Loading more messages">

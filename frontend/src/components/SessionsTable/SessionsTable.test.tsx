@@ -177,16 +177,3 @@ describe("SessionsTable", () => {
     });
   });
 });
-
-it("marks the running sessions the console can only read", () => {
-  render(
-    <SessionsTable
-      sessions={[
-        session({ id: 1, activity: "online", controllable: false }),
-        session({ id: 2, external_id: "b", activity: "online", controllable: true }),
-      ]}
-      empty="-"
-    />,
-  );
-  expect(screen.getAllByLabelText("Read-only")).toHaveLength(1);
-});

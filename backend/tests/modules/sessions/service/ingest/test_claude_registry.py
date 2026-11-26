@@ -99,4 +99,4 @@ def test_a_session_in_charles_terminal_is_marked_with_it(database, tmp_path, mon
     with database.session() as db:
         terminals = {s.external_id: s.terminal for s in db.scalars(select(AgentSession))}
     assert terminals == {"a": "charles-claude-1", "b": None}
-    assert reg.scan(tmp_path, bootstrap(database), {}) == 1  # out of the terminal: read-only again
+    assert reg.scan(tmp_path, bootstrap(database), {}) == 1  # out of the terminal: not controllable again

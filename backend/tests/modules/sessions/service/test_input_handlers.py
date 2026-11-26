@@ -90,7 +90,7 @@ def test_unknown_session():
 
 
 def test_read_only_and_working_sessions_are_refused(terminal):
-    with pytest.raises(InvalidOperationError, match="read-only"):
+    with pytest.raises(InvalidOperationError, match="Charles' terminal"):
         send(live(terminal=None), text="x")
     with pytest.raises(InvalidOperationError, match="working"):
         send(live(status="running"), text="x")

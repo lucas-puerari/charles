@@ -213,7 +213,7 @@ def test_check_input_says_why_charles_cannot_type():
     with pytest.raises(InvalidOperationError, match="not running"):
         s.check_input()
     s.mark_online(LiveSession("s1", 42, status="waiting"))
-    with pytest.raises(InvalidOperationError, match=r"read-only.*charles run claude"):
+    with pytest.raises(InvalidOperationError, match="no longer runs in Charles' terminal"):
         s.check_input()
     s.mark_online(LiveSession("s1", 42, status="running", terminal="t"))
     with pytest.raises(InvalidOperationError, match="working"):
