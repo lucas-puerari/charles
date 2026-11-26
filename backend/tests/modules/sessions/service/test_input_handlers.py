@@ -90,7 +90,7 @@ def test_unknown_session():
 
 
 def test_read_only_and_working_sessions_are_refused(terminal):
-    with pytest.raises(InvalidOperationError, match="Charles' terminal"):
+    with pytest.raises(InvalidOperationError, match="not running"):
         send(live(terminal=None), text="x")
     with pytest.raises(InvalidOperationError, match="working"):
         send(live(status="running"), text="x")
@@ -119,7 +119,7 @@ def test_close_ends_a_controllable_session_only(terminal):
     uow = FakeUnitOfWork(Sessions(live(), live(terminal=None)))
     handlers.close_session_terminal(CloseSessionTerminal(session_id=1), uow)
     assert terminal.sent == [("close", "charles-claude-1")]
-    with pytest.raises(InvalidOperationError, match="Only a session running in Charles' terminal"):
+    with pytest.raises(InvalidOperationError, match="not running"):
         handlers.close_session_terminal(CloseSessionTerminal(session_id=2), uow)
     with pytest.raises(NotFoundError):
         handlers.close_session_terminal(CloseSessionTerminal(session_id=3), uow)

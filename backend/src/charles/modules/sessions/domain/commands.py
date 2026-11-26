@@ -61,8 +61,7 @@ class MarkLive(Command):
 class SendSessionInput(Command):
     """Type into a session's terminal: ``choice``, an option of what it asks (from 1), and/or ``text``, submitted.
 
-    ``InvalidOperationError`` when the session is outside Charles' terminal, not running, working, or someone is
-    typing in it.
+    ``InvalidOperationError`` when the session is not running, working, or someone is typing in it.
     """
 
     session_id: int

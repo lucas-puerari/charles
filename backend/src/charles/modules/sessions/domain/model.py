@@ -28,6 +28,7 @@ Activity = Literal["online", "offline"]
 # Where a session came from: ``terminal`` (found on disk, started outside Charles), ``charles`` (a run Charles started)
 # or ``charles-run`` (seen in Charles' terminal, so started with ``charles run``). The console shows the last two.
 CHARLES_RUN = "charles-run"
+NOT_RUNNING = "The session is not running: resume it to continue"
 SHOWN_ORIGINS = ("charles", CHARLES_RUN)
 
 RESUME = {
@@ -268,13 +269,11 @@ class AgentSession(BaseAggregateRoot):
     def check_input(self) -> str:
         """The terminal to type into now; ``InvalidOperationError`` when Charles cannot or must not type.
 
-        Charles types only into a session in its own terminal, and is not typed into while its agent works:
-        the text would land in the middle of a turn.
+        A session runs, for the console, while it runs in Charles' terminal; it is not typed into while its agent
+        works: the text would land in the middle of a turn.
         """
-        if not self.online:
-            raise InvalidOperationError("The session is not running: resume it to continue")
-        if self.terminal is None:
-            raise InvalidOperationError("The session no longer runs in Charles' terminal: Charles cannot type into it")
+        if self.terminal is None or not self.online:
+            raise InvalidOperationError(NOT_RUNNING)
         if self.status == "running":
             raise InvalidOperationError("The agent is working: write once it stops or asks you something")
         return self.terminal

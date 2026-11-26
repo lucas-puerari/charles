@@ -154,7 +154,7 @@ class TestTerminal:
         read_only = add_session(database, online=True, pid=1, status="waiting")
         r = client.post(f"/api/sessions/{read_only}/input", json={"text": "x"})
         assert (r.status_code, r.json()["code"]) == (409, "INVALID_OPERATION")
-        assert "Charles' terminal" in r.json()["detail"]
+        assert "not running" in r.json()["detail"]
         assert client.post(f"/api/sessions/{read_only}/close").status_code == 409
         assert client.post(f"/api/sessions/{read_only}/input", json={"choice": 10}).status_code == 422
         assert client.post(f"/api/sessions/{read_only}/input", json={}).status_code == 400
