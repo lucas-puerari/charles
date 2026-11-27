@@ -42,7 +42,8 @@ function SessionsPage() {
       <Section title="Running now" count={running.length}>
         <SessionsTable
           sessions={running}
-          empty="No session is running. Sessions you start in a terminal or from a task appear here."
+          items="running sessions"
+          empty="No running sessions. Sessions you start with charles run or from a task appear here."
           onOpen={(s) => show(s.id)}
           openId={openId}
         />
@@ -51,7 +52,7 @@ function SessionsPage() {
         <SessionsTable
           key={scheduleId ?? "all"}
           sessions={recent}
-          empty="No past sessions yet."
+          items="past sessions"
           searchable
           schedules={schedules.data}
           initialFilters={scheduleId ? { schedule: scheduleId } : undefined}

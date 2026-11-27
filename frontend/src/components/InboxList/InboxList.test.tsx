@@ -143,7 +143,8 @@ describe("InboxList sections", () => {
     window.localStorage.removeItem("charles.inbox.tab");
     mockApi();
     renderList([], []);
-    expect(screen.getByText("Nothing to do.")).toBeInTheDocument();
+    expect(screen.getByText("No merge or pull requests need your attention.")).toBeInTheDocument();
+    expect(screen.getAllByRole("columnheader").length).toBeGreaterThan(1); // the table stays, headers and all
     // No saved tab and nothing open anywhere: it starts on Code.
     expect(screen.getByRole("tab", { name: /Code/ })).toHaveAttribute("aria-selected", "true");
     expect(screen.queryByRole("button", { name: "Clear search and filters" })).toBeNull();
@@ -153,7 +154,7 @@ describe("InboxList sections", () => {
     mockApi();
     renderList();
     fireEvent.change(screen.getByRole("textbox", { name: "Search the inbox" }), { target: { value: "no such thing" } });
-    expect(screen.getByText("Nothing matches these filters.")).toBeInTheDocument();
+    expect(screen.getByText("No merge or pull requests match the search or filters.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Clear search and filters" }));
     expect(screen.getByRole("textbox", { name: "Search the inbox" })).toHaveValue("");
     expect(screen.getByText("Fix CI")).toBeInTheDocument();
@@ -356,7 +357,7 @@ describe("InboxList filters and selection", () => {
     expect(screen.getByText("Bump react")).toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: /Source/ })).toBeNull();
     fireEvent.click(screen.getByRole("tab", { name: /Mentions/ }));
-    expect(screen.getByText("Nothing matches these filters.")).toBeInTheDocument();
+    expect(screen.getByText("No mentions match the search or filters.")).toBeInTheDocument();
     expect(JSON.parse(window.localStorage.getItem("charles.inbox.filter") ?? "{}")).toEqual({ project: "g/web", source: "", q: "bump" });
     fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
     fireEvent.click(screen.getByRole("tab", { name: /Code/ }));

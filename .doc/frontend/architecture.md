@@ -93,7 +93,8 @@ Rules:
 - **Light and dark:** both come from the theme. Brand icons follow the text color (`components/BrandIcon`).
 - **Tables:** `ui-kit/DataTable` is the one list component: search, filters, sortable columns, 10 rows per page,
   pagination right-aligned, optional row click and row actions. A new list should use it rather than an MUI
-  `Table`. A list page has no intro text: its main action (New agent, New prompt, New schedule) sits on the
+  `Table`. An empty list keeps its toolbar and headers, with one row naming what is missing (`items`: "No agents
+  yet.", "No prompts match the search or filters."); the inbox table does the same per tab. A list page has no intro text: its main action (New agent, New prompt, New schedule) sits on the
   right of the search and filters (`toolbar`).
 - **Detail views and forms:** they open on the right. Detail views use a `SidePanel`, with tabs and prev/next
   navigation. Forms use `FormPanel`, to create or edit (agents, prompts, schedules, starting a session); it asks before

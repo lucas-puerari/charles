@@ -8,7 +8,7 @@ import { session } from "@/test-utils/sessions";
 
 describe("SessionsTable", () => {
   it("shows the empty text", () => {
-    render(<SessionsTable sessions={[]} empty="Nothing running." />);
+    render(<SessionsTable sessions={[]} items="sessions" empty="Nothing running." />);
     expect(screen.getByText("Nothing running.")).toBeInTheDocument();
   });
 
@@ -17,7 +17,7 @@ describe("SessionsTable", () => {
     Object.assign(navigator, { clipboard: { writeText } });
     render(
       <SessionsTable
-        empty=""
+        items="sessions" empty=""
         now={new Date("2026-11-17T12:00:00Z")}
         sessions={[
           session(),
@@ -53,7 +53,7 @@ describe("SessionsTable", () => {
   it("shows trigger and source in separate sortable columns", () => {
     render(
       <SessionsTable
-        empty=""
+        items="sessions" empty=""
         sessions={[
           session({ id: 1, title: "Manual session" }),
           session({ id: 2, title: "Automatic session", trigger: "automatic", source: "internal" }),
@@ -116,7 +116,7 @@ describe("SessionsTable", () => {
     };
 
     it("starts with the latest activity first and sorts by every column", () => {
-      render(<SessionsTable empty="" searchable sessions={[fix, untitled, docs]} />);
+      render(<SessionsTable items="sessions" empty="" searchable sessions={[fix, untitled, docs]} />);
       expect(titles()).toEqual(["Fix login", "Untitled session", "Docs"]);
       const sortBy = (header: string) => fireEvent.click(screen.getByRole("button", { name: header }));
       sortBy("Status");
@@ -134,7 +134,7 @@ describe("SessionsTable", () => {
     });
 
     it("searches title, project, cli and model, and filters by every property", async () => {
-      render(<SessionsTable empty="" searchable schedules={[SCHEDULE]} sessions={[fix, untitled, docs]} />);
+      render(<SessionsTable items="sessions" empty="" searchable schedules={[SCHEDULE]} sessions={[fix, untitled, docs]} />);
       const search = screen.getByRole("textbox", { name: "Search" });
       fireEvent.change(search, { target: { value: "gpt" } });
       expect(titles()).toEqual(["Docs"]);
@@ -162,7 +162,7 @@ describe("SessionsTable", () => {
 
     it("has no schedule filter without schedules, starts from the given filters and opens a row", () => {
       const onOpen = vi.fn();
-      render(<SessionsTable empty="" searchable sessions={[fix, untitled, docs]} initialFilters={{ cli: "claude" }} onOpen={onOpen} openId={3} />);
+      render(<SessionsTable items="sessions" empty="" searchable sessions={[fix, untitled, docs]} initialFilters={{ cli: "claude" }} onOpen={onOpen} openId={3} />);
       expect(screen.queryByRole("combobox", { name: /Schedule/ })).toBeNull();
       expect(titles()).toEqual(["Untitled session", "Docs"]);
       expect(screen.getByText("Docs").closest("tr")).toHaveClass("Mui-selected");
@@ -171,7 +171,7 @@ describe("SessionsTable", () => {
     });
 
     it("has no search box or filters when not searchable", () => {
-      render(<SessionsTable empty="" sessions={[fix]} />);
+      render(<SessionsTable items="sessions" empty="" sessions={[fix]} />);
       expect(screen.queryByRole("textbox", { name: "Search" })).toBeNull();
       expect(screen.queryByRole("combobox")).toBeNull();
     });

@@ -84,7 +84,8 @@ describe("SchedulesTable", () => {
     wrap(
       <SchedulesTable schedules={[]} onEdit={onEdit} onDelete={onDelete} onToggle={onToggle} />,
     );
-    expect(screen.getByText("Nothing scheduled.")).toBeInTheDocument();
+    expect(screen.getByText("No schedules yet.")).toBeInTheDocument();
+    expect(screen.getAllByRole("columnheader").length).toBeGreaterThan(1);
   });
 
   describe("sorting, searching and filtering", () => {

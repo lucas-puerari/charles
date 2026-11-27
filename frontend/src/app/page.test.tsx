@@ -91,27 +91,14 @@ afterEach(() => {
 });
 
 describe("Home page", () => {
-  it("says all is clear when nothing waits and a provider is on", async () => {
+  it("keeps the work table when nothing waits and a provider is on: the table itself says it is empty", async () => {
     const { settled } = renderHome();
-    expect(await screen.findByText(/^All clear: no session is waiting/)).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Work" })).toHaveTextContent("open ; snoozed");
     await settled();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByRole("region", { name: "Session strip" })).toBeNull();
-    expect(screen.queryByRole("region", { name: "Work" })).toBeNull();
     // Your call still renders, with nothing to decide.
     expect(screen.getByRole("region", { name: "Your call" })).toHaveTextContent("0 proposals, 0 sessions, items");
-  });
-
-  it.each<[string, Api]>([
-    ["a proposal", { proposals: [proposal()] }],
-    ["a session", { inbox: { ...EMPTY, sessions: [session()] } }],
-    ["an open item", { inbox: { ...EMPTY, items: [checksItem()] } }],
-    ["a snoozed item", { inbox: { ...EMPTY, snoozed: [checksItem()] } }],
-  ])("does not say all is clear with %s", async (_what, api) => {
-    const { settled } = renderHome(api);
-    expect(await screen.findByRole("region", { name: "Your call" })).toBeInTheDocument();
-    await settled();
-    expect(screen.queryByText(/^All clear/)).toBeNull();
   });
 
   it("asks to turn on a provider when none is active, linking to Settings", async () => {
@@ -121,12 +108,12 @@ describe("Home page", () => {
     expect(within(alert).getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
   });
 
-  it("shows why the inbox could not be loaded, and no empty state or provider hint while providers fail too", async () => {
+  it("shows why the inbox could not be loaded, and no work table or provider hint while providers fail too", async () => {
     const { settled } = renderHome({ inbox: failed("Database locked"), providers: failed("Down"), proposals: failed("Down") });
     expect(await screen.findByRole("alert")).toHaveTextContent("Database locked");
     await settled();
     expect(screen.getAllByRole("alert")).toHaveLength(1);
-    expect(screen.queryByText(/^All clear/)).toBeNull();
+    expect(screen.queryByRole("region", { name: "Work" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Your call" })).toBeNull();
   });
 

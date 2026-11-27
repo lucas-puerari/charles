@@ -19,7 +19,7 @@ import Typography from "@mui/material/Typography";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { EmptyState, FilterSelect, SearchField } from "@/ui-kit";
+import { FilterSelect, SearchField } from "@/ui-kit";
 import { api, type ItemOut } from "@/lib/api";
 import { toast } from "@/lib/toast";
 import { NO_FILTER, filterOptions, isFiltered, loadJson, matches, saveJson, type InboxFilter } from "@/lib/inbox";
@@ -34,6 +34,13 @@ const FILTER_KEY = "charles.inbox.filter";
 // v3: the code sections became As author, As reviewer and Opened by bots.
 const COLLAPSED_KEY = "charles.inbox.collapsed.v3";
 const TAB_KEY = "charles.inbox.tab";
+/** What each tab lists, for the row that says it has none. */
+const TAB_ITEMS: Record<InboxTab, { items: string; none: string }> = {
+  tasks: { items: "tasks", none: "No tasks need your attention." },
+  code: { items: "merge or pull requests", none: "No merge or pull requests need your attention." },
+  mentions: { items: "mentions", none: "No mentions or comments for you." },
+};
+
 const DEFAULT_COLLAPSED: Partial<Record<SectionKey, boolean>> = Object.fromEntries(SECTIONS.map((s) => [s.key, s.collapsed]));
 
 function SectionHeader({
@@ -305,24 +312,29 @@ export function InboxList({
       )}
 
       <Box>
-        {sections.length === 0 ? (
-          <EmptyState
-            action={
-              isFiltered(filter) && (
-                <Button size="small" onClick={() => setFilter(NO_FILTER)}>
-                  Clear search and filters
-                </Button>
-              )
-            }
-          >
-            {isFiltered(filter) ? "Nothing matches these filters." : "Nothing to do."}
-          </EmptyState>
-        ) : (
           <Paper variant="outlined" sx={{ overflow: "hidden" }}>
             <Table size="small">
               <TableHead>
                 <InboxHead tab={tab} />
               </TableHead>
+              {sections.length === 0 && (
+                <TableBody>
+                  <TableRow>
+                    <TableCell colSpan={FIXED_CELLS + TAB_COLUMNS[tab].length} sx={{ py: 3, color: "text.secondary" }}>
+                      {isFiltered(filter) ? (
+                        <Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap">
+                          <span>{`No ${TAB_ITEMS[tab].items} match the search or filters.`}</span>
+                          <Button size="small" onClick={() => setFilter(NO_FILTER)}>
+                            Clear search and filters
+                          </Button>
+                        </Stack>
+                      ) : (
+                        TAB_ITEMS[tab].none
+                      )}
+                    </TableCell>
+                  </TableRow>
+                </TableBody>
+              )}
               {sections.map((section) => (
                 <TableBody key={section.key}>
                   <SectionHeader
@@ -354,7 +366,6 @@ export function InboxList({
               ))}
             </Table>
           </Paper>
-        )}
       </Box>
 
       {/* Details over the list; a click outside, Escape or the close button closes it. */}

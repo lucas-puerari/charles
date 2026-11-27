@@ -7,7 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import NextLink from "next/link";
 import { useState } from "react";
 
-import { EmptyState, Section } from "@/ui-kit";
+import { Section } from "@/ui-kit";
 import { SessionStrip } from "@/components/SessionStrip";
 import { InboxList } from "@/components/InboxList";
 import { ProviderAlerts } from "@/components/ProviderStatus";
@@ -29,8 +29,6 @@ export default function HomePage() {
 
   const noActiveProvider =
     providers.data !== undefined && !providers.data.some((c) => c.providers.some((p) => p.active));
-  const calls = Array.isArray(proposals.data) ? proposals.data.length : 0;
-  const empty = data !== undefined && calls === 0 && data.sessions.length === 0 && data.items.length === 0 && data.snoozed.length === 0;
 
   return (
     <Stack spacing={3}>
@@ -48,9 +46,6 @@ export default function HomePage() {
           Turn on a provider (GitLab, Notion) to see what needs your attention there.
         </Alert>
       )}
-      {empty && (
-        <EmptyState>All clear: no session is waiting for you and nothing needs your attention.</EmptyState>
-      )}
 
       {data && data.sessions.length > 0 && <SessionStrip sessions={data.sessions} />}
 
@@ -63,7 +58,7 @@ export default function HomePage() {
         />
       )}
 
-      {data && data.items.length + data.snoozed.length > 0 && (
+      {data && (
         <Section title="Work" count={data.items.length}>
           <InboxList items={data.items} snoozed={data.snoozed} onStartSession={startSession} focus={focus} />
         </Section>

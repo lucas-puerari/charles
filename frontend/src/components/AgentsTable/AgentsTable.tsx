@@ -115,7 +115,7 @@ export function AgentsTable({
       searchPlaceholder="Search agents"
       filters={filters}
       initialSort={{ key: "name", dir: "asc" }}
-      empty="No agents yet."
+      items="agents"
       onRowClick={onEdit}
       rowActions={(a) => (
         <RowActions

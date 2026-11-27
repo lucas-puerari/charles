@@ -79,6 +79,7 @@ export function StatusChip({
 export function SessionsTable({
   sessions,
   now,
+  items,
   empty,
   searchable,
   onOpen,
@@ -88,7 +89,10 @@ export function SessionsTable({
 }: {
   sessions: SessionOut[];
   now?: Date;
-  empty: string;
+  /** What the rows are, plural and lowercase ("running sessions"): the empty row names them. */
+  items: string;
+  /** The empty row's text when there are no sessions at all; "No <items> yet." by default. */
+  empty?: string;
   searchable?: boolean;
   /** Opens a session (its conversation); the open one is highlighted. */
   onOpen?: (s: SessionOut) => void;
@@ -253,6 +257,7 @@ export function SessionsTable({
       filters={filters}
       initialSort={{ key: "last", dir: "desc" }}
       initialFilters={initialFilters}
+      items={items}
       empty={empty}
       rowActions={(s) =>
         s.resume_command ? (

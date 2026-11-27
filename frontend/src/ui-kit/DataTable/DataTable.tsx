@@ -22,7 +22,6 @@ import {
   type SortValue,
 } from "@/lib/query";
 
-import { EmptyState } from "../EmptyState";
 import { FilterSelect } from "../FilterSelect";
 import { SearchField } from "../SearchField";
 
@@ -56,6 +55,7 @@ const hidden = (below?: "sm" | "md") =>
 /**
  * A table over rows held in memory: optional text search, filters, sortable columns and pagination.
  * The toolbar only appears when there is something to search or filter; pagination only past one page.
+ * With no rows to show, the table keeps its toolbar and headers, and one row says there are none of ``items``.
  */
 export function DataTable<T>({
   rows,
@@ -68,6 +68,7 @@ export function DataTable<T>({
   initialFilters = {},
   pageSize = 10,
   pageSizeOptions = [10, 25, 50, 100],
+  items,
   empty,
   rowActions,
   toolbar,
@@ -87,8 +88,10 @@ export function DataTable<T>({
   initialFilters?: Record<string, string>;
   pageSize?: number;
   pageSizeOptions?: number[];
-  /** Shown when there are no rows at all (not when a search hides them). */
-  empty: ReactNode;
+  /** What the rows are, plural and lowercase ("agents"): the empty row names them. */
+  items: string;
+  /** The empty row's text when there are no rows at all; "No <items> yet." by default. */
+  empty?: ReactNode;
   rowActions?: (row: T) => ReactNode;
   /** Extra controls on the right of the toolbar. */
   toolbar?: ReactNode;
@@ -143,7 +146,7 @@ export function DataTable<T>({
     setPage(0);
   };
 
-  if (rows.length === 0) return <EmptyState>{empty}</EmptyState>;
+  const span = columns.length + (rowActions ? 1 : 0);
 
   return (
     <Stack spacing={1.5}>
@@ -197,19 +200,8 @@ export function DataTable<T>({
           </Stack>
         </Stack>
       )}
-      {shown.length === 0 ? (
-        <EmptyState
-          action={
-            <Button size="small" onClick={reset}>
-              Clear search and filters
-            </Button>
-          }
-        >
-          Nothing matches.
-        </EmptyState>
-      ) : (
-        // Only the rows scroll sideways (on narrow screens); the pagination footer stays put under them.
-        <Paper variant="outlined" sx={{ overflow: "hidden" }}>
+      {/* Only the rows scroll sideways (on narrow screens); the pagination footer stays put under them. */}
+      <Paper variant="outlined" sx={{ overflow: "hidden" }}>
           <TableContainer>
             <Table
               size="small"
@@ -250,6 +242,22 @@ export function DataTable<T>({
                 </TableRow>
               </TableHead>
               <TableBody>
+                {shown.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={span} sx={{ py: 3, color: "text.secondary" }}>
+                      {rows.length > 0 ? (
+                        <Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap">
+                          <span>{`No ${items} match the search or filters.`}</span>
+                          <Button size="small" onClick={reset}>
+                            Clear search and filters
+                          </Button>
+                        </Stack>
+                      ) : (
+                        (empty ?? `No ${items} yet.`)
+                      )}
+                    </TableCell>
+                  </TableRow>
+                )}
                 {current.rows.map((row) => (
                   <TableRow
                     key={rowKey(row)}
@@ -326,7 +334,6 @@ export function DataTable<T>({
             />
           )}
         </Paper>
-      )}
     </Stack>
   );
 }

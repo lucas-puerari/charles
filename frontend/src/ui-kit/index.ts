@@ -7,7 +7,6 @@ export * from "./CopyButton";
 export * from "./DataTable";
 export * from "./DiffView";
 export * from "./DiscardChanges";
-export * from "./EmptyState";
 export * from "./FactList";
 export * from "./FilterSelect";
 export * from "./FormDialog";

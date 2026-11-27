@@ -209,7 +209,7 @@ export function SchedulesTable({
       searchPlaceholder="Search schedules"
       filters={filters}
       initialSort={{ key: "next", dir: "asc" }}
-      empty="Nothing scheduled."
+      items="schedules"
       onRowClick={onEdit}
       rowActions={(s) => (
         <>

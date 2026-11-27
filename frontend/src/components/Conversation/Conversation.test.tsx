@@ -756,7 +756,7 @@ describe("Conversation", () => {
 
   it("opens a session from the table by click or Enter, not from its buttons", () => {
     const onOpen = vi.fn();
-    render(<SessionsTable sessions={[{ ...SESSION, resume_command: "claude --resume abc" }]} empty="-" onOpen={onOpen} openId={7} />);
+    render(<SessionsTable sessions={[{ ...SESSION, resume_command: "claude --resume abc" }]} items="sessions" empty="-" onOpen={onOpen} openId={7} />);
     const row = screen.getAllByRole("row")[1]!;
     expect(row).toHaveClass("Mui-selected");
     fireEvent.click(within(row).getByRole("button", { name: "Copy resume command" }));

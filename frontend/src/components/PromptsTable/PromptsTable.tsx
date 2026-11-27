@@ -171,7 +171,7 @@ export function PromptsTable({
       searchPlaceholder="Search name, agent or text"
       filters={filters}
       initialSort={{ key: "name", dir: "asc" }}
-      empty="No prompts yet."
+      items="prompts"
       onRowClick={onEdit}
       rowActions={(p) => (
         <RowActions

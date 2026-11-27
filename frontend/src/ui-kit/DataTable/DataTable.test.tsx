@@ -32,7 +32,7 @@ describe("DataTable", () => {
         searchText={(r) => r.name}
         filters={FILTERS}
         pageSize={10}
-        empty="None."
+        items="rows" empty="None."
         rowActions={(r) => <button type="button">Edit {r.name}</button>}
         toolbar={<span>extra</span>}
       />,
@@ -56,7 +56,7 @@ describe("DataTable", () => {
     fireEvent.click(screen.getByRole("button", { name: "Name" })); // back to the original order
 
     fireEvent.change(screen.getByRole("textbox", { name: "Search" }), { target: { value: "nobody" } });
-    expect(screen.getByText("Nothing matches.")).toBeInTheDocument();
+    expect(screen.getByText("No rows match the search or filters.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Clear search and filters" }));
     expect(bodyRows()).toHaveLength(10);
     fireEvent.mouseDown(screen.getByRole("combobox", { name: /Rows per page/ }));
@@ -66,7 +66,7 @@ describe("DataTable", () => {
 
   it("clears with the toolbar button and Escape, and shows the empty state", () => {
     const { unmount } = render(
-      <DataTable rows={ROWS.slice(0, 3)} columns={COLUMNS} rowKey={(r) => r.id} searchText={(r) => r.name} empty="None." />,
+      <DataTable rows={ROWS.slice(0, 3)} columns={COLUMNS} rowKey={(r) => r.id} searchText={(r) => r.name} items="rows" empty="None." />,
     );
     expect(screen.queryByRole("button", { name: "Go to next page" })).toBeNull(); // one page: no pagination
     const search = screen.getByRole("textbox", { name: "Search" });
@@ -81,8 +81,10 @@ describe("DataTable", () => {
     expect(search).toHaveValue("");
     fireEvent.keyDown(search, { key: "Escape" }); // nothing to clear
     unmount();
-    render(<DataTable rows={[]} columns={COLUMNS} rowKey={(r: Row) => r.id} empty="No agents yet." />);
+    render(<DataTable rows={[]} columns={COLUMNS} rowKey={(r: Row) => r.id} items="rows" empty="No agents yet." />);
     expect(screen.getByText("No agents yet.")).toBeInTheDocument();
+    render(<DataTable rows={[]} columns={COLUMNS} rowKey={(r: Row) => r.id} items="prompts" rowActions={() => null} />);
+    expect(screen.getByText("No prompts yet.")).toHaveAttribute("colspan", String(COLUMNS.length + 1));
   });
 });
 
@@ -95,7 +97,7 @@ describe("DataTable rows", () => {
         rows={ROWS.slice(0, 3)}
         columns={COLUMNS}
         rowKey={(r) => r.id}
-        empty="None."
+        items="rows" empty="None."
         onRowClick={onRowClick}
         selectedKey={2}
         rowActions={(r) => (
@@ -125,7 +127,7 @@ describe("DataTable rows", () => {
   });
 
   it("marks no row when the selected key is null", () => {
-    render(<DataTable rows={ROWS.slice(0, 2)} columns={COLUMNS} rowKey={(r) => r.id} empty="None." selectedKey={null} />);
+    render(<DataTable rows={ROWS.slice(0, 2)} columns={COLUMNS} rowKey={(r) => r.id} items="rows" empty="None." selectedKey={null} />);
     expect(bodyRows().filter((r) => r.classList.contains("Mui-selected"))).toHaveLength(0);
     expect(bodyRows()[0]).not.toHaveAttribute("tabindex"); // not clickable without onRowClick
   });
