@@ -43,7 +43,7 @@ class SessionOut(BaseModel):
     trigger: Trigger
     source: Source
     schedule_id: int | None = None
-    # Only for an untitled session: the first prompt typed in it, read now from its CLI's files, never stored.
+    # Only for an untitled session: the first prompt typed in it, read now from its CLI's files or Charles' archive.
     first_prompt: str | None = None
 
 
@@ -92,7 +92,7 @@ class SessionFilter(BaseModel):
 
 
 class ConversationEntry(BaseModel):
-    """One step of a session's conversation, read from the CLI's files and never stored."""
+    """One step of a session's conversation, read from the CLI's files or Charles' archive."""
 
     kind: Literal["user", "assistant", "thinking", "tool_call", "tool_result", "system"]
     ts: UtcDatetime

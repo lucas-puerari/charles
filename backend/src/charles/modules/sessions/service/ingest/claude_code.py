@@ -1,7 +1,7 @@
 """Incremental reader of Claude Code transcripts (``~/.claude/projects/*/*.jsonl``).
 
 Reads only complete lines from the last byte offset, keeps metadata and usage
-counters, and never stores message content. Claude Code writes one line per
+counters, and archives the lines as they are (``service.archive``). Claude Code writes one line per
 content block, each repeating the same ``usage``: requests are deduplicated by
 ``message.id``.
 """

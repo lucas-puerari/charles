@@ -1,7 +1,7 @@
 """Sessions routes: the list, one session, a page of its conversation, its changes, and typing into one.
 
-The conversation and the changes are read now and never stored. Only a session running in Charles' terminal can be
-typed into or ended from here.
+The conversation is read now from the CLI's files, else from Charles' archive; the changes are read now and never
+stored. Only a session running in Charles' terminal can be typed into or ended from here.
 """
 
 from dataclasses import asdict
