@@ -5,6 +5,7 @@ export * from "./ConfirmDelete";
 export * from "./ConfirmDialog";
 export * from "./CopyButton";
 export * from "./DataTable";
+export * from "./DiffView";
 export * from "./DiscardChanges";
 export * from "./EmptyState";
 export * from "./FactList";

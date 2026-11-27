@@ -26,6 +26,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import {
   CardSection,
   CopyButton,
+  DiffStat,
+  DiffView,
   FactList,
   MarkdownView,
   SearchField,
@@ -41,7 +43,9 @@ import {
   sessionName,
   shortPath,
 } from "@/lib/format";
+import { diffStat } from "@/lib/diff";
 import { matchesSearch } from "@/lib/query";
+import { fileChangeOf, type FileChange } from "@/lib/toolCalls";
 import {
   EndSessionButton,
   ScreenPrompt,
@@ -550,6 +554,23 @@ function NotificationView({ notification: n }: { notification: TaskNotification 
   );
 }
 
+/** A call that edits or writes a file: the file in the header, and what changes in it as a diff. */
+function FileChangeView({ entry, change }: { entry: ConversationEntry; change: FileChange }) {
+  const lines = change.kind === "write" ? change.content.split("\n").length : 0;
+  const extra = (
+    <>
+      {change.path ?? "Patch"}
+      {" · "}
+      {change.kind === "write" ? `${lines} ${lines === 1 ? "line" : "lines"}` : <DiffStat {...diffStat(change.lines)} />}
+    </>
+  );
+  return (
+    <EntryBox entry={entry} label={String(entry.tool)} extra={extra} collapsible>
+      {change.kind === "write" ? <Pre text={change.content} /> : <DiffView lines={change.lines} />}
+    </EntryBox>
+  );
+}
+
 /** One entry of the conversation, boxed and coloured by who said it. */
 export function EntryView({ entry }: { entry: ConversationEntry }) {
   switch (entry.kind) {
@@ -595,6 +616,8 @@ export function EntryView({ entry }: { entry: ConversationEntry }) {
         </EntryBox>
       );
     case "tool_call": {
+      const change = fileChangeOf(entry);
+      if (change) return <FileChangeView entry={entry} change={change} />;
       const { title, detail } = toolSummary(entry);
       return (
         <EntryBox

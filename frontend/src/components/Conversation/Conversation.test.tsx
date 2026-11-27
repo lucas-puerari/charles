@@ -203,6 +203,26 @@ describe("Conversation", () => {
     expect(screen.getByText(/Truncated/)).toBeInTheDocument();
   });
 
+  it("shows an edit as a diff, a write as its lines and a patch as its own diff", () => {
+    render(
+      inApp(
+        <>
+          <EntryView entry={entry({ kind: "tool_call", tool: "Edit", text: JSON.stringify({ file_path: "/w/a.py", old_string: "x\ny", new_string: "x\nz" }) })} />
+          <EntryView entry={entry({ kind: "tool_call", tool: "Write", text: JSON.stringify({ file_path: "/w/one.md", content: "# Hi" }) })} />
+          <EntryView entry={entry({ kind: "tool_call", tool: "write", text: JSON.stringify({ filePath: "/w/two.md", content: "a\nb" }) })} />
+          <EntryView entry={entry({ kind: "tool_call", tool: "apply_patch", text: JSON.stringify({ patchText: "-a\n+b" }) })} />
+        </>,
+      ),
+    );
+    expect(screen.getByText(/\/w\/a\.py/)).toBeInTheDocument();
+    expect(screen.getAllByLabelText("1 added, 1 removed")).toHaveLength(2);
+    expect(screen.getAllByRole("row").map((r) => r.dataset.kind)).toEqual(["context", "del", "add", "del", "add"]);
+    expect(screen.getByText(/\/w\/one\.md · 1 line$/)).toBeInTheDocument();
+    expect(screen.getByText(/\/w\/two\.md · 2 lines$/)).toBeInTheDocument();
+    expect(screen.getByText("# Hi")).toBeInTheDocument();
+    expect(screen.getByText(/^Patch/)).toBeInTheDocument();
+  });
+
   it("shows three entry-shaped placeholders while the first page loads, with static reduced-motion bars", async () => {
     let finish!: (page: ConversationPage) => void;
     vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise((resolve) => {
