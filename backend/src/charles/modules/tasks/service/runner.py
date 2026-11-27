@@ -50,7 +50,10 @@ POLL_S = 2.0
 IDLE_CHECKS = 2
 # How long a TUI may take to show it takes input before a prompt is typed into it anyway.
 READY_S = 30.0
+# How long a run's session may stay unknown (its CLI not started yet, or stopped before it) before the run fails.
+STARTUP_S = 300.0
 CLOSED = "The session was closed before its turn ended."
+NEVER_STARTED = "The CLI did not start its session in {} minutes. Its terminal showed:\n\n{}"
 
 
 @dataclass(frozen=True)
@@ -87,11 +90,12 @@ class _Terminal:
         poll_s: float,
         since: datetime,
         typed: tuple[str, str] | None = None,
+        cli: str | None = None,
     ) -> None:
         """``typed``: a prompt to type into the TUI once its screen shows the mark, as ``(prompt, mark)``."""
         self.run_id, self.pid, self.probe, self.poll_s, self.since = run_id, pid, probe, poll_s, since
         self.name = tmux.run_session_name(run_id)
-        self.typed = typed
+        self.typed, self.cli = typed, cli
 
     def _type_prompt(self, prompt: str, mark: str) -> int | None:
         """Type the prompt once the TUI is ready (or after ``READY_S``); the session's requests before it, if known."""
@@ -113,6 +117,17 @@ class _Terminal:
     def kill(self) -> None:
         tmux.close(self.name)
 
+    def _stuck(self, started: float) -> str | None:
+        """Why a run whose session is still unknown cannot start: its CLI waits for the person, or took too long."""
+        try:
+            shown = tmux.screen(self.name)
+        except tmux.TerminalError:
+            return None  # gone: the next check tells why
+        why = launcher.blocked(self.cli, shown)
+        if why is None and time.monotonic() - started > STARTUP_S:
+            why = NEVER_STARTED.format(round(STARTUP_S / 60), "\n".join(shown.splitlines()[-15:]))
+        return why
+
     def wait(self) -> tuple[int, str | None]:
         """Exit code and the agent's last answer once the CLI exits, the session is closed, or its turn is over.
 
@@ -120,7 +135,7 @@ class _Terminal:
         first seen), on ``IDLE_CHECKS`` checks in a row: a TUI that starts idle, or a session stopped on a question
         (``waiting``), stays open.
         """
-        first, idle_checks = None, 0
+        first, idle_checks, started = None, 0, time.monotonic()
         if self.typed is not None:
             first = self._type_prompt(*self.typed)
         while True:
@@ -133,6 +148,9 @@ class _Terminal:
                 tmux.close(self.name)
                 return pane.exit_status or 0, answer
             turn = self.probe.turn(self.run_id, self.pid)
+            if turn is None and (why := self._stuck(started)) is not None:
+                tmux.close(self.name)
+                return 1, why
             if turn is not None:
                 first = turn.requests if first is None else first
                 over = turn.status == "idle" and turn.requests > first
@@ -242,7 +260,7 @@ class Runner:
         pid = tmux.start(
             tmux.run_session_name(run_id), argv, cwd=workdir, env=launcher.run_env(cli, run_id), keep_dead=True
         )
-        self._processes[run_id] = _Terminal(run_id, pid, self.probe, self.poll_s, started, typed)
+        self._processes[run_id] = _Terminal(run_id, pid, self.probe, self.poll_s, started, typed, cli)
         return pid
 
     def watch(self, run_id: int, project_dir: str, launch: Launch) -> None:
@@ -273,7 +291,7 @@ class Runner:
         try:
             self._follow(
                 task.id,
-                _Terminal(task.id, task.pid, self.probe, self.poll_s, as_utc(task.claimed_at or now())),
+                _Terminal(task.id, task.pid, self.probe, self.poll_s, as_utc(task.claimed_at or now()), cli=task.cli),
                 task.worktree_path,
                 task.project_dir,
             )

@@ -32,6 +32,7 @@ class FakeTmux:
     closed: list[str] = field(default_factory=list)
     panes: dict[str, tmux.Pane] = field(default_factory=dict)
     fail: str | None = None
+    shown: str = ""
 
     def start(self, name, argv, *, cwd, env=None, keep_dead=False):
         if self.fail:
@@ -42,6 +43,9 @@ class FakeTmux:
 
     def pane(self, name):
         return self.panes.get(name)
+
+    def screen(self, _name):
+        return self.shown
 
     def close(self, name):
         self.closed.append(name)
@@ -75,7 +79,7 @@ class Probe:
 @pytest.fixture
 def terminal(monkeypatch):
     fake = FakeTmux()
-    for name in ("start", "pane", "close"):
+    for name in ("start", "pane", "close", "screen"):
         monkeypatch.setattr(runner_module.tmux, name, getattr(fake, name))
     monkeypatch.setattr(runner_module.tmux, "available", lambda: True)
     return fake
@@ -193,6 +197,40 @@ def test_a_tui_never_ready_is_typed_into_anyway(database, repo, terminal, monkey
     runner(database, Probe([Turn("running", 1), Turn("idle", 2)])).step()
     assert wait_done(database, tid).status == "done"
     assert typed == ["go on"]
+
+
+def test_a_cli_asking_to_trust_its_folder_fails_the_run(database, repo, terminal):
+    terminal.shown = " Quick safety check\n > No, exit\n   Yes, I trust this folder\n Enter to confirm"
+    tid = add(database, repo)
+    runner(database, Probe([None])).step()
+    done = wait_done(database, tid)
+    assert (done.status, done.exit_code) == ("failed", 1)
+    assert done.result.startswith("Claude Code asks whether to trust the run's folder.")
+    assert terminal.closed == [f"charles-run-{tid}"]
+
+
+def test_a_session_that_never_starts_fails_the_run_with_its_screen(database, repo, terminal, monkeypatch):
+    monkeypatch.setattr(runner_module, "STARTUP_S", 0.0)
+    terminal.shown = "\n".join(f"line {i}" for i in range(20))
+    tid = add(database, repo, cli="pi")
+    runner(database, Probe([None])).step()
+    done = wait_done(database, tid)
+    assert done.status == "failed"
+    assert done.result.startswith("The CLI did not start its session in 0 minutes. Its terminal showed:\n\nline 5\n")
+    assert "line 4\n" not in done.result
+    assert "line 19" in done.result
+
+
+def test_a_terminal_unreadable_while_its_session_is_unknown(database, repo, terminal, monkeypatch):
+    def gone(_name):
+        raise tmux.TerminalError("no such session")
+
+    monkeypatch.setattr(runner_module.tmux, "screen", gone)
+    tid = add(database, repo)
+    probe = Probe([None, None], answer=None)
+    probe.on_end = lambda: terminal.panes.pop(f"charles-run-{tid}", None)
+    runner(database, probe).step()
+    assert wait_done(database, tid).result.startswith(CLOSED)
 
 
 def test_a_cli_that_exits_by_itself(database, repo, terminal):
@@ -318,7 +356,7 @@ class TestAdopt:
 
 def test_polls_wait_between_checks(database, repo, terminal, monkeypatch):
     sleeps = []
-    monkeypatch.setattr(runner_module, "time", SimpleNamespace(sleep=sleeps.append))
+    monkeypatch.setattr(runner_module, "time", SimpleNamespace(sleep=sleeps.append, monotonic=lambda: 0.0))
     tid = add(database, repo)
     runner(database, Probe([Turn("running", 1), Turn("idle", 2)])).step()
     wait_done(database, tid)

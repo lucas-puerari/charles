@@ -117,3 +117,16 @@ def test_runs_and_resumes_keep_the_prompt_one_argument_after_the_options(prompt:
     assert launcher.build_argv(launcher.RUN_TEMPLATES["opencode"], prompt, "sid", 7, ["-m", "x"]) == [
         "opencode", f"--prompt={prompt}", "-m", "x",
     ]  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("cli", "screen", "blocked"),
+    [
+        ("claude", "Quick safety check\n   Yes, I Trust This Folder", True),
+        ("claude", "Welcome back! >", False),
+        ("pi", "Yes, I trust this folder", False),
+        (None, "Yes, I trust this folder", False),
+    ],
+)
+def test_blocked_screens(cli, screen, blocked):
+    assert (launcher.blocked(cli, screen) is not None) == blocked

@@ -36,6 +36,16 @@ RESUME_TEMPLATES: dict[str, list[str]] = {
 }
 # What a CLI's TUI shows once it takes input, for a prompt typed into it (opencode's footer hint).
 READY_MARK: dict[str, str] = {"opencode": "ctrl+p"}
+# Screens on which a CLI waits for the person before its session even starts, and what to tell them. claude asks
+# whether to trust a folder it has not seen (checked on Claude Code 2.1: a run's worktree is trusted when its
+# repository is). Answering for the person would trust the folder for every later session, so the run fails instead.
+_UNTRUSTED = (
+    "Claude Code asks whether to trust the run's folder. Open the repository once with `claude` in a terminal, "
+    'answer "Yes, I trust this folder", then run again.'
+)
+BLOCKING_SCREENS: dict[str, tuple[tuple[str, str], ...]] = {
+    "claude": (("trust this folder", _UNTRUSTED),),
+}
 # Tells the agent which run it is, so ``charles propose`` can link a proposal to the session to resume.
 RUN_ENV = "CHARLES_RUN_ID"
 # Variables a CLI's runs get on top of ``RUN_ENV``. claude moves a Bash call that runs over two minutes to the
@@ -119,3 +129,9 @@ def still_running(pid: int, cli: str | None) -> bool:
         return True
     binary = Path(template[0]).name
     return any(binary in Path(arg).parts for arg in out.stdout.split()[:2])
+
+
+def blocked(cli: str | None, screen: str) -> str | None:
+    """Why ``cli`` cannot go on from ``screen`` without the person (:data:`BLOCKING_SCREENS`); ``None``: it can."""
+    folded = screen.casefold()
+    return next((why for mark, why in BLOCKING_SCREENS.get(cli or "", ()) if mark in folded), None)
