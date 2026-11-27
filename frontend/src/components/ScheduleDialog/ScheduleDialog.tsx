@@ -21,6 +21,7 @@ import { modelName } from "@/lib/format";
 import { RunScheduleButton } from "@/components/RunScheduleButton";
 import {
   hoursProblem,
+  lastSkipped,
   sameSchedule,
   scheduleIn,
   scheduleLabel,
@@ -38,7 +39,9 @@ const EMPTY: ScheduleIn = {
   active_from: null,
   active_to: null,
   weekdays_only: false,
+  change_command: null,
 };
+const MONO = "ui-monospace, SFMono-Regular, Menlo, monospace";
 /** The usual working day, offered when active hours are turned on. */
 const DEFAULT_HOURS = { active_from: "07:00", active_to: "20:00" };
 
@@ -127,6 +130,7 @@ export function ScheduleDialog({
     ...(every ? {} : { active_from: null, active_to: null }),
   };
   const dirty = !sameSchedule(current, initial);
+  const skipped = schedule && lastSkipped(schedule);
 
   const sameEvery = (p: (typeof EVERY_PRESETS)[number]) =>
     timing.amount === p.amount && timing.unit === p.unit;
@@ -355,6 +359,31 @@ export function ScheduleDialog({
           checked={form.weekdays_only}
           onChange={(on) => setForm((f) => ({ ...f, weekdays_only: on }))}
         />
+      </CardSection>
+
+      <CardSection title="Only when something changed">
+        <TextField
+          label="Run only when this command's output changes"
+          placeholder="glab api 'projects/:id/merge_requests?state=opened'"
+          value={form.change_command ?? ""}
+          onChange={(e) =>
+            setForm((f) => ({ ...f, change_command: e.target.value || null }))
+          }
+          multiline
+          minRows={1}
+          slotProps={{
+            htmlInput: {
+              maxLength: 1000,
+              style: { fontFamily: MONO, fontSize: 13 },
+            },
+          }}
+          helperText="Optional. It runs in the first workspace folder before each scheduled time, and its output is compared with the one before the last run: the same output after a run that went well skips this time. If it fails, the run happens. At least one run every 2 hours. Run now ignores it."
+        />
+        {skipped && (
+          <Typography variant="caption" color="text.secondary">
+            {skipped}
+          </Typography>
+        )}
       </CardSection>
 
       <CardSection title="State">

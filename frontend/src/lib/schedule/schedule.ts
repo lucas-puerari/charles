@@ -1,6 +1,6 @@
 // Schedules: how their timing is shown and edited.
 
-import type { ScheduleIn } from "@/lib/api";
+import type { ScheduleIn, ScheduleOut } from "@/lib/api";
 
 export type ScheduleMode = "every" | "daily";
 export type ScheduleUnit = "minutes" | "hours";
@@ -72,10 +72,18 @@ export function scheduleLabel(t: Timing & Hours): string {
 
 /** What the API takes back from a schedule: a save replaces the whole of it. */
 export function scheduleIn(s: ScheduleIn): ScheduleIn {
-  const { agent_id, every_minutes, daily_at, enabled, active_from, active_to, weekdays_only } = s;
-  return { agent_id, every_minutes, daily_at, enabled, active_from, active_to, weekdays_only };
+  const { agent_id, every_minutes, daily_at, enabled, active_from, active_to, weekdays_only, change_command } = s;
+  return { agent_id, every_minutes, daily_at, enabled, active_from, active_to, weekdays_only, change_command };
 }
 
 export function sameSchedule(a: ScheduleIn, b: ScheduleIn): boolean {
   return JSON.stringify(scheduleIn(a)) === JSON.stringify(scheduleIn(b));
+}
+
+/** "Last skipped 10:35: nothing changed", while that skip is newer than its last firing; else null. */
+export function lastSkipped(s: Pick<ScheduleOut, "fired_at" | "skipped_at">): string | null {
+  if (!s.skipped_at) return null;
+  if (s.fired_at && Date.parse(s.fired_at) > Date.parse(s.skipped_at)) return null;
+  const at = new Date(s.skipped_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+  return `Last skipped ${at}: nothing changed`;
 }

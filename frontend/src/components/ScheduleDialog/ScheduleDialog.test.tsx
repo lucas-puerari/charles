@@ -43,6 +43,7 @@ describe("ScheduleDialog", () => {
         active_from: null,
         active_to: null,
         weekdays_only: false,
+        change_command: null,
       },
     });
   });
@@ -115,6 +116,28 @@ describe("ScheduleDialog", () => {
       active_to: null,
       weekdays_only: true,
     });
+  });
+
+  it("runs only when a command's output changes, and says when a time was skipped", async () => {
+    const sent = mockAgentsApi();
+    const onClose = vi.fn();
+    const skipped = { ...SCHEDULE, fired_at: "2026-11-17T09:00:00Z", skipped_at: "2026-11-17T10:35:00Z" };
+    wrap(<ScheduleDialog schedule={skipped} onClose={onClose} />);
+    expect(screen.getByText(/^Last skipped \d\d:\d\d: nothing changed$/)).toBeInTheDocument();
+    expect(screen.getByText(/At least one run every 2 hours/)).toBeInTheDocument();
+    typeIn(/^Run only when this command's output changes/, "glab api mrs");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(sent[0]?.body).toMatchObject({ change_command: "glab api mrs" });
+  });
+
+  it("clears the command back to none", () => {
+    mockAgentsApi();
+    wrap(<ScheduleDialog schedule={{ ...SCHEDULE, change_command: "git log -1" }} onClose={() => {}} />);
+    expect(screen.queryByText(/Last skipped/)).toBeNull();
+    typeIn(/^Run only when this command's output changes/, "");
+    expect(screen.getByLabelText(/^Run only when this command's output changes/)).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
   });
 
   it("switches between interval and daily time", async () => {

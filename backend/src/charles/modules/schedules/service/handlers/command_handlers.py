@@ -29,6 +29,7 @@ def create_schedule(cmd: CreateSchedule, schedules_uow: SchedulesUnitOfWork) -> 
             active_from=cmd.active_from,
             active_to=cmd.active_to,
             weekdays_only=cmd.weekdays_only,
+            change_command=cmd.change_command,
         )
         repository.add(schedule)
         repository.flush()
@@ -51,6 +52,7 @@ def update_schedule(cmd: UpdateSchedule, schedules_uow: SchedulesUnitOfWork) -> 
             active_from=cmd.active_from,
             active_to=cmd.active_to,
             weekdays_only=cmd.weekdays_only,
+            change_command=cmd.change_command,
         )
         schedules_uow.commit()
 
@@ -72,10 +74,13 @@ def run_due_schedules(cmd: RunDueSchedules, schedules_uow: SchedulesUnitOfWork) 
         for schedule in due:
             assert schedule.id is not None  # ruff: ignore[assert] - loaded from the database
             schedule.fire(
+                at=cmd.at,
                 busy=schedule.id in cmd.busy,
                 agent=cmd.agents.get(schedule.agent_id),
                 workspace_folders=cmd.workspace_folders,
                 docs_page=cmd.docs_page,
+                change_key=cmd.change_keys.get(schedule.id),
+                last_run_ok=schedule.id in cmd.last_run_ok,
             )
             schedule.advance(cmd.at)
         schedules_uow.commit()

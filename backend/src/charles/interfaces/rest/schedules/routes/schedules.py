@@ -74,6 +74,7 @@ def create_schedule(body: ScheduleIn, bus: MessageBusDep, database: DatabaseDep)
             active_from=body.active_from,
             active_to=body.active_to,
             weekdays_only=body.weekdays_only,
+            change_command=body.change_command,
         )
     )
     return _read(database, schedule_id)
@@ -93,6 +94,7 @@ def update_schedule(schedule_id: int, body: ScheduleIn, bus: MessageBusDep, data
             active_from=body.active_from,
             active_to=body.active_to,
             weekdays_only=body.weekdays_only,
+            change_command=body.change_command,
         )
     )
     return _read(database, schedule_id)

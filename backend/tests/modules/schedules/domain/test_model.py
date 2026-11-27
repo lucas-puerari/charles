@@ -34,8 +34,8 @@ def local(day: int, hour: int, minute: int = 0) -> datetime:
     return datetime(2026, 2, day, hour, minute).astimezone(UTC)
 
 
-def fire(schedule: Schedule, *, busy=False, agent=AGENT, folders=("/a", "/b"), docs=None) -> bool:
-    return schedule.fire(busy=busy, agent=agent, workspace_folders=folders, docs_page=docs)
+def fire(schedule: Schedule, *, at=T0, busy=False, agent=AGENT, folders=("/a", "/b"), docs=None, **change) -> bool:
+    return schedule.fire(at=at, busy=busy, agent=agent, workspace_folders=folders, docs_page=docs, **change)
 
 
 def stored(**kw) -> Schedule:
@@ -236,3 +236,65 @@ class TestFire:
         s = stored(next_run_at=T0.replace(tzinfo=None))  # as read back from SQLite
         s.advance(T0 + timedelta(minutes=90))
         assert s.next_run_at == T0 + timedelta(hours=2)
+
+
+class TestChangeCommand:
+    """Skipped only when every sign says nothing changed; any doubt runs."""
+
+    LATER = T0 + timedelta(hours=1)
+
+    def watched(self, **kw) -> Schedule:
+        # fired_at as read back from SQLite: naive
+        return stored(
+            **({"change_command": "glab api mrs", "change_key": "k", "fired_at": T0.replace(tzinfo=None)} | kw)
+        )
+
+    def test_unchanged_after_a_good_run_skips_and_says_so(self, caplog):
+        s = self.watched()
+        with caplog.at_level(logging.INFO):
+            assert not fire(s, at=self.LATER, change_key="k", last_run_ok=True)
+        assert "schedule 9: nothing changed since its last run, this time is skipped" in caplog.text
+        assert (s.events, s.skipped_at, s.change_key) == ([], self.LATER, "k")
+        assert s.fired_at == T0.replace(tzinfo=None)
+
+    @pytest.mark.parametrize(
+        ("why", "schedule", "key", "last_run_ok", "at"),
+        [
+            ("changed", {}, "k2", True, LATER),
+            ("unknown: the check failed", {}, None, True, LATER),
+            ("its last run failed, or there is none", {}, "k", False, LATER),
+            ("2 hours since it fired", {}, "k", True, T0 + timedelta(hours=2)),
+            ("never fired", {"fired_at": None}, "k", True, LATER),
+            ("no command", {"change_command": None, "change_key": None}, None, True, LATER),
+        ],
+    )
+    def test_any_doubt_runs_and_keeps_the_new_fingerprint(self, why, schedule, key, last_run_ok, at):
+        s = self.watched(**schedule)
+        assert fire(s, at=at, change_key=key, last_run_ok=last_run_ok), why
+        assert len(s.events) == 1
+        assert (s.change_key, s.fired_at, s.skipped_at) == (key, at, None)
+
+    def test_a_busy_skip_leaves_the_fingerprint(self):
+        s = self.watched()
+        assert not fire(s, at=self.LATER, busy=True, change_key=None, last_run_ok=True)
+        assert (s.change_key, s.fired_at, s.skipped_at) == ("k", T0.replace(tzinfo=None), None)
+
+    def test_run_now_ignores_the_check(self):
+        s = self.watched()
+        s.run_now(busy=False, agent=AGENT, workspace_folders=("/a",), docs_page=None)
+        assert len(s.events) == 1
+        assert (s.change_key, s.skipped_at) == ("k", None)
+
+    def test_define_trims_it_and_a_new_command_forgets_the_fingerprint(self):
+        s = self.watched()
+        kw = {"agent_id": 3, "every_minutes": 15, "daily_at": None, "enabled": True, "at": T0, "agent_exists": True}
+        s.define(**kw, change_command="  glab api mrs \n")
+        assert (s.change_command, s.change_key) == ("glab api mrs", "k")
+        s.define(**kw, change_command="glab api mrs --all")
+        assert (s.change_command, s.change_key) == ("glab api mrs --all", None)
+        s.define(**kw, change_command="   ")
+        assert s.change_command is None
+        with pytest.raises(DomainValidationError, match="at most 1000"):
+            s.define(**kw, change_command="x" * 1001)
+        created = Schedule.create(**kw, change_command="git log -1")
+        assert (created.change_command, created.change_key, created.fired_at) == ("git log -1", None, None)

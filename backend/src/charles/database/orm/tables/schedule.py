@@ -30,4 +30,8 @@ schedule_table = Table(
     Column("active_from", String(5)),
     Column("active_to", String(5)),
     Column("weekdays_only", Boolean, nullable=False, default=False, server_default=false()),
+    Column("change_command", String(1000)),
+    Column("change_key", String(64)),
+    Column("fired_at", DateTime(timezone=True)),
+    Column("skipped_at", DateTime(timezone=True)),
 )

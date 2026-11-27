@@ -3,12 +3,17 @@
 from datetime import UTC
 from datetime import datetime
 from datetime import timedelta
+import hashlib
+import subprocess
 
+import pytest
 from sqlalchemy import select
 
+from charles.app import schedules as schedules_app
 from charles.app.bootstrap import bootstrap
 from charles.app.schedules import run_due_schedules
 from charles.modules.agents.domain.model import Agent
+from charles.modules.prompts.domain.model import Prompt
 from charles.modules.providers.domain.model import Provider
 from charles.modules.schedules.domain.model import Schedule
 from charles.modules.tasks.domain.model import Task
@@ -117,3 +122,107 @@ class TestRunner:
             task = db.scalar(select(Task).where(Task.schedule_id == sid))
             assert (task.status, task.allowed_tools) == ("failed", ["Bash(git:*)"])
             assert task.prompt.endswith("Project documentation (Notion, readable with the ntn CLI): Docs https://n/r")
+
+
+class FakeRun:
+    """``subprocess.run`` for the change checks: answers ``outcome`` and keeps each call."""
+
+    def __init__(self, outcome) -> None:
+        self.outcome, self.calls = outcome, []
+
+    def __call__(self, argv, **kw):
+        self.calls.append((argv, kw))
+        if isinstance(self.outcome, BaseException):
+            raise self.outcome
+        return self.outcome
+
+
+def done(stdout=b"", returncode=0, stderr=b""):
+    return subprocess.CompletedProcess(args=[], returncode=returncode, stdout=stdout, stderr=stderr)
+
+
+class TestChangeKey:
+    def test_fingerprints_what_the_command_prints(self, monkeypatch):
+        fake = FakeRun(done(b'[{"sha": "abc"}]\n'))
+        monkeypatch.setattr(schedules_app.subprocess, "run", fake)
+        assert schedules_app.change_key(4, "glab api mrs", "/w") == hashlib.sha256(b'[{"sha": "abc"}]\n').hexdigest()
+        [(argv, kw)] = fake.calls
+        assert argv == ["/bin/sh", "-c", "glab api mrs"]
+        assert (kw["cwd"], kw["timeout"], kw["input"], kw["check"]) == ("/w", 60, b"", False)
+
+    @pytest.mark.parametrize(
+        ("outcome", "said"),
+        [
+            (done(returncode=1, stderr=b"warn\n401 Unauthorized\n"), "failed (exit code 1: 401 Unauthorized)"),
+            (done(b"partial", returncode=2), "failed (exit code 2)"),
+            (done(b" \n"), "printed nothing"),
+            (subprocess.TimeoutExpired(["/bin/sh"], 60), "could not run (Command '['/bin/sh']' timed out"),
+            (OSError("no such directory"), "could not run (no such directory)"),
+        ],
+    )
+    def test_any_failure_is_unknown_and_logged(self, monkeypatch, caplog, outcome, said):
+        monkeypatch.setattr(schedules_app.subprocess, "run", FakeRun(outcome))
+        assert schedules_app.change_key(4, "glab api mrs", "/w") is None
+        assert f"schedule 4: its change check {said}" in caplog.text
+
+
+class TestRunOnlyWhenSomethingChanged:
+    def make(self, client, database, tmp_path, **kw):
+        return TestRunner().make(client, database, [tmp_path], change_command="glab api mrs", **kw)
+
+    def finish_runs(self, database, sid, status="done"):
+        with database.session() as db:
+            for task in db.scalars(select(Task).where(Task.schedule_id == sid)):
+                task.status = status
+
+    def test_runs_then_skips_while_nothing_changed_and_runs_again_when_it_does(
+        self, client, database, tmp_path, monkeypatch
+    ):
+        fake = FakeRun(done(b"mr 1 sha a"))
+        monkeypatch.setattr(schedules_app.subprocess, "run", fake)
+        sid = self.make(client, database, tmp_path)
+        assert run_due(database, T0) == 1  # no last run: it runs
+        assert len(runs_of(database, sid)) == 1
+        assert fake.calls[0][1]["cwd"] == str(tmp_path)
+        self.finish_runs(database, sid)
+        at = T0 + timedelta(hours=1)
+        assert run_due(database, at) == 1
+        assert len(runs_of(database, sid)) == 1  # same output after a good run: skipped
+        listed = client.get("/api/schedules").json()[0]
+        assert (listed["fired_at"], listed["skipped_at"]) == ("2026-03-02T08:00:00Z", "2026-03-02T09:00:00Z")
+        assert self.next_at(database, sid) == T0 + timedelta(hours=2)
+        fake.outcome = done(b"mr 1 sha b")
+        assert run_due(database, T0 + timedelta(hours=2)) == 1
+        assert len(runs_of(database, sid)) == 2
+
+    def test_a_failed_last_run_runs_again(self, client, database, tmp_path, monkeypatch):
+        monkeypatch.setattr(schedules_app.subprocess, "run", FakeRun(done(b"same")))
+        sid = self.make(client, database, tmp_path)
+        run_due(database, T0)
+        self.finish_runs(database, sid, "failed")
+        run_due(database, T0 + timedelta(hours=1))
+        assert len(runs_of(database, sid)) == 2
+
+    def test_no_check_while_busy_without_a_workspace_or_an_agent(self, client, database, tmp_path, monkeypatch):
+        fake = FakeRun(done(b"same"))
+        monkeypatch.setattr(schedules_app.subprocess, "run", fake)
+        sid = self.make(client, database, tmp_path)
+        run_due(database, T0)  # queued, never finished: busy
+        assert len(fake.calls) == 1
+        assert run_due(database, T0 + timedelta(hours=1)) == 1
+        assert len(fake.calls) == 1
+        self.finish_runs(database, sid)
+        with database.session() as db:
+            agent = db.get(Agent, db.get(Schedule, sid).agent_id)
+            db.get(Prompt, agent.prompt_id).body = "{{> Gone}}"  # its prompt cannot expand: no agent run
+        run_due(database, T0 + timedelta(hours=2))
+        assert len(fake.calls) == 1
+
+    def test_no_check_without_a_workspace_folder(self, client, database, monkeypatch):
+        fake = FakeRun(done(b"same"))
+        monkeypatch.setattr(schedules_app.subprocess, "run", fake)
+        TestRunner().make(client, database, [], change_command="glab api mrs")
+        assert run_due(database, T0) == 1
+        assert fake.calls == []
+
+    next_at = TestRunner.next_at

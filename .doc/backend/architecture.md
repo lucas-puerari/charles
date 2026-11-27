@@ -95,7 +95,9 @@ Every table is a Core `Table` in `database/orm/tables/`, on one mapper registry,
   SQLite has one writer, and a CLI call can take a minute. A handler that calls an adapter reads what it needs
   first and leaves the `with`. When a flow needs a CLI call between a read and a write (polling a provider),
   a plain function in `service/` reads through a view, calls the adapter, then sends the results as commands
-  (`app/sync.py`). Tests replace the adapters through the seams `create_app` takes
+  (`app/sync.py`). A schedule's change command goes the same way: `app/schedules.py` reads the due schedules, closes
+  the session, runs each command (`/bin/sh -c`, 60 s) and sends the fingerprints in `RunDueSchedules`; the
+  schedule decides whether the time is skipped. Tests replace the adapters through the seams `create_app` takes
   (`integration_factory`, `detector`) or by patching the adapter module (`charles.integrations.runner`).
 - **Long-lived processes** (the agent CLIs Charles runs) go through a port declared in the domain: `modules/tasks`
   declares `RunLauncher`, and `modules/tasks/service/runner.py` implements it with

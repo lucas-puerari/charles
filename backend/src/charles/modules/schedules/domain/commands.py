@@ -1,11 +1,12 @@
 """Schedules commands. ``agent_exists``: whether the agent is there, read by the caller.
 
 ``active_from``/``active_to`` (``HH:MM`` local, an interval only) and ``weekdays_only`` keep a schedule to active
-hours and days.
+hours and days; ``change_command`` (a shell command, at most 1000 characters) has it run only when its output changed.
 """
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from dataclasses import field
 from datetime import datetime
 
 from charles.core.module.domain.commands import Command
@@ -24,6 +25,7 @@ class CreateSchedule(Command):
     active_from: str | None = None
     active_to: str | None = None
     weekdays_only: bool = False
+    change_command: str | None = None
 
 
 @dataclass(frozen=True)
@@ -39,6 +41,7 @@ class UpdateSchedule(Command):
     active_from: str | None = None
     active_to: str | None = None
     weekdays_only: bool = False
+    change_command: str | None = None
 
 
 @dataclass(frozen=True)
@@ -68,7 +71,9 @@ class RunDueSchedules(Command):
     """Fire every enabled schedule due at ``at``; returns how many were due.
 
     What firing reads outside the module comes with it: ``busy`` (schedules with a run queued or running),
-    ``agents`` (what a run of each agent starts from), the workspace folders and the project documentation.
+    ``agents`` (what a run of each agent starts from), the workspace folders and the project documentation; for the
+    schedules with a change command, ``change_keys`` (the fingerprint of its output, ``None`` or missing: unknown)
+    and ``last_run_ok`` (those whose last run ended well).
     """
 
     at: datetime
@@ -76,3 +81,5 @@ class RunDueSchedules(Command):
     agents: Mapping[int, AgentRun]
     workspace_folders: tuple[str, ...]
     docs_page: tuple[str, str, str] | None
+    change_keys: Mapping[int, str | None] = field(default_factory=dict)
+    last_run_ok: frozenset[int] = frozenset()

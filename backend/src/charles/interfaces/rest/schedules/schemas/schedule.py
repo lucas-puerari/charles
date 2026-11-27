@@ -17,6 +17,7 @@ class ScheduleIn(BaseModel):
     active_from: str | None = Field(default=None, max_length=5)
     active_to: str | None = Field(default=None, max_length=5)
     weekdays_only: bool = False
+    change_command: str | None = Field(default=None, max_length=1000)
 
 
 class ScheduleOut(BaseModel):
@@ -31,7 +32,10 @@ class ScheduleOut(BaseModel):
     active_from: str | None
     active_to: str | None
     weekdays_only: bool
+    change_command: str | None
     next_run_at: UtcDatetime
+    fired_at: UtcDatetime
+    skipped_at: UtcDatetime
     created_at: UtcDatetime
     updated_at: UtcDatetime
     last_run: RunOut | None

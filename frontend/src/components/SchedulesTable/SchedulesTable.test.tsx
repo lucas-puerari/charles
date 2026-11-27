@@ -23,6 +23,13 @@ describe("SchedulesTable", () => {
     expect(screen.getByText("Every 15 min · 07:00-20:00 · Mon-Fri")).toBeInTheDocument();
   });
 
+  it("says when a time was last skipped because nothing changed", () => {
+    const skipped: ScheduleOut = { ...SCHEDULE, fired_at: "2026-11-17T09:00:00Z", skipped_at: "2026-11-17T10:35:00Z" };
+    const ran: ScheduleOut = { ...SCHEDULE, id: 9, fired_at: "2026-11-17T11:00:00Z", skipped_at: "2026-11-17T10:35:00Z" };
+    wrap(<SchedulesTable schedules={[skipped, ran]} onEdit={vi.fn()} onDelete={vi.fn()} onToggle={vi.fn()} />);
+    expect(screen.getAllByText(/^Last skipped \d\d:\d\d: nothing changed$/)).toHaveLength(1);
+  });
+
   it("lists schedules with timing, next and last run", () => {
     const now = new Date("2026-11-17T10:00:00Z");
     const onEdit = vi.fn();

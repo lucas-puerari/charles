@@ -397,12 +397,17 @@ export interface ScheduleIn {
   active_to: string | null;
   /** Monday to Friday only. */
   weekdays_only: boolean;
+  /** A shell command whose output says what the agent works on: a time when it prints the same is skipped. */
+  change_command: string | null;
 }
 
 export interface ScheduleOut extends ScheduleIn {
   id: number;
   agent_name: string;
   next_run_at: string | null;
+  /** When it last fired, and when it last skipped a time because nothing changed. */
+  fired_at: string | null;
+  skipped_at: string | null;
   created_at: string;
   updated_at: string;
   last_run: RunOut | null;

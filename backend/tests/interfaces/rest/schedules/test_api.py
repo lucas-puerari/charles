@@ -58,6 +58,21 @@ class TestApi:
         overnight = body | {"active_from": "20:00", "active_to": "07:00"}
         assert client.post("/api/schedules", json=overnight).status_code == 400
 
+    def test_change_command_round_trip(self, client):
+        agent_id = make_agent(client)
+        body = {"agent_id": agent_id, "every_minutes": 15}
+        plain = client.post("/api/schedules", json=body).json()
+        assert (plain["change_command"], plain["fired_at"], plain["skipped_at"]) == (None, None, None)
+        command = "glab api 'projects/1/merge_requests?state=opened'"
+        updated = client.put(f"/api/schedules/{plain['id']}", json=body | {"change_command": f" {command} "}).json()
+        assert updated["change_command"] == command
+        assert "change_key" not in updated
+        assert client.get("/api/schedules").json()[0]["change_command"] == command
+        blank = client.put(f"/api/schedules/{plain['id']}", json=body | {"change_command": "  "}).json()
+        assert blank["change_command"] is None
+        too_long = client.put(f"/api/schedules/{plain['id']}", json=body | {"change_command": "x" * 1001})
+        assert too_long.status_code == 422
+
     def test_validation(self, client):
         agent_id = make_agent(client)
         body = {"agent_id": agent_id, "every_minutes": 30}

@@ -72,9 +72,14 @@ AGENT = AgentRun(
 )
 
 
-def due_at(at, *, busy=frozenset(), agents=None, folders=("/w",)) -> RunDueSchedules:
+def due_at(at, *, busy=frozenset(), agents=None, folders=("/w",), **change) -> RunDueSchedules:
     return RunDueSchedules(
-        at=at, busy=busy, agents={3: AGENT} if agents is None else agents, workspace_folders=folders, docs_page=None
+        at=at,
+        busy=busy,
+        agents={3: AGENT} if agents is None else agents,
+        workspace_folders=folders,
+        docs_page=None,
+        **change,
     )
 
 
@@ -156,6 +161,28 @@ class TestRunDue:
         assert run_due_schedules(due_at(T0, agents={}), uow) == 1
         assert uow.collect_new_events() == []
         assert schedule.next_run_at == T0 + timedelta(hours=1)
+
+    def test_nothing_changed_skips_the_time_and_moves_on(self):
+        repository = InMemorySchedules()
+        watched = make(repository, next_run_at=T0, change_command="glab api mrs", change_key="k", fired_at=T0)
+        changed = make(repository, next_run_at=T0, change_command="glab api mrs", change_key="k", fired_at=T0)
+        uow = FakeUnitOfWork(repository)
+        at = T0 + timedelta(minutes=30)
+        cmd = due_at(
+            at, change_keys={watched.id: "k", changed.id: "k2"}, last_run_ok=frozenset({watched.id, changed.id})
+        )
+        assert run_due_schedules(cmd, uow) == 2
+        [event] = uow.collect_new_events()
+        assert event.schedule_id == changed.id
+        assert (watched.skipped_at, watched.next_run_at) == (at, T0 + timedelta(hours=1))
+        assert (changed.change_key, changed.fired_at, changed.next_run_at) == ("k2", at, T0 + timedelta(hours=1))
+        update_schedule(
+            UpdateSchedule(
+                schedule_id=watched.id, agent_id=3, agent_exists=True, every_minutes=60, change_command="glab api x"
+            ),
+            uow,
+        )
+        assert (watched.change_command, watched.change_key) == ("glab api x", None)
 
     def test_runs_one_now_without_moving_its_time(self):
         repository = InMemorySchedules()

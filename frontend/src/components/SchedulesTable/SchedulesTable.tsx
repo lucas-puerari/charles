@@ -13,7 +13,7 @@ import { RowActions } from "@/ui-kit";
 import type { RunOut, ScheduleOut } from "@/lib/api";
 import { relativeTime, untilTime } from "@/lib/format";
 import { optionsFrom, type FilterDef } from "@/lib/query";
-import { scheduleLabel } from "@/lib/schedule";
+import { lastSkipped, scheduleLabel } from "@/lib/schedule";
 import { sessionsUrl } from "@/lib/urls";
 import { RunScheduleButton } from "@/components/RunScheduleButton";
 
@@ -29,6 +29,32 @@ const RUN: Record<
 
 const lastRunAt = (run: RunOut | null) =>
   run ? (run.finished_at ?? run.created_at) : null;
+
+/** How its last run went: a chip that opens the run's session when it has one. */
+function lastResult(s: ScheduleOut) {
+  return s.last_run?.session_id ? (
+    <Chip
+      size="small"
+      color={RUN[s.last_run.status].color}
+      label={`${RUN[s.last_run.status].label} ↗`}
+      component={NextLink}
+      href={sessionsUrl(s.last_run.session_id)}
+      clickable
+      aria-label={`Last run ${RUN[s.last_run.status].label.toLowerCase()}: open its session`}
+      onClick={(e) => e.stopPropagation()}
+    />
+  ) : s.last_run ? (
+    <Chip
+      size="small"
+      color={RUN[s.last_run.status].color}
+      label={RUN[s.last_run.status].label}
+    />
+  ) : (
+    <Typography variant="body2" color="text.secondary">
+      Not run yet
+    </Typography>
+  );
+}
 
 export function SchedulesTable({
   schedules,
@@ -132,30 +158,18 @@ export function SchedulesTable({
       header: "Last result",
       nowrap: true,
       sortValue: (s) => s.last_run?.status,
-      // With a session, the result opens it: a failed run is one click from why it failed.
-      render: (s) =>
-        s.last_run?.session_id ? (
-          <Chip
-            size="small"
-            color={RUN[s.last_run.status].color}
-            label={`${RUN[s.last_run.status].label} ↗`}
-            component={NextLink}
-            href={sessionsUrl(s.last_run.session_id)}
-            clickable
-            aria-label={`Last run ${RUN[s.last_run.status].label.toLowerCase()}: open its session`}
-            onClick={(e) => e.stopPropagation()}
-          />
-        ) : s.last_run ? (
-          <Chip
-            size="small"
-            color={RUN[s.last_run.status].color}
-            label={RUN[s.last_run.status].label}
-          />
-        ) : (
-          <Typography variant="body2" color="text.secondary">
-            Not run yet
-          </Typography>
-        ),
+      // With a session, the result opens it: a failed run is one click from why it failed. A time skipped
+      // because nothing changed shows under it, so an idle check is told apart from one that always runs.
+      render: (s) => (
+        <Stack spacing={0.25} alignItems="flex-start">
+          {lastResult(s)}
+          {lastSkipped(s) && (
+            <Typography variant="caption" color="text.secondary">
+              {lastSkipped(s)}
+            </Typography>
+          )}
+        </Stack>
+      ),
     },
     {
       key: "last",

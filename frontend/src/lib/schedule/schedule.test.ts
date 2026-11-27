@@ -2,6 +2,7 @@ import { untilTime } from "@/lib/format";
 import { SCHEDULE } from "@/test-utils/agents";
 import {
   hoursProblem,
+  lastSkipped,
   sameSchedule,
   scheduleIn,
   scheduleLabel,
@@ -69,9 +70,21 @@ describe("schedule timing", () => {
       active_from: null,
       active_to: null,
       weekdays_only: true,
+      change_command: null,
     });
     expect(sameSchedule(back, { ...back })).toBe(true);
     expect(sameSchedule(back, { ...back, weekdays_only: false })).toBe(false);
+  });
+
+  it("says when a time was last skipped, while that is newer than its last run", () => {
+    expect(lastSkipped({ fired_at: "2026-11-17T09:00:00Z", skipped_at: null })).toBeNull();
+    expect(lastSkipped({ fired_at: "2026-11-17T10:00:00Z", skipped_at: "2026-11-17T09:30:00Z" })).toBeNull();
+    const skipped = new Date("2026-11-17T10:35:00Z");
+    const at = `${String(skipped.getHours()).padStart(2, "0")}:${String(skipped.getMinutes()).padStart(2, "0")}`;
+    expect(lastSkipped({ fired_at: "2026-11-17T10:00:00Z", skipped_at: skipped.toISOString() })).toBe(
+      `Last skipped ${at}: nothing changed`,
+    );
+    expect(lastSkipped({ fired_at: null, skipped_at: skipped.toISOString() })).toBe(`Last skipped ${at}: nothing changed`);
   });
 
   it("time until the next run", () => {

@@ -6,6 +6,10 @@ workspace folder and the agent is told it may work in the git repositories of ev
 
 An interval may be kept to active hours (``active_from`` to ``active_to``, local) and any schedule to weekdays:
 a time outside them moves to the next opening.
+
+A schedule with a ``change_command`` skips a time when nothing changed: the caller runs the command and gives the
+fingerprint of what it printed (``change_key``); the same fingerprint as the last run's, after a run that ended
+well, skips. Any doubt runs: an unknown fingerprint, a last run that failed, and a last run 2 hours ago or more.
 """
 
 from dataclasses import dataclass
@@ -30,6 +34,8 @@ log = logging.getLogger(__name__)
 MIN_EVERY_MINUTES = 5
 MAX_EVERY_MINUTES = 7 * 24 * 60
 SATURDAY = 5
+MAX_CHANGE_COMMAND = 1000
+FORCE_RUN_AFTER = timedelta(hours=2)
 _DAILY = re.compile(r"(?P<h>\d{2}):(?P<m>\d{2})")
 
 
@@ -115,6 +121,10 @@ class Schedule(BaseAggregateRoot):
         active_from: str | None = None,
         active_to: str | None = None,
         weekdays_only: bool = False,
+        change_command: str | None = None,
+        change_key: str | None = None,
+        fired_at: datetime | None = None,
+        skipped_at: datetime | None = None,
     ) -> None:
         """A schedule as stored; use :meth:`create` for input to validate."""
         super().__init__()
@@ -122,6 +132,8 @@ class Schedule(BaseAggregateRoot):
         self.agent_id = agent_id
         self.every_minutes, self.daily_at, self.enabled = every_minutes, daily_at, enabled
         self.active_from, self.active_to, self.weekdays_only = active_from, active_to, weekdays_only
+        self.change_command, self.change_key = change_command, change_key
+        self.fired_at, self.skipped_at = fired_at, skipped_at
         self.next_run_at = next_run_at
         self.created_at, self.updated_at = created_at, updated_at
 
@@ -138,6 +150,7 @@ class Schedule(BaseAggregateRoot):
         active_from: str | None = None,
         active_to: str | None = None,
         weekdays_only: bool = False,
+        change_command: str | None = None,
     ) -> "Schedule":
         """A new schedule; its first run is at its first time, not now."""
         schedule = cls(agent_id=agent_id, created_at=at, updated_at=at)
@@ -151,6 +164,7 @@ class Schedule(BaseAggregateRoot):
             active_from=active_from,
             active_to=active_to,
             weekdays_only=weekdays_only,
+            change_command=change_command,
         )
         return schedule
 
@@ -166,16 +180,23 @@ class Schedule(BaseAggregateRoot):
         active_from: str | None = None,
         active_to: str | None = None,
         weekdays_only: bool = False,
+        change_command: str | None = None,
     ) -> None:
         """Replace the definition; the timing restarts from ``at`` (nothing runs right away).
 
-        Checked in this order: the agent exists (``NotFoundError``), then the timing (``DomainValidationError``).
+        Checked in this order: the agent exists (``NotFoundError``), then the timing and the change command
+        (``DomainValidationError``). A new change command forgets the last fingerprint, so its next time runs.
         """
         if not agent_exists:
             raise NotFoundError("Agent not found")
         validate(every_minutes, daily_at, active_from, active_to)
+        command = (change_command or "").strip() or None
+        if command is not None and len(command) > MAX_CHANGE_COMMAND:
+            raise DomainValidationError(f"The change command must be at most {MAX_CHANGE_COMMAND} characters")
         self.agent_id, self.every_minutes, self.daily_at, self.enabled = agent_id, every_minutes, daily_at, enabled
         self.active_from, self.active_to, self.weekdays_only = active_from, active_to, weekdays_only
+        if command != self.change_command:
+            self.change_command, self.change_key = command, None
         self.updated_at = at
         self.next_run_at = self.next_run(at)
 
@@ -220,18 +241,24 @@ class Schedule(BaseAggregateRoot):
             opening, _ = self._hours_on(self._allowed_day(day + timedelta(days=1)))
         return max(candidate, opening)
 
-    def fire(
+    def fire(  # ruff: ignore[too-many-arguments]
         self,
         *,
+        at: datetime,
         busy: bool,
         agent: AgentRun | None,
         workspace_folders: tuple[str, ...],
         docs_page: tuple[str, str, str] | None,
+        change_key: str | None = None,
+        last_run_ok: bool = False,
     ) -> bool:
         """Its time came: ask for its run (``ScheduleFired``); ``False`` when this time is skipped.
 
         Skipped while a run of it is still queued or running (``busy``), when its agent is gone, and when no
         workspace folder is set up. The run starts in the first folder; the agent may work across all of them.
+        Then skipped when nothing changed (see :meth:`_nothing_changed`): ``change_key`` is the fingerprint of
+        its change command's output now (``None``: unknown), ``last_run_ok`` whether its last run ended well.
+        Firing keeps that fingerprint (an unknown one clears it) and the time.
         """
         assert self.id is not None  # ruff: ignore[assert] - only stored schedules come due
         problem = self._cannot_run(busy=busy, agent=agent, workspace_folders=workspace_folders)
@@ -241,9 +268,29 @@ class Schedule(BaseAggregateRoot):
                 logging.INFO if busy else logging.WARNING, "schedule %s: %s, this time is skipped", self.id, problem
             )
             return False
+        if self._nothing_changed(change_key, last_run_ok=last_run_ok, at=at):
+            log.info("schedule %s: nothing changed since its last run, this time is skipped", self.id)
+            self.skipped_at = at
+            return False
         assert agent is not None  # ruff: ignore[assert] - _cannot_run said why otherwise
+        self.change_key, self.fired_at = change_key, at
         self._ask_for_run(agent, workspace_folders, docs_page, how="scheduled")
         return True
+
+    def _nothing_changed(self, change_key: str | None, *, last_run_ok: bool, at: datetime) -> bool:
+        """Whether this time can be skipped: only when everything says so.
+
+        It has a change command, whose output is known and the same as when it last fired, its last run ended
+        well, and it fired less than ``FORCE_RUN_AFTER`` ago (a check that never changes still runs it then).
+        """
+        return (
+            self.change_command is not None
+            and change_key is not None
+            and change_key == self.change_key
+            and last_run_ok
+            and self.fired_at is not None
+            and at - aware(self.fired_at) < FORCE_RUN_AFTER
+        )
 
     def run_now(
         self,
