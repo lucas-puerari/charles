@@ -31,6 +31,7 @@ from charles.interfaces.rest.git.router import router as git_router
 from charles.interfaces.rest.inbox.router import router as inbox_router
 from charles.interfaces.rest.insights.router import router as insights_router
 from charles.interfaces.rest.profile.router import router as profile_router
+from charles.interfaces.rest.projects.router import router as projects_router
 from charles.interfaces.rest.prompts.router import router as prompts_router
 from charles.interfaces.rest.proposals.router import router as proposals_router
 from charles.interfaces.rest.providers.router import router as providers_router
@@ -155,6 +156,7 @@ def create_app(
     app.include_router(agents_router)
     app.include_router(schedules_router)
     app.include_router(workspace_router)
+    app.include_router(projects_router)
     app.include_router(terminal_router)
     app.include_router(git_router)
     app.include_router(editor_router)

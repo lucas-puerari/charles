@@ -23,6 +23,8 @@ def test_find_repos_remotes_and_worktrees(tmp_path):
     assert found["nourl"].remote is None
     assert found["app-review-1"].worktree
     assert found["app-review-1"].remote == "grp/sub/app"
+    assert found["app-review-1"].main == str(app.resolve())
+    assert found["app"].main is None
     ordered = repos.find_repos([str(tmp_path / "work")])
     assert ordered[-1].worktree  # main clones first
 
@@ -36,6 +38,7 @@ def test_broken_git_metadata(tmp_path):
     (unreadable / ".git").mkdir(parents=True)
     (unreadable / ".git" / "config").write_text("not [ an ini\n[[[")
     assert repos.remote_path(unreadable) is None
+    assert repos.main_checkout(broken) is None  # its main checkout is unknown, not "/"
     missing = tmp_path / "missing-dotgit-file"
     missing.mkdir()
     assert repos.git_dir(missing)[1] is True
@@ -88,3 +91,15 @@ def test_head_branch_of_clones_and_worktrees(tmp_path):
     nothing = tmp_path / "nothing"
     nothing.mkdir()
     assert repos.head_branch(nothing) is None
+
+
+def test_read_repo_of_one_folder(tmp_path):
+    app = make_repo(tmp_path / "app")
+    wt = make_worktree(app, tmp_path / "app-feat")
+    assert repos.read_repo(tmp_path / "plain") is None
+    main = repos.read_repo(app)
+    assert main is not None
+    assert (main.worktree, main.main) == (False, None)
+    linked = repos.read_repo(wt)
+    assert linked is not None
+    assert (linked.worktree, linked.main) == (True, str(app.resolve()))

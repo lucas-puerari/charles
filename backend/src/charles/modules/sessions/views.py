@@ -11,6 +11,7 @@ from typing import Any
 from typing import cast
 
 from sqlalchemy import ColumnElement
+from sqlalchemy import Select
 from sqlalchemy import and_
 from sqlalchemy import exists
 from sqlalchemy import false
@@ -383,8 +384,8 @@ def _repo_of(project_dir: str | None) -> str:
     return project_dir.split(WORKTREES_MARK, 1)[0] if project_dir else UNKNOWN_PROJECT
 
 
-def _merged(rows: Sequence[Any], key: Callable[[Any], str]) -> list[UsageTotals]:
-    """Rows summed per ``key`` (sessions are distinct per row, so they add up), most expensive first, top ``TOP``."""
+def _merged(rows: Sequence[Any], key: Callable[[Any], str], top: int | None = TOP) -> list[UsageTotals]:
+    """Rows summed per ``key`` (sessions are distinct per row, so they add up), most expensive first, the ``top``."""
     merged: dict[str, dict[str, Any]] = {}
     for r in rows:
         counts = _counts(r)
@@ -392,19 +393,77 @@ def _merged(rows: Sequence[Any], key: Callable[[Any], str]) -> list[UsageTotals]
         for field, value in counts.items():
             into[field] += value
     ranked = sorted(merged.items(), key=lambda kv: (-kv[1]["cost"], -kv[1]["requests"], kv[0]))
-    return [UsageTotals(key=k, **{**v, "cost": float(v["cost"])}) for k, v in ranked[:TOP]]
+    return [UsageTotals(key=k, **{**v, "cost": float(v["cost"])}) for k, v in ranked[:top]]
+
+
+def _usage_since(since: date) -> Select[Any]:
+    """Usage of the sessions the console shows, summed, from the local day ``since``."""
+    base = select(*_sums()).select_from(session_usage_daily_table).join(agent_session_table, S.id == D.session_id)
+    return base.where(_VISIBLE, D.day >= since)
+
+
+def _by_repo(session: Session, usage: Select[Any], top: int | None = TOP) -> list[UsageTotals]:
+    """``usage`` per repository (a run's worktree counts as its repo): the per-project figures of insights."""
+    rows = session.execute(usage.add_columns(S.project_dir).group_by(S.project_dir)).all()
+    return _merged(rows, lambda r: _repo_of(r.project_dir), top)
+
+
+@dataclass(frozen=True)
+class RepoActivity:
+    """The sessions of one repository: how many, online, asking for you, when last active, their cost in the period."""
+
+    path: str
+    sessions: int
+    running: int
+    needs_you: int
+    last_activity: datetime | None
+    cost: float
+
+
+def repo_activity(session: Session, days: int) -> list[RepoActivity]:
+    """Each repository the console's sessions worked in, a run's worktree counting as its repo.
+
+    ``cost`` covers the last ``days`` local days, as insights' per-project cost; the rest covers every session.
+    Sessions with no folder have no repository and are left out.
+    """
+    online = S.online.is_(True)
+    rows = session.execute(
+        select(
+            S.project_dir,
+            func.count().label("sessions"),
+            func.count().filter(online).label("running"),
+            func.count().filter(online, S.status == "waiting").label("needs_you"),
+            func.max(S.last_event_at).label("last_activity"),
+        )
+        .where(_VISIBLE)
+        .group_by(S.project_dir)
+    ).all()
+    since = date.today() - timedelta(days=days - 1)  # ruff: ignore[call-date-today] - local days, as insights
+    cost = {u.key: u.cost for u in _by_repo(session, _usage_since(since), top=None)}
+    merged: dict[str, dict[str, Any]] = {}
+    for r in rows:
+        if not r.project_dir:
+            continue
+        into = merged.setdefault(
+            _repo_of(r.project_dir), {"sessions": 0, "running": 0, "needs_you": 0, "last_activity": None}
+        )
+        into["sessions"] += r.sessions
+        into["running"] += r.running
+        into["needs_you"] += r.needs_you
+        last = r.last_activity
+        if last is not None and (into["last_activity"] is None or last > into["last_activity"]):
+            into["last_activity"] = last
+    return [RepoActivity(path=k, **v, cost=cost.get(k, 0.0)) for k, v in sorted(merged.items())]
 
 
 def insights(session: Session, days: int) -> InsightsReport:
     """Usage over the last ``days`` days (local dates, today included), and the ``days`` before for comparison."""
     since = date.today() - timedelta(days=days - 1)  # ruff: ignore[call-date-today]
     daily_table = session_usage_daily_table
-    base = select(*_sums()).select_from(daily_table).join(agent_session_table, S.id == D.session_id).where(_VISIBLE)
-    joined = base.where(D.day >= since)
+    joined = _usage_since(since)
     totals = session.execute(joined).one()
-    previous = session.execute(base.where(D.day >= since - timedelta(days=days), D.day < since)).one()
+    previous = session.execute(_usage_since(since - timedelta(days=days)).where(D.day < since)).one()
     daily = session.execute(joined.add_columns(D.day).group_by(D.day).order_by(D.day)).all()
-    by_project = session.execute(joined.add_columns(S.project_dir).group_by(S.project_dir)).all()
     by_cli = session.execute(joined.add_columns(S.cli).group_by(S.cli)).all()
     by_model = session.execute(joined.add_columns(S.model).group_by(S.model)).all()
     top = session.execute(
@@ -434,7 +493,7 @@ def insights(session: Session, days: int) -> InsightsReport:
         previous=_totals("previous", previous),
         online=online,
         daily=[DayTotals(key=r.day.isoformat(), day=r.day, **_counts(r)) for r in daily],
-        by_project=_merged(by_project, lambda r: _repo_of(r.project_dir)),
+        by_project=_by_repo(session, joined),
         by_cli=_merged(by_cli, lambda r: r.cli),
         by_model=_merged(by_model, lambda r: r.model or UNKNOWN_MODEL),
         top_sessions=[

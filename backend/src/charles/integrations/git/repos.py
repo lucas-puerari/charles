@@ -20,6 +20,7 @@ class Repo:
     remote: str | None  # e.g. "acme/webshop/frontend"
     worktree: bool = False
     branch: str | None = None  # checked out; None when detached or unreadable
+    main: str | None = None  # a worktree's main checkout; None for a main one, or when its metadata is broken
 
 
 def _own_git_dir(repo: Path) -> Path | None:
@@ -79,13 +80,32 @@ def remote_path(repo: Path) -> str | None:
     return match.group("path") if match else None
 
 
+def main_checkout(repo: Path) -> str | None:
+    """The main checkout a worktree belongs to: the folder holding the repository's ``.git``.
+
+    ``None`` for a main checkout, and for a worktree whose main one is unknown (broken metadata, a bare repository).
+    """
+    common, worktree = git_dir(repo)
+    return str(common.parent) if worktree and common.name == ".git" else None
+
+
+def read_repo(path: Path) -> Repo | None:
+    """The checkout at ``path`` (no subprocess), or ``None`` when it is not one."""
+    if not (path / ".git").exists():
+        return None
+    worktree = git_dir(path)[1]
+    main = main_checkout(path) if worktree else None
+    return Repo(str(path), path.name, remote_path(path), worktree, head_branch(path), main)
+
+
 def find_repos(folders: list[str]) -> list[Repo]:
     """Git repositories under the folders, up to ``MAX_DEPTH`` levels deep (repos are not descended into)."""
     repos: dict[str, Repo] = {}
 
     def walk(path: Path, depth: int) -> None:
-        if (path / ".git").exists():
-            repos[str(path)] = Repo(str(path), path.name, remote_path(path), git_dir(path)[1], head_branch(path))
+        repo = read_repo(path)
+        if repo is not None:
+            repos[repo.path] = repo
             return
         if depth >= MAX_DEPTH:
             return
