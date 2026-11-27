@@ -32,13 +32,25 @@ function SessionsPage() {
   const sessions = data?.items ?? [];
   const running = sessions.filter((s) => s.activity !== "offline");
   const recent = sessions.filter((s) => s.activity === "offline");
-  const open = sessions.find((s) => s.id === openId) ?? null;
+  const listed = sessions.find((s) => s.id === openId) ?? null;
+  // A linked session can sit outside the loaded page (old, or never active): fetch it by id.
+  const linked = useQuery({
+    queryKey: ["sessions", "one", openId],
+    queryFn: () => api.session(Number(openId)),
+    enabled: openId !== null && data !== undefined && listed === null,
+  });
+  const open = listed ?? linked.data ?? null;
   // The open conversation lives in the URL, so it can be linked and survives a reload.
   const show = (id: number | null) => router.replace(sessionsUrl(id));
 
   return (
     <Stack spacing={3}>
       {error && <Alert severity="error">{error.message}</Alert>}
+      {linked.error && (
+        <Alert severity="error">
+          Session {openId}: {linked.error.message}
+        </Alert>
+      )}
       <Section title="Running now" count={running.length}>
         <SessionsTable
           sessions={running}

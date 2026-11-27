@@ -676,6 +676,7 @@ export const api = {
     if (params.online !== undefined) q.set("online", String(params.online));
     return getJson<SessionPage>(`/api/sessions?${q}`, fetcher);
   },
+  session: (id: number) => getJson<SessionOut>(`/api/sessions/${id}`),
   conversation: (id: number, offset = 0, limit = 200) =>
     getJson<ConversationPage>(`/api/sessions/${id}/conversation?offset=${offset}&limit=${limit}`),
   sendSessionInput: (id: number, body: { choice?: number; text?: string }) =>

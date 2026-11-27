@@ -48,21 +48,47 @@ function mockApi() {
     const url = requestUrl(input);
     urls.push(url);
     if (url.startsWith("/api/sessions")) {
-      const other = { ...SESSION, id: 6, title: "Manual fix", trigger: "manual", source: "external" };
-      return new Response(JSON.stringify({ items: [{ ...SESSION, schedule_id: 3 }, other], total: 2 }), { status: 200 });
+      const other = {
+        ...SESSION,
+        id: 6,
+        title: "Manual fix",
+        trigger: "manual",
+        source: "external",
+      };
+      return new Response(
+        JSON.stringify({
+          items: [{ ...SESSION, schedule_id: 3 }, other],
+          total: 2,
+        }),
+        { status: 200 },
+      );
     }
     if (url === "/api/schedules") {
-      const schedule = { id: 3, agent_id: 1, agent_name: "Reviewer", every_minutes: 10, daily_at: null, enabled: true };
+      const schedule = {
+        id: 3,
+        agent_id: 1,
+        agent_name: "Reviewer",
+        every_minutes: 10,
+        daily_at: null,
+        enabled: true,
+      };
       return new Response(JSON.stringify([schedule]), { status: 200 });
     }
-    return new Response(JSON.stringify({ items: [], total: 0, available: true, reason: null }), { status: 200 });
+    return new Response(
+      JSON.stringify({ items: [], total: 0, available: true, reason: null }),
+      { status: 200 },
+    );
   });
   return urls;
 }
 
 const wrap = () =>
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider
+      client={
+        new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      }
+    >
       <SessionsPage />
     </QueryClientProvider>,
   );
@@ -83,7 +109,9 @@ describe("Sessions page", () => {
     search = "schedule=3";
     mockApi();
     wrap();
-    expect(await screen.findByRole("combobox", { name: "Schedule" })).toHaveTextContent("Reviewer · Every 10 min");
+    expect(
+      await screen.findByRole("combobox", { name: "Schedule" }),
+    ).toHaveTextContent("Reviewer · Every 10 min");
     expect(await screen.findByText("Nightly review")).toBeInTheDocument();
     expect(screen.queryByText("Manual fix")).toBeNull();
     expect(screen.getByText("1 of 2")).toBeInTheDocument();
@@ -93,26 +121,84 @@ describe("Sessions page", () => {
     search = "session=5";
     mockApi();
     wrap();
-    expect(await screen.findByRole("heading", { name: "Recent sessions" })).toBeInTheDocument();
-    fireEvent.click(await screen.findByRole("button", { name: "Close conversation" }));
+    expect(
+      await screen.findByRole("heading", { name: "Recent sessions" }),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Close conversation" }),
+    );
     await waitFor(() => expect(replace).toHaveBeenLastCalledWith("/sessions"));
     fireEvent.click(screen.getAllByText("Nightly review")[0]!);
     expect(replace).toHaveBeenLastCalledWith("/sessions?session=5");
   });
 
+  it("opens a linked session that is not in the loaded page", async () => {
+    search = "session=42";
+    const old = {
+      ...SESSION,
+      id: 42,
+      title: "Never active",
+      last_event_at: null,
+    };
+    mockFetch((url) =>
+      url === "/api/sessions/42"
+        ? old
+        : url.startsWith("/api/sessions?")
+          ? { items: [SESSION], total: 1 }
+          : { items: [], total: 0 },
+    );
+    wrap();
+    expect(
+      await screen.findByRole("button", { name: "Close conversation" }),
+    ).toBeInTheDocument();
+  });
+
+  it("says why a linked session could not be opened", async () => {
+    search = "session=43";
+    mockFetch((url) =>
+      url === "/api/sessions/43"
+        ? new Response(JSON.stringify({ detail: "Session not found" }), {
+            status: 404,
+          })
+        : url.startsWith("/api/sessions?")
+          ? { items: [SESSION], total: 1 }
+          : { items: [], total: 0 },
+    );
+    wrap();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Session 43: Session not found",
+    );
+  });
+
   it("opens a running session from its own table", async () => {
     search = "";
-    const running = { ...SESSION, id: 7, title: "Live fix", activity: "online" as const };
-    mockFetch((url) => (url.startsWith("/api/sessions?") ? { items: [running], total: 1 } : { items: [], total: 0 }));
+    const running = {
+      ...SESSION,
+      id: 7,
+      title: "Live fix",
+      activity: "online" as const,
+    };
+    mockFetch((url) =>
+      url.startsWith("/api/sessions?")
+        ? { items: [running], total: 1 }
+        : { items: [], total: 0 },
+    );
     wrap();
     fireEvent.click(await screen.findByText("Live fix"));
     expect(replace).toHaveBeenLastCalledWith("/sessions?session=7");
   });
 
   it("shows why the sessions could not be loaded, with empty tables", async () => {
-    mockFetch(() => new Response(JSON.stringify({ detail: "Database locked" }), { status: 500 }));
+    mockFetch(
+      () =>
+        new Response(JSON.stringify({ detail: "Database locked" }), {
+          status: 500,
+        }),
+    );
     wrap();
-    expect(await screen.findByRole("alert")).toHaveTextContent("Database locked");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Database locked",
+    );
     expect(screen.getByText("No past sessions yet.")).toBeInTheDocument();
   });
 });
