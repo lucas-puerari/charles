@@ -14,5 +14,5 @@ router = APIRouter()
 
 @router.get("")
 def get_projects(database: DatabaseDep, days: Annotated[int, Query(ge=1, le=366)] = 30) -> list[ProjectOut]:
-    """Each main checkout followed by its worktrees; the cost covers the last ``days`` days."""
+    """Most recently active first, each main checkout followed by its worktrees; cost over the last ``days`` days."""
     return [ProjectOut.model_validate(p) for p in list_projects(database, days)]

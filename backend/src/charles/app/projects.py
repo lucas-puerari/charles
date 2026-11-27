@@ -1,7 +1,8 @@
 """Projects: the repositories of the workspace and those the console's sessions worked in, with their sessions.
 
-A project is a checkout: a main one or a git worktree of it. Charles' run worktrees
-(``<repo>/.charles/worktrees/run-N``) are not projects: their sessions count for their repository.
+A project is a checkout: a main one or a git worktree of it. A workspace folder is one too when sessions ran in it
+(an agent's runs work across its repositories there). Charles' run worktrees (``<repo>/.charles/worktrees/run-N``)
+are not projects: their sessions count for their repository.
 """
 
 from dataclasses import dataclass
@@ -18,7 +19,7 @@ from charles.modules.sessions import views as session_views
 from charles.modules.sessions.views import RepoActivity
 from charles.modules.workspace import views as workspace_views
 
-Kind = Literal["main", "worktree"]
+Kind = Literal["main", "worktree", "workspace"]
 
 
 @dataclass(frozen=True)
@@ -26,7 +27,9 @@ class Project:
     """A checkout and its sessions.
 
     ``path``: as the sessions recorded it when they did (what the sessions filter matches), else as found on disk.
-    ``kind``: ``None`` when the folder is no git checkout now (moved, deleted, or a folder inside a repository).
+    ``kind``: ``workspace`` for a workspace folder itself; ``None`` when the folder is no git checkout now (moved,
+    deleted, or a folder inside a repository).
+    ``in_workspace``: the folder lies in a workspace folder (or is one).
     ``main``: a worktree's main checkout, when known.
     ``cost``: in the last ``days`` days, as Analytics' cost per project.
     """
@@ -50,8 +53,19 @@ def _same(path: str) -> str:
     return os.path.realpath(path)
 
 
-def _project(path: str, repo: Repo | None, *, in_workspace: bool, activity: RepoActivity | None) -> Project:
-    kind: Kind | None = None if repo is None else "worktree" if repo.worktree else "main"
+def _inside(path: str, folders: list[str]) -> bool:
+    real = Path(_same(path))
+    return any(real.is_relative_to(_same(f)) for f in folders)
+
+
+def _kind(path: str, repo: Repo | None, folders: list[str]) -> Kind | None:
+    if repo is not None:
+        return "worktree" if repo.worktree else "main"
+    return "workspace" if any(_same(path) == _same(f) for f in folders) else None
+
+
+def _project(path: str, repo: Repo | None, *, folders: list[str], activity: RepoActivity | None) -> Project:
+    kind = _kind(path, repo, folders)
     return Project(
         path=path,
         name=repo.name if repo else Path(path).name or path,
@@ -59,7 +73,7 @@ def _project(path: str, repo: Repo | None, *, in_workspace: bool, activity: Repo
         main=repo.main if repo else None,
         remote=repo.remote if repo else None,
         branch=repo.branch if repo else None,
-        in_workspace=in_workspace,
+        in_workspace=_inside(path, folders),
         sessions=activity.sessions if activity else 0,
         running=activity.running if activity else 0,
         needs_you=activity.needs_you if activity else 0,
@@ -68,9 +82,18 @@ def _project(path: str, repo: Repo | None, *, in_workspace: bool, activity: Repo
     )
 
 
-def _order(project: Project) -> tuple[str, bool, str]:
-    """Each main checkout followed by its worktrees; a worktree whose main is unknown sorts as its own."""
-    return _same(project.main or project.path), project.kind == "worktree", project.path
+def _group(project: Project) -> str:
+    """A main checkout and its worktrees share a group; a worktree whose main is unknown is its own."""
+    return _same(project.main or project.path)
+
+
+def _ordered(projects: list[Project]) -> list[Project]:
+    """The most recently active groups first, then by path; in a group, the main checkout, then its worktrees."""
+    latest: dict[str, float] = {}
+    for p in projects:
+        stamp = p.last_activity.timestamp() if p.last_activity else float("-inf")
+        latest[_group(p)] = max(latest.get(_group(p), float("-inf")), stamp)
+    return sorted(projects, key=lambda p: (-latest[_group(p)], _group(p), p.kind == "worktree", p.path))
 
 
 def list_projects(database: Database, days: int) -> list[Project]:
@@ -81,9 +104,7 @@ def list_projects(database: Database, days: int) -> list[Project]:
     found = {_same(r.path): r for r in find_repos(folders)}
     projects: list[Project] = []
     for act in activity:
-        repo = found.pop(_same(act.path), None)
-        in_workspace = repo is not None
-        repo = repo or read_repo(Path(act.path))
-        projects.append(_project(act.path, repo, in_workspace=in_workspace, activity=act))
-    projects += [_project(r.path, r, in_workspace=True, activity=None) for r in found.values()]
-    return sorted(projects, key=_order)
+        repo = found.pop(_same(act.path), None) or read_repo(Path(act.path))
+        projects.append(_project(act.path, repo, folders=folders, activity=act))
+    projects += [_project(r.path, r, folders=folders, activity=None) for r in found.values()]
+    return _ordered(projects)

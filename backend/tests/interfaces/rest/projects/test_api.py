@@ -29,7 +29,7 @@ def _book(database, session_id: int, cost: float, day: date = TODAY) -> None:
         session.add(SessionUsageDaily(session_id=session_id, day=day, usage=Usage(requests=1, cost=cost)))
 
 
-def test_projects_are_main_checkouts_followed_by_their_worktrees(client, database, home):
+def test_projects_are_main_checkouts_followed_by_their_worktrees_most_active_first(client, database, home):
     work = home / "work"
     app = make_repo(work / "app")
     make_worktree(app, work / "app-feat")
@@ -55,13 +55,14 @@ def test_projects_are_main_checkouts_followed_by_their_worktrees(client, databas
     _book(database, gone, 0.5)
 
     out = client.get("/api/projects").json()
+    # The most recently active group first, its main checkout then its worktree; then never active, by path.
     assert [(p["name"], p["kind"], p["in_workspace"]) for p in out] == [
-        ("gone", None, False),
         ("app", "main", True),
         ("app-feat", "worktree", True),
+        ("gone", None, False),
         ("zeta", "main", True),
     ]
-    gone_row, app_row, feat, zeta = out
+    app_row, feat, gone_row, zeta = out
     assert app_row["path"] == str(app)
     assert (app_row["sessions"], app_row["running"], app_row["needs_you"]) == (2, 1, 1)
     assert app_row["last_activity"].startswith("2026-11-20")
@@ -91,3 +92,18 @@ def test_a_symlinked_workspace_folder_is_one_project(client, database, home):
     assert project["path"] == str(home / "link" / "app")  # as the sessions recorded it: the filter matches it
     assert (project["in_workspace"], project["sessions"]) == (True, 1)
     assert app.exists()
+
+
+def test_a_workspace_folder_sessions_ran_in_is_a_project_of_its_own_kind(client, database, home):
+    work = home / "work"
+    make_repo(work / "app")
+    (work / "notes").mkdir(parents=True)
+    client.put("/api/workspace", json={"folders": [str(work)]})
+    add_session(database, external_id="a", project_dir=str(work), last_event_at=LATE)
+    add_session(database, external_id="b", project_dir=str(work / "notes"), last_event_at=EARLY)
+    out = client.get("/api/projects").json()
+    assert [(p["name"], p["kind"], p["in_workspace"]) for p in out] == [
+        ("work", "workspace", True),
+        ("notes", None, True),  # a plain folder in the workspace: no checkout, but not outside it
+        ("app", "main", True),
+    ]

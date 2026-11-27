@@ -614,17 +614,21 @@ export interface WorkspaceOut {
   repos: Repo[];
 }
 
-/** A checkout (main or a git worktree of one) of the workspace or worked in by a session, with its sessions. */
+/** A checkout (main or a git worktree of one) or a workspace folder, with its sessions. */
 export interface ProjectOut {
   /** As the sessions recorded it (what ``api.sessions({ project })`` matches), else as found on disk. */
   path: string;
   name: string;
-  /** null: the folder is no git checkout now (moved, deleted, or a folder inside a repository). */
-  kind: "main" | "worktree" | null;
+  /**
+   * ``workspace``: a workspace folder itself (agents' runs work across its repositories there). null: the folder is
+   * no git checkout now (moved, deleted, or a folder inside a repository).
+   */
+  kind: "main" | "worktree" | "workspace" | null;
   /** A worktree's main checkout, when known. */
   main: string | null;
   remote: string | null;
   branch: string | null;
+  /** The folder lies in a workspace folder, or is one. */
   in_workspace: boolean;
   sessions: number;
   running: number;

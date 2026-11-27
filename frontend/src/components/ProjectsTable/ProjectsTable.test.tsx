@@ -35,6 +35,7 @@ const FEAT = project({
   cost: 0,
 });
 const GONE = project({ path: "/old/tool", name: "tool", kind: null, remote: null, branch: null, in_workspace: false });
+const ROOT = project({ path: "/w", name: "w", kind: "workspace", remote: null, branch: null, sessions: 9 });
 
 const rows = () =>
   within(screen.getByRole("table"))
@@ -100,6 +101,11 @@ describe("ProjectsTable", () => {
     render(<ProjectsTable projects={[APP, other]} days={30} />);
     expect(screen.getByText("grp/app")).toBeInTheDocument();
     expect(screen.getByText("x/app")).toBeInTheDocument();
+  });
+
+  it("names a workspace folder's own sessions", () => {
+    render(<ProjectsTable projects={[ROOT]} days={30} />);
+    expect(rows()[0]?.slice(0, 3)).toEqual(["w", "Workspace", "-"]);
   });
 
   it("describes a worktree whose main checkout is unknown", () => {

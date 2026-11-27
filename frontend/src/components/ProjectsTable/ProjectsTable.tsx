@@ -11,10 +11,11 @@ import type { ProjectOut } from "@/lib/api";
 import { formatCost, relativeTime, shortPath } from "@/lib/format";
 import type { FilterDef } from "@/lib/query";
 
-/** What a checkout is: the repository's main one, a git worktree of it, or no git checkout now. */
-const KIND_LABEL: Record<"main" | "worktree" | "none", string> = {
+/** What a project is: a repository's main checkout, a git worktree of it, a workspace folder, or no checkout now. */
+const KIND_LABEL: Record<"main" | "worktree" | "workspace" | "none", string> = {
   main: "Main",
   worktree: "Worktree",
+  workspace: "Workspace",
   none: "Not a checkout",
 };
 
@@ -48,7 +49,7 @@ function Count({ n }: { n: number }): ReactNode {
 }
 
 /**
- * Projects as a table, in the order given (each main checkout followed by its worktrees). ``onOpen`` opens a
+ * Projects as a table, in the order given (most recently active first, each main checkout followed by its worktrees). ``onOpen`` opens a
  * project's sessions; ``days`` is the period of the cost.
  */
 export function ProjectsTable({
@@ -98,13 +99,14 @@ export function ProjectsTable({
       header: "Type",
       nowrap: true,
       sortValue: (p) => KIND_LABEL[kindOf(p)],
-      // Outlined for the main checkout, filled for a worktree: the label says which, the fill only helps scanning.
+      // Filled for a worktree, outlined otherwise, colored for a checkout: the label says which, the rest only
+      // helps scanning.
       render: (p) => (
         <Chip
           size="small"
           label={KIND_LABEL[kindOf(p)]}
           variant={p.kind === "worktree" ? "filled" : "outlined"}
-          color={p.kind === null ? "default" : "primary"}
+          color={p.kind === "main" || p.kind === "worktree" ? "primary" : "default"}
         />
       ),
     },
@@ -165,7 +167,7 @@ export function ProjectsTable({
       {
         key: "kind",
         label: "Type",
-        options: (["main", "worktree", "none"] as const)
+        options: (["main", "worktree", "workspace", "none"] as const)
           .filter((k) => projects.some((p) => kindOf(p) === k))
           .map((k) => ({ value: k, label: KIND_LABEL[k] })),
         match: (p, v) => kindOf(p) === v,
