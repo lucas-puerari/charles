@@ -12,6 +12,7 @@ from charles.modules.sessions.domain.model import AgentSession
 from charles.modules.sessions.domain.model import SessionDelta
 from charles.modules.sessions.service.ingest import codex
 from charles.modules.sessions.service.ingest import processes
+from tests.utils.transcripts import noise
 
 CWD = "/work/proj"
 SID = "01a21ca0-7527-7df2-971f-a7be937efae8"
@@ -141,6 +142,16 @@ def test_a_rollout_that_shrank_is_read_again(database, settings):
     os.utime(path, (1, 1))
     codex.scan(database, settings.codex_dir, bootstrap(database))
     assert (session(database).requests, session(database).tokens_in) == (0, 0)
+
+
+def test_a_rollout_rewritten_longer_is_read_again(database, settings):
+    path = rollout(settings.codex_dir, BASE)
+    codex.scan(database, settings.codex_dir, bootstrap(database))
+    assert session(database).requests == 2
+    path.write_text("\n".join([json.dumps(noise(path.stat().st_size)), *BASE]) + "\n", encoding="utf-8")
+    os.utime(path, (1, 1))
+    codex.scan(database, settings.codex_dir, bootstrap(database))
+    assert session(database).requests == 2  # read again from the start: not 4
 
 
 def test_a_long_line_is_read_whole(database, settings, monkeypatch):

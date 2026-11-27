@@ -22,7 +22,9 @@ from charles.database.engine import Database
 from charles.modules.sessions import views
 from charles.modules.sessions.domain.commands import ApplySessionDelta
 from charles.modules.sessions.domain.model import SessionDelta
+from charles.modules.sessions.service.ingest.claude_code import file_fingerprint
 from charles.modules.sessions.service.ingest.claude_code import read_complete_lines
+from charles.modules.sessions.service.ingest.claude_code import rewritten
 from charles.modules.sessions.service.ingest.processes import Live
 from charles.modules.sessions.service.ingest.processes import by_cwd
 from charles.modules.sessions.service.ingest.processes import mark_live
@@ -132,10 +134,11 @@ def ingest_file(database: Database, path: Path, bus: MessageBus) -> bool:
     """Ingest new lines of one transcript, as one command. Returns True if more data is pending."""
     stat = path.stat()
     with database.session() as db:
-        offset = views.get_cursor(db, SOURCE, str(path)).offset
-    restart = stat.st_size < offset
+        cur = views.get_cursor(db, SOURCE, str(path))
+    offset = cur.offset
+    restart = stat.st_size < offset or rewritten(path, offset, cur.state or {})
     if restart:
-        log.info("pi transcript shrank, re-reading from start: %s", path)
+        log.info("pi transcript shrank or was rewritten, re-reading from start: %s", path)
         offset = 0
     lines, new_offset = read_complete_lines(path, offset, CHUNK_BYTES)
     delta = SessionDelta(source_path=str(path))
@@ -151,6 +154,7 @@ def ingest_file(database: Database, path: Path, bus: MessageBus) -> bool:
             offset=new_offset,
             size=stat.st_size,
             mtime=stat.st_mtime,
+            state={"fingerprint": file_fingerprint(path, new_offset)},
             restart=restart,
         )
     )

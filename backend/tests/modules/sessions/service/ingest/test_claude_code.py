@@ -9,6 +9,7 @@ from charles.app.bootstrap import bootstrap
 from charles.app.worker import Worker
 from charles.integrations.agent_cli.context import Price
 from charles.modules.sessions.domain.model import AgentSession
+from charles.modules.sessions.domain.model import IngestCursor
 from charles.modules.sessions.domain.model import SessionDelta
 from charles.modules.sessions.domain.model import SessionUsageDaily
 from charles.modules.sessions.service.ingest import claude_code
@@ -18,6 +19,7 @@ from tests.conftest import add_session
 from tests.conftest import fake_detector
 from tests.conftest import fake_factory
 from tests.utils.transcripts import assistant
+from tests.utils.transcripts import noise
 from tests.utils.transcripts import prompt
 from tests.utils.transcripts import tool_result
 from tests.utils.transcripts import write_lines
@@ -251,6 +253,28 @@ class TestScan:
             row = db.scalar(select(AgentSession))
             assert row.requests == 1
             assert len(db.scalars(select(SessionUsageDaily)).all()) == 1
+
+    def test_rewritten_and_grown_file_is_reread(self, database, settings):
+        path = settings.claude_dir / "projects" / "p" / "s.jsonl"
+        write_lines(path, [assistant("m1", T1), assistant("m2", T2)])
+        claude_code.scan(database, settings.claude_dir, bootstrap(database))
+        write_lines(path, [noise(path.stat().st_size), assistant("x1", T3)])  # as many bytes as were read, then more
+        claude_code.scan(database, settings.claude_dir, bootstrap(database))
+        with database.session() as db:
+            assert db.scalar(select(AgentSession)).requests == 1  # not 3: the first two lines are gone
+
+    def test_a_cursor_without_fingerprint_carries_on(self, database, settings):
+        path = settings.claude_dir / "projects" / "p" / "s.jsonl"
+        write_lines(path, [assistant("m1", T1)])
+        claude_code.scan(database, settings.claude_dir, bootstrap(database))
+        with database.session() as db:
+            cursor = db.get(IngestCursor, ("claude", str(path)))
+            cursor.state = {"recent_ids": cursor.state["recent_ids"]}  # written before fingerprints
+            db.commit()
+        write_lines(path, [assistant("m1", T1), assistant("m2", T2)])
+        claude_code.scan(database, settings.claude_dir, bootstrap(database))
+        with database.session() as db:
+            assert db.scalar(select(AgentSession)).requests == 2
 
     def test_large_file_is_read_in_chunks(self, database, settings, monkeypatch):
         monkeypatch.setattr(claude_code, "CHUNK_BYTES", 600)

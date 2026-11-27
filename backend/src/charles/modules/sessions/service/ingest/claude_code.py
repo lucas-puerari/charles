@@ -11,6 +11,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
 from datetime import datetime
+import hashlib
 import json
 import logging
 from pathlib import Path
@@ -30,6 +31,8 @@ CLI = "claude"
 SOURCE = "claude"
 CHUNK_BYTES = 32 * 1024 * 1024
 RECENT_IDS = 256
+# Bytes at each end of what was read that tell a rewritten transcript (:func:`rewritten`).
+FINGERPRINT_BYTES = 4096
 _PREFILTER = (b'"assistant"', b'"user"', b'"ai-title"')
 _RUNNING_STOPS = {"tool_use", "pause_turn"}
 HEADLESS_ENTRYPOINT = "sdk-cli"  # ``claude -p`` and SDK runs; interactive sessions say "cli"
@@ -168,6 +171,30 @@ def fold(
                 )
 
 
+def fingerprint(head: bytes, tail: bytes) -> str:
+    """Of a source read up to an offset: its first and last :data:`FINGERPRINT_BYTES` before the offset."""
+    return hashlib.blake2b(head + b"\0" + tail, digest_size=16).hexdigest()
+
+
+def file_fingerprint(path: Path, offset: int) -> str:
+    """:func:`fingerprint` of ``path`` read up to ``offset``."""
+    size = min(offset, FINGERPRINT_BYTES)
+    with path.open("rb") as fh:
+        head = fh.read(size)
+        fh.seek(offset - size)
+        return fingerprint(head, fh.read(size))
+
+
+def rewritten(path: Path, offset: int, state: Mapping[str, Any]) -> bool:
+    """The bytes read so far changed since (the CLI rewrote the file): it is read again from the start.
+
+    A file that shrank says so by its size; one rewritten and grown keeps a size past the offset but not the bytes.
+    A cursor without a fingerprint (older than this check) is taken as it is.
+    """
+    known = state.get("fingerprint")
+    return offset > 0 and known is not None and known != file_fingerprint(path, offset)
+
+
 def read_complete_lines(path: Path, offset: int, limit: int) -> tuple[list[bytes], int]:
     """Read up to ``limit`` bytes from ``offset``; return whole lines and the new offset.
 
@@ -199,9 +226,9 @@ def ingest_file(database: Database, path: Path, bus: MessageBus, prices: Mapping
     with database.session() as db:
         cur = views.get_cursor(db, SOURCE, str(path))
     offset, state = cur.offset, dict(cur.state or {})
-    restart = stat.st_size < offset
+    restart = stat.st_size < offset or rewritten(path, offset, state)
     if restart:
-        log.info("transcript shrank, re-reading from start: %s", path)
+        log.info("transcript shrank or was rewritten, re-reading from start: %s", path)
         offset, state = 0, {}
     lines, new_offset = read_complete_lines(path, offset, CHUNK_BYTES)
     recent: deque[str] = deque(state.get("recent_ids", []), maxlen=RECENT_IDS)
@@ -209,6 +236,7 @@ def ingest_file(database: Database, path: Path, bus: MessageBus, prices: Mapping
     delta = SessionDelta(source_path=str(path))
     fold(records, delta, recent, prices)
     state["recent_ids"] = list(recent)
+    state["fingerprint"] = file_fingerprint(path, new_offset)
     bus.handle(
         ApplySessionDelta(
             cli=CLI,

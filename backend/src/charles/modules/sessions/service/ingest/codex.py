@@ -34,6 +34,9 @@ from charles.integrations.agent_cli.context import lookup
 from charles.modules.sessions import views
 from charles.modules.sessions.domain.commands import ApplySessionDelta
 from charles.modules.sessions.domain.model import SessionDelta
+from charles.modules.sessions.service.ingest.claude_code import FINGERPRINT_BYTES
+from charles.modules.sessions.service.ingest.claude_code import file_fingerprint
+from charles.modules.sessions.service.ingest.claude_code import fingerprint
 from charles.modules.sessions.service.ingest.processes import Live
 from charles.modules.sessions.service.ingest.processes import by_cwd
 from charles.modules.sessions.service.ingest.processes import mark_live
@@ -257,6 +260,14 @@ def _read_from(path: Path, offset: int) -> tuple[list[bytes], int, int]:
     return data[:end].splitlines(), offset + end, size
 
 
+def _fingerprint(path: Path, offset: int) -> str:
+    """The rollout's fingerprint up to ``offset`` of its uncompressed bytes (the same once codex compresses it)."""
+    if path.suffix != ".zst":
+        return file_fingerprint(path, offset)
+    data, size = read_bytes(path), min(offset, FINGERPRINT_BYTES)
+    return fingerprint(data[:size], data[offset - size : offset])
+
+
 def ingest_file(  # ruff: ignore[too-many-arguments]
     database: Database,
     path: Path,
@@ -274,14 +285,16 @@ def ingest_file(  # ruff: ignore[too-many-arguments]
         cur = views.get_cursor(db, SOURCE, sid)
     offset, state = cur.offset, dict(cur.state or {})
     lines, new_offset, length = _read_from(path, offset)
-    restart = length < offset
+    known = state.get("fingerprint")
+    restart = length < offset or (offset > 0 and known is not None and known != _fingerprint(path, offset))
     if restart:
-        log.info("codex rollout shrank, re-reading from start: %s", path)
+        log.info("codex rollout shrank or was rewritten, re-reading from start: %s", path)
         state = {}
         lines, new_offset, length = _read_from(path, 0)
     delta = SessionDelta(source_path=str(path), title=(titles or {}).get(sid))
     for raw in lines:
         fold_line(raw, delta, state, prices)
+    state["fingerprint"] = _fingerprint(path, new_offset)
     bus.handle(
         ApplySessionDelta(
             cli=CLI,

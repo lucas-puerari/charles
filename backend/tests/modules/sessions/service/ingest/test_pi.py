@@ -11,6 +11,7 @@ from charles.modules.sessions.domain.model import SessionUsageDaily
 from charles.modules.sessions.service.ingest import pi
 from charles.modules.sessions.service.ingest import processes
 from tests.conftest import fake_ps
+from tests.utils.transcripts import noise
 
 CWD = "/work/proj"
 SID = "01a1ea97-f1a5-7110-804d-2e9df4ea48ba"
@@ -163,3 +164,13 @@ def test_a_live_session_in_charles_terminal(database, settings, monkeypatch):
     with database.session() as db:
         terminals = {s.external_id: (s.online, s.terminal) for s in db.scalars(select(AgentSession))}
     assert terminals == {"s1": (False, None), "s2": (True, "charles-pi-2")}
+
+
+def test_a_transcript_rewritten_longer_is_read_again(database, settings):
+    path = transcript(settings.pi_dir, BASE)
+    pi.scan(database, settings.pi_dir, bootstrap(database))
+    assert session(database).requests > 1
+    transcript(settings.pi_dir, [json.dumps(noise(path.stat().st_size)), assistant("2026-11-17T17:42:00Z", "stop")])
+    os.utime(path, (1, 1))
+    pi.scan(database, settings.pi_dir, bootstrap(database))
+    assert session(database).requests == 1  # the lines read before are gone, not counted twice

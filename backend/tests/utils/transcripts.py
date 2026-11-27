@@ -42,3 +42,8 @@ def write_lines(path: Path, records: list[dict[str, Any]], *, mode: str = "w") -
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open(mode, encoding="utf-8") as fh:
         fh.writelines(json.dumps(r) + "\n" for r in records)
+
+
+def noise(size: int) -> dict[str, Any]:
+    """A record every reader skips, exactly ``size`` bytes once written as a line: it hides a rewrite behind one size."""
+    return {"type": "noise", "pad": "x" * (size - len(json.dumps({"type": "noise", "pad": ""})) - 1)}
