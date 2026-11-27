@@ -1,6 +1,7 @@
 """Runtime settings, overridable with ``CHARLES_*`` environment variables."""
 
 from functools import lru_cache
+import os
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -13,7 +14,7 @@ if TYPE_CHECKING:
     from charles.integrations.ratelimit import Limit
 
 # The agent CLIs Charles reads sessions of and can start (each can be turned off in Settings, CLIs).
-AGENT_CLIS = ("claude", "opencode", "pi")
+AGENT_CLIS = ("claude", "codex", "opencode", "pi")
 
 
 class Settings(BaseSettings):
@@ -36,6 +37,8 @@ class Settings(BaseSettings):
     # The model catalog opencode caches (models.dev): each model's context window.
     opencode_models: Path = Path.home() / ".cache" / "opencode" / "models.json"
     pi_dir: Path = Path.home() / ".pi" / "agent"
+    # Codex's home (``CODEX_HOME``, else ``~/.codex``): its rollouts and its model catalog.
+    codex_dir: Path = Field(default_factory=lambda: Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex"))
 
     live_interval_s: float = 2.0
     scan_interval_s: float = 15.0

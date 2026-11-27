@@ -44,7 +44,7 @@ charles/
 │   ├── runner.py, detect.py # running provider CLIs (gh, glab, ntn), checking their login
 │   ├── ratelimit.py         # per-provider limits on those CLI calls
 │   ├── github/, gitlab/, notion/
-│   ├── agent_cli/           # the agent CLIs Charles starts (claude, pi, opencode)
+│   ├── agent_cli/           # the agent CLIs Charles starts (claude, codex, pi, opencode)
 │   └── git/                 # repositories and worktrees on disk
 ```
 

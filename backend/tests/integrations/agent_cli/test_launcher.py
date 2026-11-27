@@ -61,6 +61,7 @@ def test_effort_args_per_cli():
     assert launcher.effort_args("claude", "max") == ["--effort", "max"]
     assert launcher.effort_args("opencode", "high") == ["--variant", "high"]
     assert launcher.effort_args("pi", "off") == ["--thinking", "off"]
+    assert launcher.effort_args("codex", "xhigh") == ["-c", 'model_reasoning_effort="xhigh"']
     assert launcher.effort_args("pi", None) == []
     assert launcher.effort_args(None, "high") == []
 
@@ -102,6 +103,7 @@ def test_runs_and_resumes_keep_the_prompt_one_argument_after_the_options(prompt:
         "claude": ["claude", "--permission-mode", "auto", "--session-id", "sid", "--", prompt],
         "opencode": ["opencode", f"--prompt={prompt}"],
         "pi": ["pi", "--session-id", "sid", "--", prompt],
+        "codex": ["codex", "--approve-for-me", "--", prompt],
     }
     for cli, template in launcher.RUN_TEMPLATES.items():
         assert launcher.build_argv(template, prompt, "sid", 7) == expected[cli]

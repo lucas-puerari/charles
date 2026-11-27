@@ -22,6 +22,7 @@ def test_cli_status_endpoint(client, monkeypatch, tmp_path):
         "claude": {"cli": "claude", "enabled": True, "installed": True, "configured": True, "path": "/bin/claude"},
         "pi": {"cli": "pi", "enabled": True, "installed": True, "configured": False, "path": "/bin/pi"},
         "opencode": {"cli": "opencode", "enabled": True, "installed": False, "configured": False, "path": None},
+        "codex": {"cli": "codex", "enabled": True, "installed": True, "configured": False, "path": "/bin/codex"},
     }
     (tmp_path / ".pi/agent").mkdir(parents=True)
     (tmp_path / ".pi/agent/auth.json").write_text(json.dumps({"anthropic": {}}))
@@ -66,3 +67,17 @@ def test_unknown_cli_and_a_failing_status_check_are_not_configured(monkeypatch, 
     monkeypatch.setattr(agent_cli_status.subprocess, "run", broken)
     assert not agent_cli_status.configured("claude", "/bin/claude")
     assert not agent_cli_status.configured("other", "/bin/other")
+
+
+def test_codex_login_is_its_auth_store_under_its_home(monkeypatch, tmp_path):
+    monkeypatch.setattr(agent_cli_status.Path, "home", lambda: tmp_path)
+    for key in (*agent_cli_status.KEYS["codex"], "CODEX_HOME"):
+        monkeypatch.delenv(key, raising=False)
+    assert not agent_cli_status.configured("codex", "/bin/codex")
+    (tmp_path / ".codex").mkdir()
+    (tmp_path / ".codex/auth.json").write_text('{"auth_mode": "chatgpt"}')
+    assert agent_cli_status.configured("codex", "/bin/codex")
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path / "elsewhere"))
+    assert not agent_cli_status.configured("codex", "/bin/codex")
+    monkeypatch.setenv("CODEX_API_KEY", "secret")
+    assert agent_cli_status.configured("codex", "/bin/codex")

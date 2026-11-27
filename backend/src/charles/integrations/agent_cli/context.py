@@ -1,7 +1,8 @@
 """How many tokens a model's context holds, from the model catalogs agent CLIs keep on this machine.
 
 opencode caches models.dev (``{provider: {models: {id: {limit: {context}}}}}``), pi keeps its own store
-(``{provider: {models: [{id, contextWindow}]}}``). Neither is fetched: a model in neither has no known window, and
+(``{provider: {models: [{id, contextWindow}]}}``), codex caches OpenAI's (``{models: [{slug, context_window}]}``).
+None is fetched: a model in neither has no known window, and
 the console then shows its tokens alone. A bare id (Claude Code records ``claude-opus-5-5``) prefers Anthropic's
 entry, since other providers may resell the same model with a smaller window.
 """
@@ -37,6 +38,16 @@ def _opencode_entries(data: dict[str, Any]) -> list[tuple[str, str, int]]:
     return entries
 
 
+def _codex_entries(data: dict[str, Any]) -> list[tuple[str, str, int]]:
+    models = data.get("models")
+    entries: list[tuple[str, str, int]] = []
+    for model in models if isinstance(models, list) else ():
+        window = _positive(model.get("context_window")) if isinstance(model, dict) else None
+        if window and isinstance(model.get("slug"), str):
+            entries.append(("openai", model["slug"], window))
+    return entries
+
+
 def _pi_entries(data: dict[str, Any]) -> list[tuple[str, str, int]]:
     entries: list[tuple[str, str, int]] = []
     for provider, info in data.items():
@@ -58,8 +69,11 @@ def _read(path: Path, mtime_ns: int, size: int) -> tuple[tuple[str, str, int], .
         return ()
     if not isinstance(data, dict):
         return ()
-    parse = _pi_entries if path.name == "models-store.json" else _opencode_entries
+    parse = _PARSERS.get(path.name, _opencode_entries)
     return tuple(parse(data))
+
+
+_PARSERS = {"models-store.json": _pi_entries, "models_cache.json": _codex_entries}
 
 
 def _entries(path: Path) -> tuple[tuple[str, str, int], ...]:
@@ -71,7 +85,11 @@ def _entries(path: Path) -> tuple[tuple[str, str, int], ...]:
 
 
 def windows(catalogs: list[Path]) -> dict[str, int]:
-    """Context windows by ``provider/model`` and by bare model id (Anthropic's first), from the catalogs found."""
+    """Context windows by ``provider/model`` and by bare model id, from the catalogs found.
+
+    For a bare id, Anthropic's entry wins, then the first catalog's: codex's comes first, so a bare OpenAI id (as
+    codex records it) takes codex's window, not another tool's.
+    """
     found: dict[str, int] = {}
     entries = [e for path in catalogs for e in _entries(path)]
     for provider, model, window in sorted(entries, key=lambda e: e[0] != _PREFERRED):

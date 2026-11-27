@@ -171,9 +171,11 @@ def test_disabled_cli_is_never_read_and_goes_offline(settings, database, monkeyp
         (worker.claude_registry, "scan"),
         (worker.pi, "scan_live"),
         (worker.opencode, "scan_live"),
+        (worker.codex, "scan_live"),
         (worker.claude_code, "scan"),
         (worker.pi, "scan"),
         (worker.opencode, "scan"),
+        (worker.codex, "scan"),
     ):
         monkeypatch.setattr(module, name, lambda *_a, _k=f"{module.__name__}.{name}", **_kw: calls.append(_k))
     bus = Mock()
@@ -185,9 +187,9 @@ def test_disabled_cli_is_never_read_and_goes_offline(settings, database, monkeyp
     w.slow_step()
 
     assert not any("opencode" in call for call in calls)
-    assert len(calls) == 4  # claude and pi: live and transcripts
+    assert len(calls) == 6  # claude, pi and codex: live and transcripts
     bus.handle.assert_any_call(MarkLive(cli="opencode", live=()))
-    assert w.runner.clis() == {"claude", "pi"}
+    assert w.runner.clis() == {"claude", "codex", "pi"}
 
 
 def test_runs_are_followed_through_their_sessions(settings, database):

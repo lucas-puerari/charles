@@ -92,6 +92,7 @@ def settings(tmp_path: Path) -> Settings:
         opencode_db=tmp_path / "opencode.db",
         opencode_models=tmp_path / "opencode-models.json",
         pi_dir=tmp_path / "pi",
+        codex_dir=tmp_path / "codex",
         port=free_port(),
     )
 

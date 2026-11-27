@@ -392,7 +392,7 @@ def test_read_unavailable(tmp_path, monkeypatch):
     with pytest.raises(UnavailableError, match="not found"):
         conversation.read("pi", str(tmp_path / "gone.jsonl"), "s", tmp_path / "oc.db")
     with pytest.raises(UnavailableError, match="not supported"):
-        conversation.read("codex", None, "s", tmp_path / "oc.db")
+        conversation.read("gemini", None, "s", tmp_path / "oc.db")
     path = jsonl(tmp_path / "locked.jsonl", [])
 
     def denied(*_a, **_k):
@@ -502,9 +502,10 @@ class TestApi:
         r = client.get(f"/api/sessions/{sid}/conversation")
         assert r.status_code == 200
         assert r.json() == {"items": [], "total": 0, "available": False, "reason": "transcript not found"}
-        other = add_session(database, cli="codex", external_id="x")
+        other = add_session(database, cli="gemini", external_id="x")
         assert (
-            client.get(f"/api/sessions/{other}/conversation").json()["reason"] == "conversation not supported for codex"
+            client.get(f"/api/sessions/{other}/conversation").json()["reason"]
+            == "conversation not supported for gemini"
         )
         assert client.get("/api/sessions/999/conversation").status_code == 404
 
@@ -595,7 +596,7 @@ class TestFirstPrompt:
         oc = tmp_path / "oc.db"
         assert conversation.first_prompt("pi", None, "s", oc) is None
         assert conversation.first_prompt("pi", str(tmp_path / "gone.jsonl"), "s", oc) is None
-        assert conversation.first_prompt("codex", "x", "s", oc) is None
+        assert conversation.first_prompt("gemini", "x", "s", oc) is None
         only_assistant = jsonl(tmp_path / "a.jsonl", [claude_line("assistant", "hi", mid="m")])
         assert conversation.first_prompt("claude", str(only_assistant), "s", oc) is None
 
@@ -645,3 +646,89 @@ class TestFirstPrompt:
         assert items["t"]["first_prompt"] is None
         assert items["t"]["title"] == "Named"
         assert client.get(f"/api/sessions/{untitled}").json()["first_prompt"] == "do it"
+
+
+def codex_line(kind: str, payload: dict, ts: str = T1) -> dict:
+    return {"timestamp": ts, "type": kind, "payload": payload}
+
+
+def codex_item(payload: dict, ts: str = T1) -> dict:
+    return codex_line("response_item", payload, ts)
+
+
+def codex_typed(text: str, ts: str = T1) -> dict:
+    item = {"type": "UserMessage", "content": [{"type": "text", "text": text}, {"type": "image"}]}
+    return codex_line("event_msg", {"type": "item_completed", "item": item}, ts)
+
+
+CODEX = [
+    codex_line("session_meta", {"cwd": "/w"}),
+    codex_item(
+        {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "<environment_context>"}]}
+    ),
+    codex_typed("<environment_context>\n  <cwd>/w</cwd>"),  # added by codex, not typed
+    codex_typed("fix the bug"),
+    codex_line("event_msg", {"type": "user_message", "message": "an older rollout"}),
+    codex_item({"type": "reasoning", "summary": [{"type": "summary_text", "text": "Plan"}, {"text": ""}, 3]}),
+    codex_item({"type": "reasoning", "summary": None, "encrypted_content": "x"}),
+    codex_item({"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "Looking."}]}),
+    codex_item({"type": "function_call", "name": "exec_command", "arguments": '{"cmd": "ls"}', "call_id": "c1"}),
+    codex_item({"type": "function_call_output", "call_id": "c1", "output": "a.py"}),
+    codex_item({"type": "function_call", "name": "", "arguments": "not json", "call_id": "c2"}),
+    codex_item({"type": "function_call_output", "call_id": "c2", "output": [{"type": "input_text", "text": "x"}, {}]}),
+    codex_item({"type": "function_call", "name": "update_plan", "arguments": {"plan": []}, "call_id": "c3"}),
+    codex_item({"type": "function_call_output", "call_id": "c3", "output": {"content": "done"}}),
+    codex_item({"type": "custom_tool_call", "name": "apply_patch", "input": "*** Begin Patch", "call_id": "c4"}),
+    codex_item({"type": "custom_tool_call_output", "call_id": "c4", "output": {"ok": True}}),
+    codex_item({"type": "local_shell_call", "action": {"command": ["ls"]}}),
+    codex_item({"type": "web_search_call", "action": {"query": "q"}}),
+    codex_item({"type": "message", "role": "developer", "content": []}),
+    codex_item({"type": "compaction"}),
+    codex_line("event_msg", {"type": "item_completed", "item": "x"}),
+    codex_line("event_msg", {"type": "task_complete"}),
+    codex_line("world_state", "x"),  # type: ignore[arg-type]
+]
+
+
+def test_codex_entries():
+    entries = conversation.parse_codex(raw(CODEX))
+    assert [(e.kind, e.tool, e.text) for e in entries] == [
+        ("user", None, "fix the bug"),
+        ("user", None, "an older rollout"),
+        ("thinking", None, "Plan"),
+        ("assistant", None, "Looking."),
+        ("tool_call", "exec_command", '{"cmd":"ls"}'),
+        ("tool_result", "exec_command", "a.py"),
+        ("tool_call", None, "not json"),
+        ("tool_result", None, "x"),
+        ("tool_call", "update_plan", '{"plan":[]}'),
+        ("tool_result", "update_plan", "done"),
+        ("tool_call", "apply_patch", "*** Begin Patch"),
+        ("tool_result", "apply_patch", '{"ok":true}'),
+        ("tool_call", "shell", '{"command":["ls"]}'),
+        ("tool_call", "web_search", '{"query":"q"}'),
+    ]
+    assert entries[0].ts == datetime(2026, 11, 10, 9, 0, tzinfo=UTC)
+
+
+def test_codex_reads_plain_and_compressed_rollouts(tmp_path):
+    import zstandard
+
+    path = jsonl(tmp_path / "rollout.jsonl", CODEX)
+    oc = tmp_path / "oc.db"
+    assert [e.kind for e in conversation.read("codex", str(path), "s", oc)][:2] == ["user", "user"]
+    assert conversation.first_prompt("codex", str(path), "s", oc) == "fix the bug"
+    with path.open("a", encoding="utf-8") as fh:  # the session goes on: read from where it was
+        fh.write(json.dumps(codex_typed("next", T2)) + "\n")
+    assert conversation.read("codex", str(path), "s", oc)[-1].text == "next"
+    packed = tmp_path / "rollout.jsonl.zst"
+    packed.write_bytes(zstandard.ZstdCompressor().compress(path.read_bytes()))
+    entries = conversation.read("codex", str(packed), "s", oc)
+    assert len(entries) == 15
+    assert conversation.read("codex", str(packed), "s", oc) is entries  # unchanged: from the cache
+    assert conversation.first_prompt("codex", str(packed), "s", oc) == "fix the bug"
+    bad = tmp_path / "bad.jsonl.zst"
+    bad.write_bytes(b"not zstd")
+    with pytest.raises(UnavailableError, match="not readable"):
+        conversation.read("codex", str(bad), "s", oc)
+    assert conversation.first_prompt("codex", str(bad), "s", oc) is None

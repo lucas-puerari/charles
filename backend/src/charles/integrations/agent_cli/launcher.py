@@ -14,15 +14,18 @@ PROMPT, SESSION_ID, RUN_ID = "<prompt>", "<session_id>", "<run_id>"
 # given the prompt as its first message. opencode's TUI takes the prompt as a flag value: written as one
 # ``--prompt=<prompt>`` argument, a prompt that starts with ``-`` is still read as the value.
 # claude runs in auto mode: its classifier approves safe actions itself; an agent's allowed tools
-# (``--allowedTools``) are approved on top of it, without the classifier.
+# (``--allowedTools``) are approved on top of it, without the classifier. codex runs with ``--approve-for-me``: in
+# its workspace-write sandbox, its own reviewer approves (or refuses) what would otherwise ask the user.
 RUN_TEMPLATES: dict[str, list[str]] = {
     "claude": ["claude", "--permission-mode", "auto", "--session-id", SESSION_ID, "--", PROMPT],
     "opencode": ["opencode", f"--prompt={PROMPT}"],
     "pi": ["pi", "--session-id", SESSION_ID, "--", PROMPT],
+    "codex": ["codex", "--approve-for-me", "--", PROMPT],
 }
 # Continuation of an existing CLI session (same id, same folder): a run that acts on the user's answer to a
 # proposal. CLIs without one start a new session that gets the proposal as context. pi continues the session with
-# that id in the same folder. opencode could (``-s <id>``), but Charles does not learn the id of its sessions.
+# that id in the same folder. opencode (``-s <id>``) and codex (``codex resume <id>``) could, but they take no id
+# at start, so Charles does not learn the id of their runs' sessions.
 RESUME_TEMPLATES: dict[str, list[str]] = {
     "claude": ["claude", "--permission-mode", "auto", "--resume", SESSION_ID, "--", PROMPT],
     "pi": ["pi", "--session-id", SESSION_ID, "--", PROMPT],
@@ -34,11 +37,13 @@ RUN_ENV = "CHARLES_RUN_ID"
 # killing the call. Without background tasks the call stays in the turn. pi and opencode have no such move.
 CLI_ENV: dict[str, dict[str, str]] = {"claude": {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}}
 # Flag that picks the model, followed by the model id as its own argument. No model: the CLI's default.
-MODEL_FLAG: dict[str, str] = {"claude": "--model", "opencode": "-m", "pi": "--model"}
-# Flag that sets the reasoning effort. No effort: the CLI's default.
-EFFORT_FLAG: dict[str, str] = {"claude": "--effort", "opencode": "--variant", "pi": "--thinking"}
-# Flag that pre-approves tools, so a run does not stop to ask for them. Only claude has permission prompts;
-# pi and opencode runs do not stop for them.
+MODEL_FLAG: dict[str, str] = {"claude": "--model", "opencode": "-m", "pi": "--model", "codex": "-m"}
+# Flag that sets the reasoning effort, and its value (``{}``: the level). No effort: the CLI's default. codex has no
+# flag of its own: a config override sets it (the level is one plain word, so the TOML string needs no escaping).
+EFFORT_FLAG: dict[str, str] = {"claude": "--effort", "opencode": "--variant", "pi": "--thinking", "codex": "-c"}
+EFFORT_VALUE: dict[str, str] = {"codex": 'model_reasoning_effort="{}"'}
+# Flag that pre-approves tools, so a run does not stop to ask for them. Only claude takes rules; pi and opencode runs
+# do not stop for permissions, and codex's reviewer answers them (``--approve-for-me``).
 ALLOWED_TOOLS_FLAG: dict[str, str] = {"claude": "--allowedTools"}
 # Charles' own CLI, which every run may call to leave a decision to the user (``charles propose``): approved on top
 # of any rules, so an agent with its own rules, or a scheduled run, can still propose instead of guessing.
@@ -75,7 +80,7 @@ def model_args(cli: str | None, model: str | None) -> list[str]:
 def effort_args(cli: str | None, effort: str | None) -> list[str]:
     """``[flag, level]`` for the CLI, or nothing without an effort (or a flag for that CLI)."""
     flag = EFFORT_FLAG.get(cli or "")
-    return [flag, effort] if flag and effort else []
+    return [flag, EFFORT_VALUE.get(cli or "", "{}").format(effort)] if flag and effort else []
 
 
 def allowed_tools_args(cli: str | None, tools: list[str] | None) -> list[str]:

@@ -13,6 +13,11 @@ PI = (
     "openai          gpt-x         400K     128K\n"
     "\n"
 )
+CODEX = (
+    '{"models": [{"slug": "gpt-6.2-sol", "display_name": "GPT-6.2-Sol", "visibility": "list"},'
+    ' {"slug": "codex-auto-review", "visibility": "hide"}, {"slug": "gpt-5.5", "visibility": "list"},'
+    ' {"slug": "-x", "visibility": "list"}, {"visibility": "list"}, "odd"]}'
+)
 
 
 class FakeRun:
@@ -32,7 +37,7 @@ class FakeRun:
 
 @pytest.fixture
 def fake_run(monkeypatch):
-    fake = FakeRun({"opencode": OPENCODE, "pi": PI})
+    fake = FakeRun({"opencode": OPENCODE, "pi": PI, "codex": CODEX})
     monkeypatch.setattr(models.cli.subprocess, "run", fake)
     return fake
 
@@ -58,6 +63,22 @@ def test_parsers():
         models.ModelOption("openai/gpt-x", "gpt-x", "openai"),
     ]
     assert models.split_id("bare") == models.ModelOption("bare", "bare", None)
+    assert models.parse_codex(CODEX) == [
+        models.ModelOption("gpt-6.2-sol", "GPT-6.2-Sol", "OpenAI"),
+        models.ModelOption("gpt-5.5", "gpt-5.5", "OpenAI"),
+    ]
+    assert models.parse_codex("not json") == []
+    assert models.parse_codex("[1]") == []
+
+
+def test_codex_list_plus_history(client, database, fake_run):
+    add_session(database, cli="codex", external_id="a", model="gpt-old")
+    assert ids(client.get("/api/runs/models", params={"cli": "codex"})) == [
+        ("OpenAI", "gpt-5.5", "gpt-5.5"),
+        ("OpenAI", "gpt-6.2-sol", "GPT-6.2-Sol"),
+        ("OpenAI", "gpt-old", "gpt-old"),
+    ]
+    assert fake_run.calls[0][0] == ["codex", "debug", "models"]
 
 
 def test_claude_aliases_and_history(client, database, fake_run):

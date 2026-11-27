@@ -15,6 +15,7 @@ KEYS = {
     "claude": ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"),
     "pi": ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"),
     "opencode": ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"),
+    "codex": ("OPENAI_API_KEY", "CODEX_API_KEY"),
 }
 
 
@@ -40,6 +41,8 @@ def configured(name: str, executable: str) -> bool:
         store = home / ".pi/agent/auth.json"
     elif name == "opencode":
         store = Path(os.environ.get("XDG_DATA_HOME", str(home / ".local/share"))) / "opencode/auth.json"
+    elif name == "codex":
+        store = Path(os.environ.get("CODEX_HOME") or home / ".codex") / "auth.json"
     else:
         return False
     try:

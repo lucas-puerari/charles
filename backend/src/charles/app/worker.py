@@ -21,6 +21,7 @@ from charles.modules.proposals.domain.commands import SettleProposals
 from charles.modules.sessions.domain.commands import MarkLive
 from charles.modules.sessions.service.ingest import claude_code
 from charles.modules.sessions.service.ingest import claude_registry
+from charles.modules.sessions.service.ingest import codex
 from charles.modules.sessions.service.ingest import opencode
 from charles.modules.sessions.service.ingest import pi
 from charles.modules.tasks.service.runner import Runner
@@ -88,7 +89,7 @@ class Worker:
         _each("settle proposals", lambda: bus.handle(SettleProposals()))
 
     def fast_step(self) -> None:
-        """Refresh which sessions are online (claude registry, pi and opencode processes), run due schedules.
+        """Refresh which sessions are online (claude registry, pi, opencode and codex processes), run due schedules.
 
         Charles' terminals are listed once per step: a session whose process runs in one can be typed into.
         A disabled CLI is not looked at: its sessions are all offline.
@@ -99,6 +100,7 @@ class Worker:
             "claude": lambda: claude_registry.scan(self.settings.claude_dir, bus, terminals),
             "pi": lambda: pi.scan_live(self.settings.pi_dir, bus, terminals=terminals),
             "opencode": lambda: opencode.scan_live(self.settings.opencode_db, bus, terminals=terminals),
+            "codex": lambda: codex.scan_live(self.settings.codex_dir, bus, terminals=terminals),
         }
         for cli, scan in live.items():
             if cli in enabled:
@@ -109,12 +111,13 @@ class Worker:
         _each("runner", self.runner.step)
 
     def slow_step(self) -> None:
-        """Incremental read of the enabled agents' transcripts (claude, opencode, pi) for usage and history."""
+        """Incremental read of the enabled agents' transcripts (claude, opencode, pi, codex) for usage and history."""
         bus, enabled = bootstrap(self.database), enabled_clis(self.database)
         scans: dict[str, Callable[[], object]] = {
             "claude": lambda: claude_code.scan(self.database, self.settings.claude_dir, bus),
             "opencode": lambda: opencode.scan(self.database, self.settings.opencode_db, bus),
             "pi": lambda: pi.scan(self.database, self.settings.pi_dir, bus),
+            "codex": lambda: codex.scan(self.database, self.settings.codex_dir, bus),
         }
         for cli, scan in scans.items():
             if cli in enabled:

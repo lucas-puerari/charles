@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from datetime import UTC
 from datetime import datetime
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -23,6 +24,8 @@ from typing import TYPE_CHECKING
 from typing import Any
 from typing import BinaryIO
 from typing import Literal
+
+import zstandard
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -225,6 +228,107 @@ def parse_pi(lines: Iterable[bytes]) -> list[Entry]:
     return _PiParser().feed(lines)
 
 
+# ----------------------------------------------------------------------------------------------- codex
+
+# What codex adds to a user message that the person did not type: its context, AGENTS.md and the like.
+_CODEX_INJECTED = ("<environment_context>", "<user_instructions>", "# AGENTS.md instructions", "<turn_aborted>")
+
+
+def _codex_output(value: object) -> str:
+    """A tool's output: a string, or a list of text items (JSON when it is neither)."""
+    if isinstance(value, str):
+        return value
+    if isinstance(value, list):
+        return "\n".join(str(b.get("text") or "") for b in value if isinstance(b, dict) and "text" in b)
+    content = value.get("content") if isinstance(value, dict) else None
+    return content if isinstance(content, str) else compact(value)
+
+
+def _codex_arguments(value: object) -> str:
+    """A function call's arguments (a JSON string), as compact JSON; text that is not JSON as it is."""
+    if isinstance(value, str):
+        parsed = _json(value)
+        return compact(parsed) if parsed is not None else value
+    return compact(value)
+
+
+class _CodexParser:
+    """Codex tool names across batches of lines, to name each output after its call."""
+
+    def __init__(self) -> None:
+        self.names: dict[str, str] = {}
+
+    def clone(self) -> _CodexParser:
+        other = _CodexParser()
+        other.names = self.names.copy()
+        return other
+
+    def _user(self, ts: datetime | None, item: dict[str, Any]) -> Entry | None:
+        """What the person typed: ``item_completed`` of a ``UserMessage`` (``user_message`` in older rollouts)."""
+        if item.get("type") == "user_message":
+            return _text("user", ts, item.get("message"))
+        content = item.get("content") if item.get("type") == "UserMessage" else None
+        text = "\n".join(str(b.get("text") or "") for b in _blocks(content) if b.get("type") == "text")
+        return None if text.lstrip().startswith(_CODEX_INJECTED) else _text("user", ts, text)
+
+    def _item(self, ts: datetime | None, item: dict[str, Any]) -> Entry | None:
+        kind = item.get("type")
+        if kind == "message" and item.get("role") == "assistant":
+            text = "".join(
+                str(b.get("text") or "") for b in _blocks(item.get("content")) if b.get("type") == "output_text"
+            )
+            return _text("assistant", ts, text)
+        if kind == "reasoning":
+            summary = item.get("summary")
+            parts = (
+                [str(b.get("text") or "") for b in summary if isinstance(b, dict)] if isinstance(summary, list) else []
+            )
+            return _text("thinking", ts, "\n\n".join(p for p in parts if p))
+        if kind in {"function_call", "custom_tool_call"}:
+            name = str(item.get("name") or "")
+            self.names[str(item.get("call_id"))] = name
+            raw = item.get("arguments") if kind == "function_call" else item.get("input")
+            text = _codex_arguments(raw) if kind == "function_call" else str(raw or "")
+            return make_entry("tool_call", ts, text, name or None)
+        if kind in {"function_call_output", "custom_tool_call_output"}:
+            tool = self.names.get(str(item.get("call_id"))) or None
+            return make_entry("tool_result", ts, _codex_output(item.get("output")), tool)
+        if kind == "local_shell_call":
+            action = item.get("action")
+            return make_entry("tool_call", ts, compact(action), "shell")
+        if kind == "web_search_call":
+            return make_entry("tool_call", ts, compact(item.get("action")), "web_search")
+        return None
+
+    def feed(self, lines: Iterable[bytes]) -> list[Entry]:
+        out: list[Entry] = []
+        for raw in lines:
+            obj = _json(raw) or {}
+            payload = obj.get("payload")
+            if not isinstance(payload, dict):
+                continue
+            ts, kind = _iso(obj.get("timestamp")), obj.get("type")
+            entry: Entry | None = None
+            if kind == "response_item":
+                entry = self._item(ts, payload)
+            elif (
+                kind == "event_msg"
+                and payload.get("type") == "item_completed"
+                and isinstance(payload.get("item"), dict)
+            ):
+                entry = self._user(ts, payload["item"])
+            elif kind == "event_msg" and payload.get("type") == "user_message":
+                entry = self._user(ts, payload)
+            if entry is not None:
+                out.append(entry)
+        return out
+
+
+def parse_codex(lines: Iterable[bytes]) -> list[Entry]:
+    """Entries of a codex rollout: what the person typed, the agent's answers, reasoning summaries and tools."""
+    return _CodexParser().feed(lines)
+
+
 # -------------------------------------------------------------------------------------------- opencode
 
 _PARTS = """
@@ -293,7 +397,9 @@ def read_opencode(db_path: Path, session_id: str) -> list[Entry]:
 # ---------------------------------------------------------------------------------------------- entry
 
 
-_Parser = _ClaudeParser | _PiParser
+_Parser = _ClaudeParser | _PiParser | _CodexParser
+_PARSERS: dict[str, type[_Parser]] = {"claude": _ClaudeParser, "pi": _PiParser, "codex": _CodexParser}
+TRANSCRIPT_CLIS = frozenset(_PARSERS)
 
 
 @dataclass
@@ -351,11 +457,7 @@ def _load_snapshot(cli: str, path: str, previous: _Snapshot | None) -> _Snapshot
             and _prefix_digest(fh, previous.offset) == previous.prefix_digest
         )
         offset = previous.offset if grows and previous is not None else 0
-        parser = (
-            previous.parser.clone()
-            if grows and previous is not None
-            else (_ClaudeParser() if cli == "claude" else _PiParser())
-        )
+        parser = previous.parser.clone() if grows and previous is not None else _PARSERS[cli]()
         fh.seek(offset)
         data = fh.read(info.st_size - offset)
         complete = data.rfind(b"\n") + 1
@@ -381,15 +483,37 @@ def _load_snapshot(cli: str, path: str, previous: _Snapshot | None) -> _Snapshot
     )
 
 
+def _load_compressed(cli: str, path: str, previous: _Snapshot | None) -> _Snapshot:
+    """A compressed rollout (codex, once a session is done): it no longer grows, so it is read whole on change."""
+    info = Path(path).stat()
+    if previous is not None and (info.st_dev, info.st_ino, info.st_mtime_ns, info.st_size) == (
+        previous.device,
+        previous.inode,
+        previous.mtime_ns,
+        previous.size,
+    ):
+        return previous
+    try:
+        data = zstandard.ZstdDecompressor().decompressobj().decompress(Path(path).read_bytes())
+    except zstandard.ZstdError as exc:
+        raise OSError(str(exc)) from exc
+    parser = _PARSERS[cli]()
+    entries = tuple(parser.feed(data.splitlines()))
+    return _Snapshot(
+        info.st_dev, info.st_ino, info.st_mtime_ns, info.st_size, info.st_size, entries, parser, b"", entries
+    )
+
+
 def _read_transcript(cli: str, source_path: str | None) -> tuple[Entry, ...]:
     if not source_path:
         raise UnavailableError("no transcript recorded")
+    load = _load_compressed if source_path.endswith(".zst") else _load_snapshot
     key = (cli, source_path)
     while True:
         with _cache_lock:
             previous = _parsed.get(key)
         try:
-            snapshot = _load_snapshot(cli, source_path, previous)
+            snapshot = load(cli, source_path, previous)
         except FileNotFoundError as exc:
             raise UnavailableError("transcript not found") from exc
         except OSError as exc:
@@ -410,7 +534,7 @@ def read(cli: str, source_path: str | None, external_id: str, opencode_db: Path)
     Raises:
         UnavailableError: The CLI is unsupported or its source is missing or unreadable.
     """
-    if cli in {"claude", "pi"}:
+    if cli in TRANSCRIPT_CLIS:
         return _read_transcript(cli, source_path)
     if cli == "opencode":
         return tuple(read_opencode(opencode_db, external_id))
@@ -476,19 +600,32 @@ def _as_prompt(text: str) -> str | None:
     return line if len(line) <= FIRST_PROMPT_MAX else line[: FIRST_PROMPT_MAX - 1].rstrip() + "…"
 
 
-def _scan_transcript(cli: str, path: str) -> str | None:
-    """The first typed prompt of a claude or pi transcript, reading lines only until it."""
-    parser: _Parser = _ClaudeParser() if cli == "claude" else _PiParser()
-    read = 0
+def _lines(path: str) -> Iterator[bytes]:
+    """A transcript's lines, decompressed as they are read when it is a ``.zst``.
+
+    Yields:
+        Each line, with its line break.
+    """
     with Path(path).open("rb") as fh:
-        for raw in fh:
-            read += len(raw)
-            if read > FIRST_PROMPT_SCAN:
-                return None
-            for entry in parser.feed([raw]):
-                prompt = _as_prompt(entry.text) if entry.kind == "user" else None
-                if prompt:
-                    return prompt
+        if path.endswith(".zst"):
+            with zstandard.ZstdDecompressor().stream_reader(fh) as reader:
+                yield from io.BufferedReader(reader)
+        else:
+            yield from fh
+
+
+def _scan_transcript(cli: str, path: str) -> str | None:
+    """The first typed prompt of a claude, pi or codex transcript, reading lines only until it."""
+    parser = _PARSERS[cli]()
+    read = 0
+    for raw in _lines(path):
+        read += len(raw)
+        if read > FIRST_PROMPT_SCAN:
+            return None
+        for entry in parser.feed([raw]):
+            prompt = _as_prompt(entry.text) if entry.kind == "user" else None
+            if prompt:
+                return prompt
     return None
 
 
@@ -533,11 +670,11 @@ def first_prompt(cli: str, source_path: str | None, external_id: str, opencode_d
     a session whose source is missing, unreadable or not supported simply has none.
     """
     try:
-        if cli in {"claude", "pi"}:
+        if cli in TRANSCRIPT_CLIS:
             return _first_in_transcript(cli, source_path) if source_path else None
         if cli == "opencode":
             return _first_in_opencode(opencode_db, external_id)
-    except (OSError, sqlite3.Error):
+    except (OSError, sqlite3.Error, zstandard.ZstdError):
         return None
     return None
 

@@ -28,7 +28,7 @@ def test_start_session_from_item(client, database, tmp_path):
     assert listed[item["id"]]["run"]["id"] == run.json()["id"]
     assert client.post("/api/runs", json={**body, "source_item_id": 999}).status_code == 404
     assert client.post("/api/runs", json={**body, "cli": "other"}).status_code == 400
-    assert set(client.get("/api/runs/clis").json()) == {"claude", "opencode", "pi"}
+    assert set(client.get("/api/runs/clis").json()) == {"claude", "codex", "opencode", "pi"}
     no_item = client.post("/api/runs", json={k: v for k, v in body.items() if k != "source_item_id"})
     assert no_item.status_code == 201
     assert (no_item.json()["prompt_id"], no_item.json()["prompt_version"]) == (None, None)
@@ -90,10 +90,14 @@ def test_disabled_cli_is_not_offered_nor_started(client, settings, tmp_path, dat
     off = {s["cli"]: s for s in client.put("/api/runs/clis/pi", json={"enabled": False}).json()}
     assert off["pi"] == {"cli": "pi", "enabled": False, "installed": False, "configured": False, "path": None}
     assert off["claude"]["enabled"]
-    assert client.put("/api/runs/clis/codex", json={"enabled": False}).status_code == 404
-    assert set(client.get("/api/runs/clis").json()) == {"claude", "opencode"}
-    assert {s["cli"] for s in client.get("/api/runs/cli-status").json() if s["enabled"]} == {"claude", "opencode"}
-    assert {e["cli"] for e in client.get("/api/runs/efforts").json()} == {"claude", "opencode"}
+    assert client.put("/api/runs/clis/gemini", json={"enabled": False}).status_code == 404
+    assert set(client.get("/api/runs/clis").json()) == {"claude", "codex", "opencode"}
+    assert {s["cli"] for s in client.get("/api/runs/cli-status").json() if s["enabled"]} == {
+        "claude",
+        "codex",
+        "opencode",
+    }
+    assert {e["cli"] for e in client.get("/api/runs/efforts").json()} == {"claude", "codex", "opencode"}
     assert client.get("/api/runs/models", params={"cli": "pi"}).status_code == 400
     body = {"title": "Fix", "prompt": "fix it", "project_dir": str(tmp_path), "cli": "pi"}
     r = client.post("/api/runs", json=body)

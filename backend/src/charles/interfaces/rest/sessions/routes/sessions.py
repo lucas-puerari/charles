@@ -50,7 +50,9 @@ def _readable(cli: str, enabled: frozenset[str]) -> bool:
 
 def _windows(settings: Settings) -> dict[str, int]:
     """Context windows of the models the CLIs' catalogs on this machine know."""
-    return context.windows([settings.opencode_models, settings.pi_dir / "models-store.json"])
+    return context.windows(
+        [settings.codex_dir / "models_cache.json", settings.opencode_models, settings.pi_dir / "models-store.json"]
+    )
 
 
 def _out(

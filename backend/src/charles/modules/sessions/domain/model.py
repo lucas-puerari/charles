@@ -33,6 +33,7 @@ SHOWN_ORIGINS = ("charles", CHARLES_RUN)
 
 RESUME = {
     "claude": "claude --resume {id}",
+    "codex": "codex resume {id}",
     "opencode": "opencode --session {id}",
     "pi": "pi --session {id}",
 }

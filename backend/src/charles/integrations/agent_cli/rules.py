@@ -30,9 +30,11 @@ EFFORT_LEVELS: dict[str, tuple[str, ...]] = {
     "claude": ("low", "medium", "high", "xhigh", "max"),
     "opencode": ("minimal", "low", "medium", "high", "max"),
     "pi": ("off", "minimal", "low", "medium", "high", "xhigh", "max"),
+    "codex": ("low", "medium", "high", "xhigh", "max", "ultra"),
 }
-# opencode variants depend on the model's provider: its levels are suggestions, any word is accepted.
-OPEN_EFFORT = frozenset({"opencode"})
+# opencode variants depend on the model's provider, codex levels on the model: their levels are suggestions, any
+# word is accepted.
+OPEN_EFFORT = frozenset({"opencode", "codex"})
 EFFORT_MAX = 32
 _EFFORT = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
 

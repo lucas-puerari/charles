@@ -7,6 +7,7 @@ counts against rate limits. A CLI that is missing, fails or hangs only leaves it
 from collections.abc import Callable
 from collections.abc import Iterable
 from dataclasses import dataclass
+import json
 import logging
 import re
 import threading
@@ -39,8 +40,12 @@ CLAUDE_ALIASES = [
     ModelOption(alias, f"{alias.capitalize()} (latest)", "Aliases") for alias in ("fable", "opus", "sonnet", "haiku")
 ]
 ALIASES: dict[str, list[ModelOption]] = {"claude": CLAUDE_ALIASES}
-LIST_COMMANDS: dict[str, list[str]] = {"opencode": ["opencode", "models"], "pi": ["pi", "--list-models"]}
-HISTORY_PROVIDER: dict[str, str] = {"claude": "anthropic"}
+LIST_COMMANDS: dict[str, list[str]] = {
+    "opencode": ["opencode", "models"],
+    "pi": ["pi", "--list-models"],
+    "codex": ["codex", "debug", "models"],
+}
+HISTORY_PROVIDER: dict[str, str] = {"claude": "anthropic", "codex": "OpenAI"}
 
 
 def clean(value: str | None) -> str | None:
@@ -75,7 +80,27 @@ def parse_pi(output: str) -> list[ModelOption]:
     return options
 
 
-PARSERS: dict[str, Callable[[str], list[ModelOption]]] = {"opencode": parse_opencode, "pi": parse_pi}
+def parse_codex(output: str) -> list[ModelOption]:
+    """``codex debug models``: its catalog as JSON; the models its picker lists (others are hidden)."""
+    try:
+        catalog = json.loads(output)
+    except ValueError:
+        return []
+    models = catalog.get("models") if isinstance(catalog, dict) else None
+    options = []
+    for model in models if isinstance(models, list) else ():
+        slug = model.get("slug") if isinstance(model, dict) else None
+        if isinstance(slug, str) and _MODEL_ID.fullmatch(slug) and model.get("visibility") == "list":
+            name = model.get("display_name")
+            options.append(ModelOption(slug, name if isinstance(name, str) and name else slug, "OpenAI"))
+    return options
+
+
+PARSERS: dict[str, Callable[[str], list[ModelOption]]] = {
+    "opencode": parse_opencode,
+    "pi": parse_pi,
+    "codex": parse_codex,
+}
 
 
 def seen(cli_name: str, models: Iterable[str]) -> list[ModelOption]:
