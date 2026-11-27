@@ -589,6 +589,18 @@ describe("Conversation", () => {
     expect(container.textContent).not.toMatch(/\d{1,2}[/.]\d{1,2}/);
   });
 
+  it("shows what the session changed in its own tab, and no such tab without a folder", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const body = requestUrl(input).includes("/changes")
+        ? { available: true, reason: null, base: "head", files: [], truncated: false }
+        : { items: [], total: 0, available: true, reason: null };
+      return new Response(JSON.stringify(body), { status: 200 });
+    });
+    wrap(<ConversationDrawer session={SESSION} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole("tab", { name: "Changes" }));
+    expect(await screen.findByText("Nothing changed.")).toBeInTheDocument();
+  });
+
   it("shows what a waiting session asks, with tools hidden, and nothing once answered", async () => {
     const ask = entry({
       kind: "tool_call",
@@ -657,6 +669,7 @@ describe("Conversation", () => {
   it("counts a single turn with its cost, and shows an unknown project as a dash", async () => {
     mockPages([{ items: [], total: 0, available: true, reason: null }]);
     wrap(<ConversationDrawer session={{ ...SESSION, turns: 1, cost: 0.5, project_dir: null }} onClose={() => {}} />);
+    expect(screen.queryByRole("tab", { name: "Changes" })).not.toBeInTheDocument();
     expect(screen.getByText("1 turn · $0.50")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("tab", { name: "Details" }));
     const project = screen.getByText("Project");

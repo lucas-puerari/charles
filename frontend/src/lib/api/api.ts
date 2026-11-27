@@ -110,6 +110,29 @@ export interface SessionScreen {
   options: { number: number; label: string; detail: string | null }[];
 }
 
+/** A file a session changed: lines added and removed, and its diff from the first hunk on (null: binary or too large). */
+export interface FileChangeOut {
+  path: string;
+  status: "added" | "modified" | "deleted";
+  added: number;
+  removed: number;
+  binary: boolean;
+  patch: string | null;
+}
+
+/**
+ * What a session changed in its folder, read with git now and never stored. ``base``: ``run`` against the commit
+ * its run started from, ``head`` against the last commit (uncommitted changes only).
+ */
+export interface ChangesOut {
+  available: boolean;
+  reason: string | null;
+  base: "run" | "head" | null;
+  files: FileChangeOut[];
+  /** More files changed than the console lists. */
+  truncated: boolean;
+}
+
 /** tmux on this machine, which Charles needs: runs and ``charles run`` sessions live in it. */
 export interface TerminalStatus {
   installed: boolean;
@@ -472,6 +495,7 @@ export const api = {
     requestJson<undefined>("POST", `/api/sessions/${id}/input`, body),
   closeSession: (id: number) => requestJson<undefined>("POST", `/api/sessions/${id}/close`),
   sessionScreen: (id: number) => getJson<SessionScreen>(`/api/sessions/${id}/screen`),
+  sessionChanges: (id: number) => getJson<ChangesOut>(`/api/sessions/${id}/changes`),
   terminalStatus: () => getJson<TerminalStatus>("/api/terminal"),
   gitStatus: () => getJson<GitStatus>("/api/git"),
   editor: () => getJson<EditorStatus>("/api/editor"),

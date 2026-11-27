@@ -1,7 +1,7 @@
-"""Sessions routes: the list, one session, a page of its conversation, and typing into one.
+"""Sessions routes: the list, one session, a page of its conversation, its changes, and typing into one.
 
-The conversation is read now and never stored. Only a session running in Charles' terminal can be typed into or
-ended from here.
+The conversation and the changes are read now and never stored. Only a session running in Charles' terminal can be
+typed into or ended from here.
 """
 
 from dataclasses import asdict
@@ -20,9 +20,12 @@ from charles.app.settings import Settings
 from charles.core.exceptions import InvalidOperationError
 from charles.core.exceptions import NotFoundError
 from charles.integrations.agent_cli.keys import screen_options
+from charles.integrations.git import changes as git_changes
 from charles.integrations.tmux import client as tmux
+from charles.interfaces.rest.sessions.schemas.sessions import ChangesOut
 from charles.interfaces.rest.sessions.schemas.sessions import ConversationEntry
 from charles.interfaces.rest.sessions.schemas.sessions import ConversationPage
+from charles.interfaces.rest.sessions.schemas.sessions import FileChangeOut
 from charles.interfaces.rest.sessions.schemas.sessions import ScreenOptionOut
 from charles.interfaces.rest.sessions.schemas.sessions import ScreenOut
 from charles.interfaces.rest.sessions.schemas.sessions import SessionFilter
@@ -96,6 +99,32 @@ def get_conversation(
         return ConversationPage(items=[], total=0, available=False, reason=exc.reason)
     items = [ConversationEntry.model_validate(asdict(e)) for e in entries[offset : offset + limit]]
     return ConversationPage(items=items, total=len(entries), available=True, reason=None)
+
+
+@router.get("/{session_id}/changes")
+def get_changes(session_id: int, database: DatabaseDep) -> ChangesOut:
+    """The files the session changed in its folder and their diffs, read with git now and never stored.
+
+    A run's worktree is compared with the commit the run started from; any other folder with its last commit.
+    """
+    with database.session() as session:
+        listing = views.get_session(session, session_id)
+        if listing is None:
+            raise NotFoundError("Session not found")
+        project_dir = listing.session.project_dir
+    if not project_dir:
+        return ChangesOut(available=False, reason="The session has no folder", base=None, files=[], truncated=False)
+    try:
+        found = git_changes.read_changes(project_dir)
+    except git_changes.ChangesUnavailableError as exc:
+        return ChangesOut(available=False, reason=exc.reason, base=None, files=[], truncated=False)
+    return ChangesOut(
+        available=True,
+        reason=None,
+        base=found.base,
+        files=[FileChangeOut.model_validate(asdict(f)) for f in found.files],
+        truncated=found.truncated,
+    )
 
 
 @router.post("/{session_id}/input", status_code=status.HTTP_204_NO_CONTENT)

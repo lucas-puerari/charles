@@ -1,4 +1,4 @@
-"""Sessions schemas: a session, a page of sessions, its filters and a page of its conversation."""
+"""Sessions schemas: a session, a page of sessions, its filters, a page of its conversation and its changes."""
 
 from typing import Literal
 
@@ -99,6 +99,34 @@ class ConversationPage(BaseModel):
     total: int
     available: bool
     reason: str | None
+
+
+class FileChangeOut(BaseModel):
+    """A file the session changed: lines added and removed, and its diff from the first hunk on.
+
+    ``patch`` is null for a binary file or a diff too large to show.
+    """
+
+    path: str
+    status: Literal["added", "modified", "deleted"]
+    added: int
+    removed: int
+    binary: bool
+    patch: str | None
+
+
+class ChangesOut(BaseModel):
+    """What a session changed in its folder, read with git now and never stored.
+
+    ``base``: ``run`` against the commit the run started from (its commits count), ``head`` against the last commit
+    (uncommitted changes only). ``available`` is false (with a ``reason``) when git cannot tell.
+    """
+
+    available: bool
+    reason: str | None
+    base: Literal["run", "head"] | None
+    files: list[FileChangeOut]
+    truncated: bool
 
 
 class SessionInput(BaseModel):

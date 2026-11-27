@@ -193,3 +193,40 @@ class TestScreen:
             409,
             "Charles could not read the session's terminal: can't find session",
         )
+
+
+class TestChanges:
+    """What a session changed in its folder, read with git now."""
+
+    def test_the_files_changed_and_their_diffs(self, client, database, tmp_path):
+        from tests.utils.runs import git_repo
+
+        repo = git_repo(tmp_path / "app")
+        (repo / "new.txt").write_text("hi\n")
+        sid = add_session(database, project_dir=str(repo))
+        body = client.get(f"/api/sessions/{sid}/changes").json()
+        assert body == {
+            "available": True,
+            "reason": None,
+            "base": "head",
+            "truncated": False,
+            "files": [
+                {
+                    "path": "new.txt",
+                    "status": "added",
+                    "added": 1,
+                    "removed": 0,
+                    "binary": False,
+                    "patch": "@@ -0,0 +1,1 @@\n+hi\n",
+                },
+            ],
+        }
+
+    def test_why_changes_cannot_be_read(self, client, database, tmp_path):
+        no_folder = add_session(database, project_dir=None)
+        assert client.get(f"/api/sessions/{no_folder}/changes").json()["reason"] == "The session has no folder"
+        plain = add_session(database, external_id="s2", project_dir=str(tmp_path))
+        body = client.get(f"/api/sessions/{plain}/changes").json()
+        assert (body["available"], body["base"], body["files"]) == (False, None, [])
+        assert "not in a git repository" in body["reason"]
+        assert client.get("/api/sessions/999/changes").status_code == 404

@@ -47,6 +47,7 @@ import { diffStat } from "@/lib/diff";
 import { matchesSearch } from "@/lib/query";
 import { todosOf } from "@/lib/todos";
 import { fileChangeOf, type FileChange } from "@/lib/toolCalls";
+import { SessionChanges } from "@/components/SessionChanges";
 import { TaskChecklist } from "@/components/TaskChecklist";
 import {
   EndSessionButton,
@@ -1049,6 +1050,7 @@ export function ConversationDrawer({
       )}
       tabs={[
         { value: "conversation", label: "Conversation" },
+        ...(session.project_dir ? [{ value: "changes", label: "Changes" }] : []),
         { value: "details", label: "Details" },
       ]}
       tab={tab}
@@ -1176,6 +1178,8 @@ export function ConversationDrawer({
           </Box>
         )}
         </>
+      ) : tab === "changes" ? (
+        <SessionChanges session={session} />
       ) : (
         <SessionFacts session={session} />
       )}
