@@ -16,6 +16,7 @@ message (a prompt or an unfinished answer: working; a finished answer: your turn
 from collections.abc import Mapping
 from datetime import UTC
 from datetime import datetime
+from datetime import timedelta
 import json
 import logging
 from pathlib import Path
@@ -107,7 +108,7 @@ def _totals(row: sqlite3.Row) -> SessionTotals:
 QUIET_MS = 120_000
 ARCHIVE_BATCH = 20
 
-_QUIET = "SELECT id, time_updated FROM session WHERE time_updated < ? ORDER BY time_updated"
+_QUIET = "SELECT id, time_updated FROM session WHERE time_updated < ? ORDER BY time_updated DESC"
 # Each part with its message's role, in the order the conversation reads them (as ``conversation._PARTS``).
 _SNAPSHOT = """
 SELECT CASE WHEN json_valid(m.data) THEN json_extract(m.data, '$.role') END, p.data, p.time_created
@@ -126,16 +127,27 @@ def snapshot(conn: sqlite3.Connection, session_id: str) -> bytes:
     )
 
 
-def archive_quiet(database: Database, db_path: Path, bus: MessageBus, now_ms: int) -> int:
-    """Archive the quiet sessions that changed since they were last archived, a batch per pass. Returns how many."""
+def archive_quiet(database: Database, db_path: Path, bus: MessageBus, now_ms: int, retention_days: int = 0) -> int:
+    """Archive the quiet sessions that changed since they were last archived, newest first, a batch per pass.
+
+    Not those the retention drops (``retention_days``, 0: none): they would be archived and dropped on every pass.
+    Returns how many were archived.
+    """
     with database.session() as db:
         known = views.archived_versions(db, CLI)
+        expired = (
+            views.expired_sessions(
+                db, CLI, datetime.fromtimestamp(now_ms / 1000, tz=UTC) - timedelta(days=retention_days)
+            )
+            if retention_days > 0
+            else set()
+        )
     conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=5)
     try:
         changed = [
             (sid, updated)
             for sid, updated in conn.execute(_QUIET, (now_ms - QUIET_MS,))
-            if updated > known.get(sid, -1)
+            if updated > known.get(sid, -1) and sid not in expired
         ][:ARCHIVE_BATCH]
         for sid, updated in changed:
             chunk = archive.pack(snapshot(conn, sid), 0)
@@ -145,15 +157,16 @@ def archive_quiet(database: Database, db_path: Path, bus: MessageBus, now_ms: in
     return len(changed)
 
 
-def scan(database: Database, db_path: Path, bus: MessageBus, now_ms: int | None = None) -> int:
+def scan(database: Database, db_path: Path, bus: MessageBus, now_ms: int | None = None, retention_days: int = 0) -> int:
     """Ingest sessions changed since the last pass, one command per batch, then archive the quiet ones.
 
-    Returns how many were updated.
+    ``retention_days``: see :func:`archive_quiet`. Returns how many were updated.
     """
     if not db_path.is_file():
         return 0
     try:
-        archive_quiet(database, db_path, bus, int(time.time() * 1000) if now_ms is None else now_ms)
+        now_ms = int(time.time() * 1000) if now_ms is None else now_ms
+        archive_quiet(database, db_path, bus, now_ms, retention_days)
     except sqlite3.Error as exc:
         log.warning("opencode db not readable (%s): %s", db_path, exc)
     total = 0

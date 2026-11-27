@@ -301,6 +301,12 @@ def chunks(session: Session, session_id: int) -> list[tuple[int, int, int, bytes
     return [(r[0], r[1], r[2], r[3]) for r in session.execute(query.order_by(C.start_offset))]
 
 
+def expired_sessions(session: Session, cli: str, before: datetime) -> set[str]:
+    """The sessions of ``cli`` (their id in the CLI) the retention drops: not shown, and quiet since ``before``."""
+    query = select(S.external_id).where(S.cli == cli, not_(_VISIBLE), S.last_event_at < before)
+    return set(session.scalars(query))
+
+
 def expired_transcripts(session: Session, before: datetime) -> list[int]:
     """Sessions the console does not show, quiet since ``before``, that still have an archived transcript."""
     query = select(S.id).join(session_transcript_table, T.session_id == S.id)

@@ -297,6 +297,25 @@ class TestArchive:
         assert opencode.scan(database, path, bootstrap(database), self.NOW) == 1  # the usage still comes in
 
 
+def test_sessions_the_retention_drops_are_not_archived_and_the_newest_go_first(database, tmp_path, monkeypatch):
+    monkeypatch.setattr(opencode, "ARCHIVE_BATCH", 1)
+    path = tmp_path / "oc.db"
+    old, new = DAY_MS, DAY_MS + 200 * 86_400_000
+    make_db(path, [session_row("old", old), session_row("new", new), session_row("kept", old + 1)])
+    bus = bootstrap(database)
+    opencode.scan(database, path, bus, new + opencode.QUIET_MS + 1, retention_days=180)  # the newest first
+    assert TestArchive().entries(database, "new")[1] == new
+    with database.session() as db:  # "kept" is a session the console shows: it keeps its archive
+        db.scalar(select(AgentSession).filter_by(external_id="kept")).origin = "charles"
+        db.commit()
+    now = new + opencode.QUIET_MS + 1
+    assert [opencode.archive_quiet(database, path, bus, now, 180) for _ in range(3)] == [1, 0, 0]
+    assert TestArchive().entries(database, "kept")[1] == old + 1
+    with database.session() as db:
+        assert views.transcript(db, db.scalar(select(AgentSession.id).filter_by(external_id="old"))) is None
+    assert opencode.archive_quiet(database, path, bus, now) == 1  # no retention: kept as well
+
+
 def read_opencode_shape(path, sid):
     """The entries ``conversation.read_opencode`` gives, on this test's smaller opencode schema."""
     conn = sqlite3.connect(path)

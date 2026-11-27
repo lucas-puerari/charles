@@ -120,7 +120,9 @@ class Worker:
         prices = context.prices(self.settings.model_catalogs)
         scans: dict[str, Callable[[], object]] = {
             "claude": lambda: claude_code.scan(self.database, self.settings.claude_dir, bus, prices),
-            "opencode": lambda: opencode.scan(self.database, self.settings.opencode_db, bus),
+            "opencode": lambda: opencode.scan(
+                self.database, self.settings.opencode_db, bus, retention_days=self.settings.transcript_retention_days
+            ),
             "pi": lambda: pi.scan(self.database, self.settings.pi_dir, bus),
             "codex": lambda: codex.scan(self.database, self.settings.codex_dir, bus, prices),
         }

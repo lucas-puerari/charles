@@ -60,7 +60,7 @@ def test_slow_step_continues_after_claude_failure(settings, database, monkeypatc
         raise RuntimeError("scan failed")
 
     monkeypatch.setattr(worker.claude_code, "scan", claude)
-    monkeypatch.setattr(worker.opencode, "scan", lambda *_args: calls.append("opencode"))
+    monkeypatch.setattr(worker.opencode, "scan", lambda *_args, **_kw: calls.append("opencode"))
     monkeypatch.setattr(worker.pi, "scan", lambda *_args: calls.append("pi"))
 
     with caplog.at_level(logging.ERROR, logger=worker.__name__):
