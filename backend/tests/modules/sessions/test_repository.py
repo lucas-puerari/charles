@@ -87,6 +87,17 @@ def test_insights_name_the_unknown_project(database):
     assert report.online == 1
     assert [r.key for r in report.by_project] == ["(unknown)"]
     assert report.top_sessions[0].share == 0.0
+    assert report.top_sessions[0].seconds is None  # never active: no span
+
+
+def test_insights_time_each_top_session_first_to_last_activity(database):
+    start = datetime(2026, 11, 17, 10, tzinfo=UTC)
+    sid = add_session(database, external_id="t", started_at=start, last_event_at=start + timedelta(minutes=85))
+    with database.session() as session:
+        session.add(SessionUsageDaily(session_id=sid, day=DAY, usage=Usage(requests=1, cache_read=5)))
+    with database.session() as session:
+        report = views.insights(session, 7)
+    assert report.top_sessions[0].seconds == 85 * 60
 
 
 def test_insights_group_run_worktrees_under_their_repo(database):

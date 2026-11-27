@@ -59,7 +59,7 @@ describe("AnalyticsDashboard", () => {
     const prompt = within(screen.getByRole("table", { name: "Runs by prompt version" })).getAllByRole("row")[1]!;
     expect(prompt.textContent).toBe("Reviewv3100");
     const failure = within(screen.getByRole("table", { name: "Latest failed runs" })).getAllByRole("row")[1]!;
-    expect(failure.textContent).toBe("-Reviewer (scheduled)command too longReviewer");
+    expect(failure.textContent).toBe("-Reviewer (scheduled)command too longReviewer45s");
   });
 
   it("shows how the inbox moved per kind, named when the kind is known", () => {
@@ -72,6 +72,8 @@ describe("AnalyticsDashboard", () => {
 
   it("opens a session that re-read the most context", () => {
     const onOpen = show();
+    const top = within(screen.getByRole("table", { name: "Sessions that re-read the most context" })).getAllByRole("row")[1]!;
+    expect(top).toHaveTextContent("1h 25m");
     fireEvent.click(screen.getByRole("cell", { name: "Review MR 42" }));
     expect(onOpen).toHaveBeenCalledWith(9);
   });

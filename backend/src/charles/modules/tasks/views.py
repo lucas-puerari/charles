@@ -122,6 +122,8 @@ class FailedRun:
     agent: str | None
     finished_at: datetime | None
     result: str | None
+    seconds: float | None
+    """Claimed to finished: how long it ran, not counting the wait in the queue."""
 
 
 @dataclass(frozen=True)
@@ -232,7 +234,14 @@ def run_insights(session: Session, since: datetime) -> RunInsights:
         by_agent=_by_agent(rows),
         by_prompt=_by_prompt(rows),
         recent_failures=[
-            FailedRun(id=r.id, title=r.title, agent=r.agent, finished_at=aware(r.finished_at), result=r.result)
+            FailedRun(
+                id=r.id,
+                title=r.title,
+                agent=r.agent,
+                finished_at=aware(r.finished_at),
+                result=r.result,
+                seconds=_seconds(r.claimed_at, r.finished_at),
+            )
             for r in reversed(failures)
         ],
     )
@@ -247,6 +256,8 @@ class FinishedRun:
     agent: str | None
     status: str
     finished_at: datetime | None
+    seconds: float | None
+    """Claimed to finished, as for :class:`FailedRun`."""
     session_id: int
     cli: str
     source_path: str | None
@@ -261,6 +272,7 @@ def finished_runs(session: Session, since: datetime) -> list[FinishedRun]:
             t.id,
             t.title,
             t.status,
+            t.claimed_at,
             t.finished_at,
             t.session_id,
             a.name.label("agent"),
@@ -281,6 +293,7 @@ def finished_runs(session: Session, since: datetime) -> list[FinishedRun]:
             agent=r.agent,
             status=r.status,
             finished_at=aware(r.finished_at),
+            seconds=_seconds(r.claimed_at, r.finished_at),
             session_id=r.session_id,
             cli=r.cli,
             source_path=r.source_path,

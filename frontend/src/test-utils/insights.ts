@@ -25,7 +25,7 @@ export function insights(over: Partial<InsightsOut> = {}): InsightsOut {
     by_cli: [usage("claude", { cost: 12.5 })],
     by_model: [usage("claude-opus-5-5", { cost: 12.5 })],
     top_sessions: [
-      { id: 9, cli: "claude", title: "Review MR 42", project_dir: "/work/charles", turns: 3, requests: 20, cache_read: 6000, share: 0.75 },
+      { id: 9, cli: "claude", title: "Review MR 42", project_dir: "/work/charles", turns: 3, requests: 20, cache_read: 6000, share: 0.75, seconds: 5100 },
     ],
     runs: {
       runs: 10,
@@ -39,7 +39,7 @@ export function insights(over: Partial<InsightsOut> = {}): InsightsOut {
       daily: [{ day: "2026-11-26", done: 8, failed: 1 }],
       by_agent: [{ key: "Reviewer", runs: 10, failed: 1, cost: 4, median_seconds: 90 }],
       by_prompt: [{ prompt: "Review", version: 3, runs: 10, failed: 0 }],
-      recent_failures: [{ id: 5, title: "Reviewer (scheduled)", agent: "Reviewer", finished_at: null, result: "command too long" }],
+      recent_failures: [{ id: 5, title: "Reviewer (scheduled)", agent: "Reviewer", finished_at: null, result: "command too long", seconds: 45 }],
     },
     inbox: {
       arrived: 4,
@@ -71,6 +71,7 @@ export function trajectories(over: Partial<TrajectoriesOut> = {}): TrajectoriesO
         agent: null,
         status: "done",
         finished_at: null,
+        seconds: 600,
         session_id: 12,
         total: 2,
         steps: [
@@ -84,6 +85,7 @@ export function trajectories(over: Partial<TrajectoriesOut> = {}): TrajectoriesO
         agent: "Reviewer",
         status: "failed",
         finished_at: null,
+        seconds: null,
         session_id: 11,
         total: 5,
         steps: [{ category: "read", failed: false, signature: null }, failed, failed, { category: "prompt", failed: false, signature: null }],

@@ -178,7 +178,14 @@ class TestLoad:
 
 def run(run_id: int, agent: str | None, *path: Step, status: str = "done") -> TracedRun:
     return TracedRun(
-        id=run_id, title=f"Run {run_id}", agent=agent, status=status, finished_at=None, session_id=run_id, steps=path
+        id=run_id,
+        title=f"Run {run_id}",
+        agent=agent,
+        status=status,
+        finished_at=None,
+        seconds=None,
+        session_id=run_id,
+        steps=path,
     )
 
 

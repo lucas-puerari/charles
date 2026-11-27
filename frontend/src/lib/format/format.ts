@@ -28,6 +28,13 @@ export function relativeTime(iso: string | null, now: Date = new Date()): string
   return `${Math.floor(diff / 86400)}d ago`;
 }
 
+/** Seconds from ``start`` to ``end``; null when either is missing or ``end`` comes first. */
+export function spanSeconds(start: string | null, end: string | null): number | null {
+  if (!start || !end) return null;
+  const s = (new Date(end).getTime() - new Date(start).getTime()) / 1000;
+  return Number.isFinite(s) && s >= 0 ? s : null;
+}
+
 /**
  * What to call a session: its title; else the first prompt typed in it (``fallback``, to show muted: it is
  * what you asked, not a title); else "Untitled session".

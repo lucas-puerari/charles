@@ -20,6 +20,8 @@ describe("RunTrajectories", () => {
     ]);
     const cells = Array.from(screen.getByRole("img", { name: /Review MR 7/ }).children).map((c) => c.getAttribute("title"));
     expect(cells).toEqual(["1. Read", "2. Provider CLI failed: glab api: exit N", "3. Provider CLI failed: glab api: exit N", "4. Prompt"]);
+    const runs = within(screen.getByRole("table", { name: "Latest runs' steps" })).getAllByRole("row").slice(1);
+    expect(runs.map((r) => within(r).getAllByRole("cell")[2]!.textContent)).toEqual(["10m", "-"]); // Duration
     fireEvent.click(screen.getByRole("cell", { name: /Ad hoc run/ }));
     expect(open).toHaveBeenCalledWith(12);
   });

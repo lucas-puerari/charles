@@ -77,6 +77,7 @@ def trajectories(
                 agent=run.agent,
                 status=run.status,
                 finished_at=run.finished_at,
+                seconds=run.seconds,
                 session_id=run.session_id,
                 steps=steps,
             )

@@ -273,6 +273,8 @@ export interface TopSessionOut {
   requests: number;
   cache_read: number;
   share: number;
+  /** First to last activity; null until both are known. */
+  seconds: number | null;
 }
 
 /** Runs created on one local day, by how they ended. */
@@ -305,6 +307,8 @@ export interface FailedRunOut {
   agent: string | null;
   finished_at: string | null;
   result: string | null;
+  /** Claimed to finished: how long it ran, not counting the wait in the queue. */
+  seconds: number | null;
 }
 
 export interface RunInsightsOut {
@@ -386,6 +390,8 @@ export interface RunTrajectoryOut {
   agent: string | null;
   status: string;
   finished_at: string | null;
+  /** Claimed to finished, as for a failed run. */
+  seconds: number | null;
   session_id: number;
   /** All the run's steps; ``steps`` lists the first ones. */
   total: number;

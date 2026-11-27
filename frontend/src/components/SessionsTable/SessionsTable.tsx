@@ -10,7 +10,8 @@ import { SourceChip, TriggerChip } from "@/components/Conversation";
 
 import type { ScheduleOut, SessionOut } from "@/lib/api";
 import { LocalPath } from "@/components/LocalPath";
-import { modelName, relativeTime, sessionName, shortPath } from "@/lib/format";
+import { modelName, relativeTime, sessionName, shortPath, spanSeconds } from "@/lib/format";
+import { formatDuration } from "@/lib/insights";
 import { optionsFrom, type FilterDef } from "@/lib/query";
 import { timingLabel } from "@/lib/schedule";
 
@@ -180,6 +181,16 @@ export function SessionsTable({
       align: "right",
       sortValue: (s) => s.turns,
       render: (s) => s.turns,
+    },
+    {
+      // First to last activity: a running session's duration so far, not counting idle time since.
+      key: "duration",
+      header: "Duration",
+      align: "right",
+      hideBelow: "sm",
+      nowrap: true,
+      sortValue: (s) => spanSeconds(s.started_at, s.last_event_at),
+      render: (s) => formatDuration(spanSeconds(s.started_at, s.last_event_at)),
     },
     {
       key: "last",

@@ -42,6 +42,7 @@ class TopSession(BaseModel):
     requests: int
     cache_read: int
     share: float
+    seconds: float | None
 
 
 class RunDay(BaseModel):
@@ -87,6 +88,7 @@ class FailedRun(BaseModel):
     agent: str | None
     finished_at: datetime | None
     result: str | None
+    seconds: float | None
 
 
 class RunInsights(BaseModel):
@@ -208,6 +210,7 @@ class RunTrajectoryOut(BaseModel):
     agent: str | None
     status: str
     finished_at: datetime | None
+    seconds: float | None
     session_id: int
     total: int
     steps: list[StepOut]

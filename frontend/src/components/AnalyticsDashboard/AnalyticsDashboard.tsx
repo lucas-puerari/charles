@@ -79,6 +79,7 @@ const FAILURE_COLUMNS: Column<FailedRunOut>[] = [
     ),
   },
   { key: "agent", header: "Agent", render: (r) => r.agent ?? "-", nowrap: true, hideBelow: "sm" },
+  { key: "time", header: "Duration", render: (r) => formatDuration(r.seconds), align: "right", nowrap: true, hideBelow: "sm" },
 ];
 
 const sessionColumns: Column<TopSessionOut>[] = [
@@ -96,6 +97,7 @@ const sessionColumns: Column<TopSessionOut>[] = [
     },
   },
   { key: "project", header: "Project", render: (s) => shortPath(s.project_dir), nowrap: true, hideBelow: "md" },
+  { key: "time", header: "Duration", render: (s) => formatDuration(s.seconds), align: "right", nowrap: true, hideBelow: "sm" },
   { key: "requests", header: "Requests", render: (s) => formatFull(s.requests), align: "right" },
   { key: "read", header: "Cache read", render: (s) => formatCompact(s.cache_read), align: "right" },
   { key: "share", header: "Share", render: (s) => formatShare(s.share), align: "right" },

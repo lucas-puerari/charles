@@ -5,6 +5,7 @@ from collections.abc import Iterable
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
+from datetime import datetime
 from datetime import timedelta
 from typing import Any
 from typing import cast
@@ -109,6 +110,8 @@ class TopSession:
     requests: int
     cache_read: int
     share: float
+    seconds: float | None
+    """First to last activity; None until both are known."""
 
 
 @dataclass(frozen=True)
@@ -253,6 +256,11 @@ def _totals(key: str, r: Any) -> UsageTotals:  # ruff: ignore[any-type]
     return UsageTotals(key=key, **_counts(r))
 
 
+def _span(start: datetime | None, end: datetime | None) -> float | None:
+    """Seconds from ``start`` to ``end``; None when either is unknown."""
+    return None if start is None or end is None else (end - start).total_seconds()
+
+
 def _repo_of(project_dir: str | None) -> str:
     """The repository a session worked in: a run's worktree (``<repo>/.charles/worktrees/run-N``) counts as its repo."""
     return project_dir.split(WORKTREES_MARK, 1)[0] if project_dir else UNKNOWN_PROJECT
@@ -288,6 +296,8 @@ def insights(session: Session, days: int) -> InsightsReport:
             S.cli,
             S.title,
             S.project_dir,
+            S.started_at,
+            S.last_event_at,
             func.sum(D.turns).label("turns"),
             func.sum(D.requests).label("requests"),
             func.sum(D.cache_read).label("cache_read"),
@@ -320,6 +330,7 @@ def insights(session: Session, days: int) -> InsightsReport:
                 requests=r.requests or 0,
                 cache_read=r.cache_read or 0,
                 share=(r.cache_read or 0) / total_read if total_read else 0.0,
+                seconds=_span(r.started_at, r.last_event_at),
             )
             for r in top
         ],

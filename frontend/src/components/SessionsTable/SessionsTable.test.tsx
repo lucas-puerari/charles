@@ -50,6 +50,22 @@ describe("SessionsTable", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows how long each session ran, first to last activity", () => {
+    render(
+      <SessionsTable
+        items="sessions" empty=""
+        sessions={[
+          session({ id: 1, started_at: "2026-11-17T10:00:00Z", last_event_at: "2026-11-17T11:25:00Z" }),
+          session({ id: 2, started_at: null }),
+        ]}
+      />,
+    );
+    expect(screen.getByRole("columnheader", { name: /Duration/ })).toBeInTheDocument();
+    expect(screen.getByText("1h 25m")).toBeInTheDocument();
+    const durations = screen.getAllByRole("row").slice(1).map((r) => within(r).getAllByRole("cell")[8]!.textContent);
+    expect(durations.sort()).toEqual(["-", "1h 25m"]); // never started: no duration
+  });
+
   it("shows trigger and source in separate sortable columns", () => {
     render(
       <SessionsTable
@@ -102,9 +118,9 @@ describe("SessionsTable", () => {
 
   describe("searchable", () => {
     // Fix login: pi, waiting. Untitled: claude, offline, no project/model, from a schedule. Docs: claude, an unknown status.
-    const fix = session();
-    const untitled = session({ id: 2, cli: "claude", project_dir: null, title: null, model: null, status: "running", activity: "offline", turns: 9, last_event_at: "2026-11-17T11:00:00Z", trigger: "automatic", source: "internal", schedule_id: SCHEDULE.id, resume_command: null });
-    const docs = session({ id: 3, cli: "claude", project_dir: "/w/other", title: "Docs", model: "gpt-5", status: "custom", turns: 1, last_event_at: "2026-11-17T10:00:00Z" });
+    const fix = session({ started_at: "2026-11-17T11:00:00Z" }); // 30m
+    const untitled = session({ id: 2, started_at: "2026-11-17T10:59:00Z", cli: "claude", project_dir: null, title: null, model: null, status: "running", activity: "offline", turns: 9, last_event_at: "2026-11-17T11:00:00Z", trigger: "automatic", source: "internal", schedule_id: SCHEDULE.id, resume_command: null });
+    const docs = session({ id: 3, cli: "claude", project_dir: "/w/other", title: "Docs", model: "gpt-5", status: "custom", turns: 1, started_at: "2026-11-17T09:00:00Z", last_event_at: "2026-11-17T10:00:00Z" });
     const titles = () =>
       within(screen.getByRole("table"))
         .getAllByRole("row")
@@ -129,6 +145,8 @@ describe("SessionsTable", () => {
       expect(titles()).toEqual(["Untitled session", "Fix login", "Docs"]); // "Untitled session", "acme/v2", "w/other"
       sortBy("Turns");
       expect(titles()).toEqual(["Docs", "Fix login", "Untitled session"]);
+      sortBy("Duration");
+      expect(titles()).toEqual(["Untitled session", "Fix login", "Docs"]); // 1m, 30m, 1h
       expect(screen.getByTitle("/w/other")).toHaveTextContent("w/other");
       expect(screen.getByTitle("gpt-5")).toHaveTextContent("gpt-5");
     });

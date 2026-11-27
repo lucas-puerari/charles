@@ -8,7 +8,7 @@ import { useState, type ReactNode } from "react";
 
 import type { AgentPatternsOut, FailureSignatureOut, RunTrajectoryOut, StepCategory, StepOut, TrajectoriesOut } from "@/lib/api";
 import { formatFull, relativeTime } from "@/lib/format";
-import { formatRate, rate } from "@/lib/insights";
+import { formatDuration, formatRate, rate } from "@/lib/insights";
 import { DataTable, Section, StepLegend, StepStrip, type Column, type StepTone } from "@/ui-kit";
 
 const NO_AGENT = "No agent";
@@ -93,6 +93,7 @@ const RUN_COLUMNS: Column<RunTrajectoryOut>[] = [
     ),
   },
   { key: "steps", header: "Steps", render: (r) => formatFull(r.total), align: "right" },
+  { key: "time", header: "Duration", render: (r) => formatDuration(r.seconds), align: "right", nowrap: true, hideBelow: "sm" },
   { key: "agent", header: "Agent", render: (r) => r.agent ?? NO_AGENT, nowrap: true, hideBelow: "sm" },
   { key: "when", header: "Ended", render: (r) => relativeTime(r.finished_at), nowrap: true, hideBelow: "md" },
 ];

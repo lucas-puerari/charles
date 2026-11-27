@@ -1,6 +1,7 @@
 from datetime import UTC
 from datetime import date
 from datetime import datetime
+from datetime import timedelta
 
 from sqlalchemy import insert
 from sqlalchemy import update
@@ -77,7 +78,13 @@ class TestTrajectories:
                 {"type": "user", "timestamp": ts, "message": {"role": "user", "content": [failed]}},
             ],
         )
-        self.run(database, add_session(database, cli="claude", external_id="a", source_path=str(path)))
+        claimed = datetime.now(UTC)
+        self.run(
+            database,
+            add_session(database, cli="claude", external_id="a", source_path=str(path)),
+            claimed_at=claimed,
+            finished_at=claimed + timedelta(minutes=3),
+        )
         self.run(database, add_session(database, cli="claude", external_id="b", source_path=str(tmp_path / "gone")))
         self.run(database, add_session(database, cli="pi", external_id="c", source_path=str(path)))
         client.put("/api/runs/clis/pi", json={"enabled": False})  # turned off: never read
@@ -87,3 +94,4 @@ class TestTrajectories:
         assert data["signatures"][0]["signature"] == "glab api: fatal: gone"
         (recent,) = data["recent"]
         assert [(s["category"], s["failed"]) for s in recent["steps"]] == [("prompt", False), ("provider", True)]
+        assert recent["seconds"] == 180.0

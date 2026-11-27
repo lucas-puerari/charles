@@ -283,6 +283,7 @@ class TracedRun:
     agent: str | None
     status: str
     finished_at: datetime | None
+    seconds: float | None
     session_id: int
     steps: tuple[Step, ...]
 
@@ -326,6 +327,7 @@ class RunTrajectory:
     agent: str | None
     status: str
     finished_at: datetime | None
+    seconds: float | None
     session_id: int
     total: int
     steps: list[Step]
@@ -414,6 +416,7 @@ def summarize(runs: Iterable[TracedRun], *, unreadable: int = 0) -> Trajectories
             agent=r.agent,
             status=r.status,
             finished_at=r.finished_at,
+            seconds=r.seconds,
             session_id=r.session_id,
             total=len(r.steps),
             steps=list(r.steps[:MAX_STEPS]),

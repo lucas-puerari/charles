@@ -1,4 +1,4 @@
-import { formatCompact, formatCost, formatFull, formatShare, initials, modelName, relativeTime, sessionName, shortPath } from "@/lib/format";
+import { spanSeconds, formatCompact, formatCost, formatFull, formatShare, initials, modelName, relativeTime, sessionName, shortPath } from "@/lib/format";
 
 describe("format", () => {
   it("names a session by its title, else its first prompt, else untitled", () => {
@@ -23,6 +23,15 @@ describe("format", () => {
     expect(relativeTime("2026-11-17T09:00:00Z", now)).toBe("3h ago");
     expect(relativeTime("2026-11-15T12:00:00Z", now)).toBe("2d ago");
     expect(relativeTime("2026-11-17T09:00:00Z")).toMatch(/ago|now/);
+  });
+
+  it("measures the seconds between two moments", () => {
+    const start = "2026-11-17T10:00:00Z";
+    expect(spanSeconds(start, "2026-11-17T10:01:30Z")).toBe(90);
+    expect(spanSeconds(null, start)).toBeNull();
+    expect(spanSeconds(start, null)).toBeNull();
+    expect(spanSeconds("2026-11-17T11:00:00Z", start)).toBeNull(); // end before start
+    expect(spanSeconds("not a date", start)).toBeNull();
   });
 
   it("names models", () => {

@@ -65,6 +65,7 @@ def test_run_insights(database):
     ]
     (failure,) = report.recent_failures
     assert (failure.agent, failure.result, failure.finished_at.tzinfo) == ("Reviewer (test)", "boom", UTC)
+    assert failure.seconds == 60.0  # claimed to finished, not the wait before
 
 
 def test_run_insights_of_an_empty_period(database):
@@ -80,7 +81,8 @@ def test_finished_runs_latest_per_session(database):
     with database.session() as db:
         _run(db, SINCE - timedelta(days=1), session_id=first)  # before the period
         _run(db, at, session_id=first, status="failed", finished_at=at)
-        _run(db, at, session_id=first, title="Resumed", finished_at=at)  # resumed after a proposal: the latest counts
+        # resumed after a proposal: the latest counts
+        _run(db, at, session_id=first, title="Resumed", claimed_at=at - timedelta(seconds=30), finished_at=at)
         _run(db, at, session_id=second, status="failed")
         _run(db, at, session_id=second, status="running")  # not finished
         _run(db, at)  # no session
@@ -92,3 +94,4 @@ def test_finished_runs_latest_per_session(database):
     ]
     assert runs[0].finished_at.tzinfo == UTC
     assert runs[1].finished_at is None
+    assert (runs[0].seconds, runs[1].seconds) == (30.0, None)

@@ -42,7 +42,9 @@ import {
   relativeTime,
   sessionName,
   shortPath,
+  spanSeconds,
 } from "@/lib/format";
+import { formatDuration } from "@/lib/insights";
 import { diffStat } from "@/lib/diff";
 import { matchesSearch } from "@/lib/query";
 import { todosOf } from "@/lib/todos";
@@ -791,6 +793,7 @@ function SessionFacts({ session }: { session: SessionOut }) {
             { label: "Status", value: session.status },
             { label: "Started", value: when(session.started_at) },
             { label: "Last activity", value: when(session.last_event_at) },
+            { label: "Duration", value: formatDuration(spanSeconds(session.started_at, session.last_event_at)) },
             {
               label: "CLI session id",
               value: (
