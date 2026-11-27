@@ -240,6 +240,18 @@ class ArchivedTranscript:
     chunks: list[bytes]
 
 
+def transcript_stamp(session: Session, session_id: int) -> tuple[int, int] | None:
+    """How far the session's archive reaches and its raw size: it changes whenever the archive does."""
+    row = session.execute(select(T.version, T.raw_bytes).where(T.session_id == session_id)).first()
+    return None if row is None else (row.version, row.raw_bytes)
+
+
+def transcript_head(session: Session, session_id: int) -> bytes | None:
+    """The session's first archived chunk, still compressed; ``None`` when nothing is archived."""
+    query = select(C.data).where(C.session_id == session_id).order_by(C.start_offset).limit(1)
+    return session.scalars(query).first()
+
+
 def transcript(session: Session, session_id: int) -> ArchivedTranscript | None:
     """The session's archived transcript, compressed chunk by chunk; ``None`` when nothing is archived."""
     header = session.execute(select(T.version, T.raw_bytes, T.stored_bytes).where(T.session_id == session_id)).first()

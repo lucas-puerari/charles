@@ -25,10 +25,12 @@ from typing import Literal
 from charles.modules.sessions.service.ingest import conversation
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from collections.abc import Iterable
     from collections.abc import Sequence
     from datetime import datetime
 
+    from charles.modules.sessions.service import archive
     from charles.modules.sessions.service.ingest.conversation import Entry
 
 Category = Literal["prompt", "read", "edit", "test", "git", "provider", "shell", "agent", "other"]
@@ -239,24 +241,49 @@ _memo_lock = Lock()
 _memo: OrderedDict[tuple[str, str], tuple[int, int, tuple[Step, ...]]] = OrderedDict()
 
 
-def load(cli: str, source_path: str | None, external_id: str, opencode_db: Path) -> tuple[Step, ...]:
-    """A session's steps, read now or remembered from when its transcript was last the same.
+def load(
+    cli: str, source_path: str | None, external_id: str, opencode_db: Path, archived: archive.Source | None = None
+) -> tuple[Step, ...]:
+    """A session's steps, read now or remembered from when its transcript (or its archive) was last the same.
+
+    The CLI's file comes first; once it is gone, the archive (``archived``) is read, remembered by its stamp.
 
     Raises:
         UnavailableError: The session's conversation cannot be read.
     """
     if cli == "opencode" or not source_path:
-        return steps(conversation.read_uncached(cli, source_path, external_id, opencode_db))
+        read = None if archived is None else archived.read
+        return steps(conversation.read_uncached(cli, source_path, external_id, opencode_db, read))
     try:
         info = Path(source_path).stat()
     except OSError as exc:
-        raise conversation.UnavailableError("transcript not found") from exc
-    key, stamp = (cli, source_path), (info.st_size, info.st_mtime_ns)
+        stamp = None if archived is None else archived.stamp()
+        if archived is None or stamp is None:
+            raise conversation.UnavailableError("transcript not found") from exc
+        return _remember((cli, f"archive:{archived.session_id}"), stamp, lambda: _archived_entries(cli, archived))
+    return _remember(
+        (cli, source_path),
+        (info.st_size, info.st_mtime_ns),
+        lambda: conversation.read_uncached(cli, source_path, external_id, opencode_db),
+    )
+
+
+def _archived_entries(cli: str, archived: archive.Source) -> list[conversation.Entry]:
+    data = archived.read()
+    if data is None:  # cleared since its stamp was read
+        raise conversation.UnavailableError("transcript not found")
+    return conversation.from_archive(cli, data)
+
+
+def _remember(
+    key: tuple[str, str], stamp: tuple[int, int], parse: Callable[[], list[conversation.Entry]]
+) -> tuple[Step, ...]:
+    """The steps remembered under ``key`` while ``stamp`` holds, else parsed now and remembered."""
     with _memo_lock:
         known = _memo.get(key)
     if known is not None and known[:2] == stamp:
         return known[2]
-    found = steps(conversation.read_uncached(cli, source_path, external_id, opencode_db))
+    found = steps(parse())
     with _memo_lock:
         _memo[key] = (*stamp, found)
         _memo.move_to_end(key)

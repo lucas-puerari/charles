@@ -23,6 +23,7 @@ from charles.modules.inbox import views as inbox_views
 from charles.modules.proposals import views as proposal_views
 from charles.modules.sessions import trajectory
 from charles.modules.sessions import views
+from charles.modules.sessions.service import archive
 from charles.modules.sessions.service.ingest import conversation
 from charles.modules.tasks import views as task_views
 
@@ -66,7 +67,8 @@ def trajectories(
             unreadable += 1
             continue
         try:
-            steps = trajectory.load(run.cli, run.source_path, run.external_id, settings.opencode_db)
+            archived = archive.Source(database, run.session_id)
+            steps = trajectory.load(run.cli, run.source_path, run.external_id, settings.opencode_db, archived)
         except conversation.UnavailableError:
             unreadable += 1
             continue

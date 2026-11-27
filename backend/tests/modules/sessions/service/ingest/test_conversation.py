@@ -7,7 +7,11 @@ from pathlib import Path
 import sqlite3
 
 import pytest
+from sqlalchemy import select
 
+from charles.app.bootstrap import bootstrap
+from charles.modules.sessions.domain.model import AgentSession
+from charles.modules.sessions.service.ingest import claude_code
 from charles.modules.sessions.service.ingest import conversation
 from charles.modules.sessions.service.ingest.conversation import MAX_TEXT
 from charles.modules.sessions.service.ingest.conversation import Entry
@@ -155,6 +159,8 @@ def test_pi_entries():
 
 MS = 1_794_000_000_000
 OPENCODE_SCHEMA = """
+CREATE TABLE session (id TEXT PRIMARY KEY, time_updated INTEGER);
+INSERT INTO session VALUES ('s1', 0), ('s2', 0);
 CREATE TABLE message (id TEXT PRIMARY KEY, session_id TEXT, time_created INTEGER, time_updated INTEGER, data TEXT);
 CREATE TABLE part (
   id TEXT PRIMARY KEY, message_id TEXT, session_id TEXT, time_created INTEGER, time_updated INTEGER, data TEXT
@@ -419,6 +425,19 @@ class TestApi:
         assert page["total"] == 2
         assert [e["text"] for e in page["items"]] == ["two"]
 
+    def test_a_conversation_outlives_its_transcript(self, client, database, settings):
+        path = settings.claude_dir / "projects" / "p" / "gone.jsonl"
+        jsonl(path, [claude_line("user", "untitled ask"), claude_line("assistant", "answer", ts=T2)])
+        claude_code.scan(database, settings.claude_dir, bootstrap(database))
+        sid = session_id(database, "claude", "gone")
+        with database.session() as db:
+            db.get(AgentSession, sid).origin = "charles-run"  # one the console shows
+            db.commit()
+        path.unlink()  # the CLI deleted it, as Claude Code does after 30 days
+        page = client.get(f"/api/sessions/{sid}/conversation").json()
+        assert (page["available"], [e["text"] for e in page["items"]]) == (True, ["untitled ask", "answer"])
+        assert client.get(f"/api/sessions/{sid}").json()["first_prompt"] == "untitled ask"
+
     def test_opencode_tool_result_updates_without_new_part(self, client, database, settings):
         make_opencode(settings.opencode_db)
         sid = add_session(database, cli="opencode", external_id="s1", online=True)
@@ -576,6 +595,7 @@ class TestFirstPrompt:
         assert conversation.first_prompt("opencode", None, "s1", db) == "hello"
         assert conversation.first_prompt("opencode", None, "nope", db) is None
         with sqlite3.connect(db) as conn:
+            conn.execute("INSERT INTO session VALUES ('s9', 0)")
             conn.execute("INSERT INTO message VALUES ('m9', 's9', ?, ?, ?)", (MS, MS, json.dumps({"role": "user"})))
             parts = [
                 ("q1", {"type": "file", "url": "a.py"}),
@@ -757,3 +777,60 @@ def test_read_uncached_parses_now_and_leaves_the_cache_alone(tmp_path, settings)
         conversation.read_uncached("gemini", str(path), "s", oc)
     make_opencode(settings.opencode_db)
     assert conversation.read_uncached("opencode", None, "s1", settings.opencode_db)[0].text == "hello"
+
+
+class TestArchived:
+    CLAUDE = (
+        json.dumps({"type": "user", "message": {"role": "user", "content": "first a\rb"}}).encode()
+        + b"\n"
+        + json.dumps({"type": "user", "message": {"role": "user", "content": "second"}}).encode()
+        + b"\n"
+    )
+
+    def test_a_gone_transcript_is_read_from_the_archive(self, tmp_path):
+        gone = str(tmp_path / "gone.jsonl")
+        for read in (conversation.read, conversation.read_uncached):
+            entries = read("claude", gone, "a", tmp_path / "oc.db", lambda: self.CLAUDE)
+            assert [e.text for e in entries] == ["first a\rb", "second"]  # a carriage return is not a line break
+            with pytest.raises(UnavailableError, match="transcript not found"):
+                read("claude", gone, "a", tmp_path / "oc.db", lambda: None)
+            with pytest.raises(UnavailableError, match="transcript not found"):
+                read("claude", gone, "a", tmp_path / "oc.db")
+
+    def test_an_opencode_session_gone_from_opencode_is_read_from_the_archive(self, tmp_path):
+        db = make_opencode(tmp_path / "oc.db")
+        snapshot = b"\n".join([
+            json.dumps({"role": "user", "part": json.dumps({"type": "text", "text": "hi"}), "time": MS}).encode(),
+            json.dumps({"role": "assistant", "part": json.dumps({"type": "text", "text": "yo"}), "time": MS}).encode(),
+            b"not json",
+            json.dumps({"role": "user", "part": {"not": "a string"}}).encode(),
+        ])  # fmt: skip
+        entries = conversation.read("opencode", None, "gone", db, lambda: snapshot)
+        assert [(e.kind, e.text) for e in entries] == [("user", "hi"), ("assistant", "yo")]
+        assert conversation.read("opencode", None, "s1", db, lambda: snapshot)[0].text == "hello"  # opencode first
+        with pytest.raises(UnavailableError, match="opencode session not found"):
+            conversation.read("opencode", None, "gone", db)
+        assert conversation.read_uncached("opencode", None, "gone", tmp_path / "none.db", lambda: snapshot)
+
+    def test_an_unsupported_cli_has_no_archive_to_read(self, tmp_path):
+        with pytest.raises(UnavailableError, match="not supported for gemini"):
+            conversation.from_archive("gemini", b"")
+
+    def test_first_prompt_from_the_archive(self, tmp_path):
+        gone, oc = str(tmp_path / "gone.jsonl"), tmp_path / "oc.db"
+        assert conversation.first_prompt("claude", gone, "a", oc, lambda: self.CLAUDE) == "first a b"
+        assert conversation.first_prompt("claude", None, "a", oc, lambda: self.CLAUDE) == "first a b"
+        assert conversation.first_prompt("claude", gone, "a", oc, lambda: None) is None
+        assert conversation.first_prompt("claude", gone, "a", oc) is None
+        typed = json.dumps({"role": "user", "part": json.dumps({"type": "text", "text": "typed"}), "time": 1})
+        synthetic = json.dumps({"role": "user", "part": json.dumps({"type": "text", "text": "x", "synthetic": True})})
+        snapshot = f"{synthetic}\n{typed}\n".encode()
+        assert conversation.first_prompt("opencode", None, "s", oc, lambda: snapshot) == "typed"  # no opencode db
+        db = make_opencode(oc)
+        assert conversation.first_prompt("opencode", None, "gone", db, lambda: snapshot) == "typed"
+        assert conversation.first_prompt("opencode", None, "gone", db) is None
+
+
+def session_id(database, cli: str, external_id: str) -> int:
+    with database.session() as db:
+        return db.scalar(select(AgentSession.id).filter_by(cli=cli, external_id=external_id))

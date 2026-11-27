@@ -19,6 +19,7 @@ from charles.app.settings import AGENT_CLIS
 from charles.app.settings import Settings
 from charles.core.exceptions import InvalidOperationError
 from charles.core.exceptions import NotFoundError
+from charles.database.engine import Database
 from charles.integrations.agent_cli import context
 from charles.integrations.agent_cli.keys import screen_options
 from charles.integrations.git import changes as git_changes
@@ -38,6 +39,7 @@ from charles.modules.sessions import views
 from charles.modules.sessions.domain.commands import CloseSessionTerminal
 from charles.modules.sessions.domain.commands import SendSessionInput
 from charles.modules.sessions.domain.model import NOT_RUNNING
+from charles.modules.sessions.service import archive
 from charles.modules.sessions.service.ingest import conversation
 
 router = APIRouter()
@@ -54,13 +56,20 @@ def _windows(settings: Settings) -> dict[str, int]:
 
 
 def _out(
-    listing: views.SessionListing, settings: Settings, enabled: frozenset[str], windows: dict[str, int]
+    listing: views.SessionListing,
+    settings: Settings,
+    enabled: frozenset[str],
+    windows: dict[str, int],
+    database: Database,
 ) -> SessionOut:
     """A session in its wire shape; an untitled one also gets its first prompt to be named by (enabled CLIs only)."""
     row = listing.session
     readable = not row.title and _readable(row.cli, enabled)
+    head = archive.Source(database, row.id).head
     prompt = (
-        conversation.first_prompt(row.cli, row.source_path, row.external_id, settings.opencode_db) if readable else None
+        conversation.first_prompt(row.cli, row.source_path, row.external_id, settings.opencode_db, head)
+        if readable
+        else None
     )
     return to_out(listing, first_prompt=prompt, context_window=context.context_window(row.model, windows))
 
@@ -72,7 +81,8 @@ def list_sessions(database: DatabaseDep, settings: SettingsDep, f: Annotated[Ses
     with database.session() as session:
         listings, total = views.list_sessions(session, filters)
         windows = _windows(settings)
-        return SessionPage(items=[_out(listing, settings, enabled, windows) for listing in listings], total=total)
+        items = [_out(listing, settings, enabled, windows, database) for listing in listings]
+        return SessionPage(items=items, total=total)
 
 
 @router.get("/{session_id}")
@@ -82,7 +92,7 @@ def get_session(session_id: int, database: DatabaseDep, settings: SettingsDep) -
         listing = views.get_session(session, session_id)
         if listing is None:
             raise NotFoundError("Session not found")
-        return _out(listing, settings, enabled_clis(database), _windows(settings))
+        return _out(listing, settings, enabled_clis(database), _windows(settings), database)
 
 
 @router.get("/{session_id}/conversation")
@@ -93,7 +103,7 @@ def get_conversation(
     offset: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=500)] = 200,
 ) -> ConversationPage:
-    """A page of the session's conversation, read from its CLI's files now and never stored."""
+    """A page of the session's conversation, read from its CLI's files now, else from what Charles archived."""
     with database.session() as session:
         listing = views.get_session(session, session_id)
         if listing is None:
@@ -103,7 +113,9 @@ def get_conversation(
     if not _readable(cli, enabled_clis(database)):
         return ConversationPage(items=[], total=0, available=False, reason=f"{cli} is turned off in Charles")
     try:
-        entries = conversation.read(cli, source_path, external_id, settings.opencode_db)
+        entries = conversation.read(
+            cli, source_path, external_id, settings.opencode_db, archive.Source(database, session_id).read
+        )
     except conversation.UnavailableError as exc:
         return ConversationPage(items=[], total=0, available=False, reason=exc.reason)
     items = [ConversationEntry.model_validate(asdict(e)) for e in entries[offset : offset + limit]]

@@ -1,19 +1,23 @@
-"""A session's conversation, read on demand from its CLI's own files for display.
+"""A session's conversation, read on demand from its CLI's own files for display, else from Charles' archive.
 
-Nothing here is written to the database: entries live only in a small in-process LRU of
-parsed transcripts keyed by CLI and path. Each entry's text is capped. :func:`first_prompt`
-reads just the opening of a transcript, for a session list that needs a name for untitled sessions.
+The CLI's files come first: they are the freshest, a line still being written included. Once they are gone (the
+CLIs delete them after a while), the copy Charles archived is read instead (``archived``: a callable that loads it,
+see ``charles.modules.sessions.service.archive``). Entries live only in a small in-process LRU of parsed transcripts
+keyed by CLI and path. Each entry's text is capped. :func:`first_prompt` reads just the opening of a transcript, for
+a session list that needs a name for untitled sessions.
 """
 
 from __future__ import annotations
 
 from collections import OrderedDict
+from collections.abc import Callable
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import UTC
 from datetime import datetime
 import hashlib
 import io
+from itertools import starmap
 import json
 import os
 from pathlib import Path
@@ -35,6 +39,9 @@ Kind = Literal["user", "assistant", "thinking", "tool_call", "tool_result", "sys
 
 MAX_TEXT = 20_000
 CACHE_SIZE = 4
+
+type Archived = Callable[[], bytes | None]
+"""Loads the bytes Charles archived of a session's source, or ``None`` when it archived none."""
 
 
 @dataclass(frozen=True)
@@ -331,6 +338,7 @@ def parse_codex(lines: Iterable[bytes]) -> list[Entry]:
 
 # -------------------------------------------------------------------------------------------- opencode
 
+_SESSION = "SELECT 1 FROM session WHERE id = ?"
 _PARTS = """
 SELECT m.data, p.data, p.time_created
 FROM part p JOIN message m ON m.id = p.message_id
@@ -388,10 +396,27 @@ def read_opencode(db_path: Path, session_id: str) -> list[Entry]:
         raise UnavailableError("opencode database not found")
     try:
         with closing(sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=5)) as conn:
+            if conn.execute(_SESSION, (session_id,)).fetchone() is None:
+                raise UnavailableError("opencode session not found")
             rows = conn.execute(_PARTS, (session_id,)).fetchall()
     except sqlite3.Error as exc:
         raise UnavailableError("opencode database not readable") from exc
     return opencode_entries(rows)
+
+
+SNAPSHOT_KEYS = ("role", "part", "time")
+"""An archived opencode session is one JSON object per part with these keys: its message's role, the part's data
+(as opencode stored it) and when the part was created."""
+
+
+def opencode_snapshot_rows(data: bytes) -> list[tuple[str, str, object]]:
+    """The ``(message data, part data, part time)`` rows of an archived opencode session (:func:`opencode_entries`)."""
+    rows: list[tuple[str, str, object]] = []
+    for line in io.BytesIO(data):
+        row = _json(line)
+        if row is not None and isinstance(row.get("part"), str):
+            rows.append((json.dumps({"role": row.get("role")}), row["part"], row.get("time")))
+    return rows
 
 
 # ---------------------------------------------------------------------------------------------- entry
@@ -528,16 +553,42 @@ def _read_transcript(cli: str, source_path: str | None) -> tuple[Entry, ...]:
             return snapshot.visible
 
 
-def read(cli: str, source_path: str | None, external_id: str, opencode_db: Path) -> tuple[Entry, ...]:
-    """The full conversation of a session, oldest first.
+def from_archive(cli: str, data: bytes) -> list[Entry]:
+    """The conversation in what Charles archived of a session's source.
 
     Raises:
-        UnavailableError: The CLI is unsupported or its source is missing or unreadable.
+        UnavailableError: The CLI is unsupported.
     """
     if cli in TRANSCRIPT_CLIS:
-        return _read_transcript(cli, source_path)
+        return _PARSERS[cli]().feed(io.BytesIO(data))  # lines split on ``\n`` only, as the CLI wrote them
     if cli == "opencode":
-        return tuple(read_opencode(opencode_db, external_id))
+        return opencode_entries(opencode_snapshot_rows(data))
+    raise UnavailableError(f"conversation not supported for {cli}")
+
+
+def _or_archived(cli: str, error: UnavailableError, archived: Archived | None) -> list[Entry]:
+    """The archived conversation when the source is gone, else ``error`` again."""
+    data = None if archived is None else archived()
+    if data is None:
+        raise error
+    return from_archive(cli, data)
+
+
+def read(
+    cli: str, source_path: str | None, external_id: str, opencode_db: Path, archived: Archived | None = None
+) -> tuple[Entry, ...]:
+    """The full conversation of a session, oldest first: from its source, else from what ``archived`` loads.
+
+    Raises:
+        UnavailableError: The CLI is unsupported, or its source is missing or unreadable and nothing is archived.
+    """
+    try:
+        if cli in TRANSCRIPT_CLIS:
+            return _read_transcript(cli, source_path)
+        if cli == "opencode":
+            return tuple(read_opencode(opencode_db, external_id))
+    except UnavailableError as exc:
+        return tuple(_or_archived(cli, exc, archived))
     raise UnavailableError(f"conversation not supported for {cli}")
 
 
@@ -614,18 +665,7 @@ def _lines(path: str) -> Iterator[bytes]:
             yield from fh
 
 
-def read_uncached(cli: str, source_path: str | None, external_id: str, opencode_db: Path) -> list[Entry]:
-    """The full conversation of a session like :func:`read`, parsed now and kept out of its cache.
-
-    For reads across many sessions at once, which would otherwise evict the few conversations open in the console.
-
-    Raises:
-        UnavailableError: The CLI is unsupported or its source is missing or unreadable.
-    """
-    if cli == "opencode":
-        return read_opencode(opencode_db, external_id)
-    if cli not in TRANSCRIPT_CLIS:
-        raise UnavailableError(f"conversation not supported for {cli}")
+def _parse_file(cli: str, source_path: str | None) -> list[Entry]:
     if not source_path:
         raise UnavailableError("no transcript recorded")
     try:
@@ -636,11 +676,33 @@ def read_uncached(cli: str, source_path: str | None, external_id: str, opencode_
         raise UnavailableError("transcript not readable") from exc
 
 
+def read_uncached(
+    cli: str, source_path: str | None, external_id: str, opencode_db: Path, archived: Archived | None = None
+) -> list[Entry]:
+    """The full conversation of a session like :func:`read`, parsed now and kept out of its cache.
+
+    For reads across many sessions at once, which would otherwise evict the few conversations open in the console.
+
+    Raises:
+        UnavailableError: The CLI is unsupported, or its source is missing or unreadable and nothing is archived.
+    """
+    if cli not in TRANSCRIPT_CLIS and cli != "opencode":
+        raise UnavailableError(f"conversation not supported for {cli}")
+    try:
+        return read_opencode(opencode_db, external_id) if cli == "opencode" else _parse_file(cli, source_path)
+    except UnavailableError as exc:
+        return _or_archived(cli, exc, archived)
+
+
 def _scan_transcript(cli: str, path: str) -> str | None:
     """The first typed prompt of a claude, pi or codex transcript, reading lines only until it."""
+    return _scan_lines(cli, _lines(path))
+
+
+def _scan_lines(cli: str, lines: Iterable[bytes]) -> str | None:
     parser = _PARSERS[cli]()
     read = 0
-    for raw in _lines(path):
+    for raw in lines:
         read += len(raw)
         if read > FIRST_PROMPT_SCAN:
             return None
@@ -670,32 +732,53 @@ def _first_in_transcript(cli: str, path: str) -> str | None:
     return found.text
 
 
-def _first_in_opencode(db_path: Path, session_id: str) -> str | None:
-    """Not cached, like :func:`read_opencode`: one indexed query over the session's first user parts."""
+def _first_in_opencode(db_path: Path, session_id: str, head: Archived | None = None) -> str | None:
+    """Not cached, like :func:`read_opencode`: one indexed query over the session's first user parts.
+
+    A session opencode no longer has (or no opencode database) is looked for in the archive.
+    """
     if not db_path.is_file():
-        return None
+        return _first_in_archive("opencode", head)
     with closing(sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=5)) as conn:
+        if conn.execute(_SESSION, (session_id,)).fetchone() is None:
+            return _first_in_archive("opencode", head)
         rows = conn.execute(_FIRST_USER_PARTS, (session_id,)).fetchall()
-    for (data,) in rows:
-        part = _json(data) or {}
-        if part.get("type") == "text" and not part.get("synthetic") and isinstance(part.get("text"), str):
-            prompt = as_prompt(part["text"])
-            if prompt:
-                return prompt
+    return next(filter(None, starmap(_typed_part, rows)), None)
+
+
+def _first_in_archive(cli: str, head: Archived | None) -> str | None:
+    """The first typed prompt in the opening bytes of an archived source (``head`` loads at most a scan's worth)."""
+    data = None if head is None else head()
+    if not data:
+        return None
+    if cli == "opencode":
+        return next(filter(None, (_typed_part(part) for _, part, _ in opencode_snapshot_rows(data))), None)
+    return _scan_lines(cli, io.BytesIO(data[:FIRST_PROMPT_SCAN]))
+
+
+def _typed_part(data: str) -> str | None:
+    """A text part the person typed (not one opencode added), as a prompt."""
+    part = _json(data) or {}
+    if part.get("type") == "text" and not part.get("synthetic") and isinstance(part.get("text"), str):
+        return as_prompt(part["text"])
     return None
 
 
-def first_prompt(cli: str, source_path: str | None, external_id: str, opencode_db: Path) -> str | None:
+def first_prompt(
+    cli: str, source_path: str | None, external_id: str, opencode_db: Path, head: Archived | None = None
+) -> str | None:
     """The first prompt the person typed in a session, on one line and capped: a name for an untitled session.
 
-    Read now from the CLI's own source and never stored, like the rest of the conversation. Never raises:
-    a session whose source is missing, unreadable or not supported simply has none.
+    Read now from the CLI's own source, else from the opening of what Charles archived (``head``). Never raises:
+    a session whose source is missing, unreadable or not supported, and not archived, simply has none.
     """
     try:
         if cli in TRANSCRIPT_CLIS:
-            return _first_in_transcript(cli, source_path) if source_path else None
+            if source_path and Path(source_path).exists():
+                return _first_in_transcript(cli, source_path)
+            return _first_in_archive(cli, head)
         if cli == "opencode":
-            return _first_in_opencode(opencode_db, external_id)
+            return _first_in_opencode(opencode_db, external_id, head)
     except (OSError, sqlite3.Error, zstandard.ZstdError):
         return None
     return None

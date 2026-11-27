@@ -176,6 +176,48 @@ class TestLoad:
             trajectory.load("claude", None, "a", tmp_path)
 
 
+class FakeArchive:
+    """An archived source as ``archive.Source`` serves it: a stamp, and its bytes on each read."""
+
+    def __init__(self, data: bytes | None, stamp: tuple[int, int] | None = (1, 1)):
+        self.session_id, self.data, self.stamped, self.reads = 7, data, stamp, 0
+
+    def stamp(self):
+        return self.stamped
+
+    def read(self):
+        self.reads += 1
+        return self.data
+
+
+PROMPT = json.dumps({"type": "user", "message": {"role": "user", "content": "go"}}).encode() + b"\n"
+
+
+class TestLoadArchived:
+    def test_a_gone_transcript_is_read_from_its_archive_and_remembered(self, tmp_path):
+        trajectory.memo_clear()
+        archived = FakeArchive(PROMPT)
+        gone = str(tmp_path / "gone.jsonl")
+        assert trajectory.load("claude", gone, "a", tmp_path, archived) == (Step("prompt"),)
+        assert trajectory.load("claude", gone, "a", tmp_path, archived) == (Step("prompt"),)
+        assert archived.reads == 1
+        archived.stamped, archived.data = (2, 2), PROMPT * 2
+        assert trajectory.load("claude", gone, "a", tmp_path, archived) == (Step("prompt"), Step("prompt"))
+
+    def test_nothing_archived(self, tmp_path):
+        trajectory.memo_clear()
+        gone = str(tmp_path / "gone.jsonl")
+        with pytest.raises(UnavailableError, match="transcript not found"):
+            trajectory.load("claude", gone, "a", tmp_path, FakeArchive(None, stamp=None))
+        with pytest.raises(UnavailableError, match="transcript not found"):  # cleared since its stamp was read
+            trajectory.load("claude", gone, "a", tmp_path, FakeArchive(None))
+
+    def test_an_opencode_session_gone_from_opencode(self, tmp_path):
+        part = json.dumps({"role": "user", "part": json.dumps({"type": "text", "text": "go"}), "time": 1})
+        archived = FakeArchive(part.encode() + b"\n")
+        assert trajectory.load("opencode", None, "s1", tmp_path / "oc.db", archived) == (Step("prompt"),)
+
+
 def run(run_id: int, agent: str | None, *path: Step, status: str = "done") -> TracedRun:
     return TracedRun(
         id=run_id,

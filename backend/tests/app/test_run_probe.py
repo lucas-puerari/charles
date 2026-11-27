@@ -51,13 +51,13 @@ def test_last_answer(database, settings, monkeypatch):
     since = datetime(2026, 11, 24, 13, 51, tzinfo=UTC)
     asked = []
 
-    def read(cli, source_path, external_id, opencode_db):
-        asked.append((cli, source_path, external_id, opencode_db))
+    def read(cli, source_path, external_id, opencode_db, archived):
+        asked.append((cli, source_path, external_id, opencode_db, archived()))
         return entries
 
     monkeypatch.setattr(runs.conversation, "read", read)
     assert probe.last_answer(run, 1, since) == "Done: fixed it."
-    assert asked == [("claude", "/t.jsonl", "a", settings.opencode_db)]
+    assert asked == [("claude", "/t.jsonl", "a", settings.opencode_db, None)]  # nothing archived of it
     entries = (Entry("user", None, "hi"),)
     assert probe.last_answer(run, 1, since) is None
     # a resumed session: the earlier run's answer is not this run's, even when this run wrote nothing yet

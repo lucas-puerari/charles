@@ -23,6 +23,7 @@ from charles.modules.prompts import views as prompt_views
 from charles.modules.providers import views as provider_views
 from charles.modules.providers.domain.catalog import docs_specs
 from charles.modules.sessions import views as session_views
+from charles.modules.sessions.service import archive
 from charles.modules.sessions.service.ingest import conversation
 from charles.modules.tasks.domain.commands import QueueRun
 from charles.modules.tasks.domain.model import RunContext
@@ -135,9 +136,10 @@ class RunSessionProbe:
             row = session_views.run_session(session, run_id, pid)
             if row is None:
                 return None
-            cli, source_path, external_id = row.cli, row.source_path, row.external_id
+            cli, source_path, external_id, archived = row.cli, row.source_path, row.external_id, row.id
         try:
-            entries = conversation.read(cli, source_path, external_id, self.opencode_db)
+            source = archive.Source(self.database, archived)
+            entries = conversation.read(cli, source_path, external_id, self.opencode_db, source.read)
         except conversation.UnavailableError:
             return None
         return next(
