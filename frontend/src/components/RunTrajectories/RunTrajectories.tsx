@@ -14,7 +14,7 @@ import { DataTable, Section, StepLegend, StepStrip, type Column, type StepTone }
 const NO_AGENT = "No agent";
 
 const CATEGORY: Record<StepCategory, { label: string; tone: StepTone }> = {
-  prompt: { label: "Prompt", tone: "outline" },
+  prompt: { label: "Prompt", tone: "ink" },
   read: { label: "Read", tone: "blue" },
   edit: { label: "Edit", tone: "aqua" },
   git: { label: "Git", tone: "aqua" },
@@ -26,7 +26,7 @@ const CATEGORY: Record<StepCategory, { label: string; tone: StepTone }> = {
 };
 
 const LEGEND: { tone: StepTone; label: string }[] = [
-  { tone: "outline", label: "Prompt" },
+  { tone: "ink", label: "Prompt" },
   { tone: "blue", label: "Read" },
   { tone: "aqua", label: "Act (edit, command, git, provider)" },
   { tone: "yellow", label: "Check (tests, lint, types)" },

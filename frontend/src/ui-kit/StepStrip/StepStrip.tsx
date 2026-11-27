@@ -5,23 +5,20 @@ import type { Theme } from "@mui/material/styles";
 import Typography from "@mui/material/Typography";
 
 /**
- * How a step is drawn: three hues for kinds of work, an outline where a person stepped in, and the error color for
- * a failure. Any step can sit next to any other, so the hues were checked as a set on every pair, for normal and
+ * How a step is drawn: three hues for kinds of work, solid ink where a person stepped in (no fourth hue clears every
+ * pair on both themes, ink does), and the error color for a failure. Any step can sit next to any other, so the hues were checked as a set on every pair, for normal and
  * color-blind vision, on both surfaces (blue, aqua, yellow and the error red, each stepped for light and dark).
  */
-export type StepTone = "outline" | "blue" | "aqua" | "yellow" | "alert";
+export type StepTone = "ink" | "blue" | "aqua" | "yellow" | "alert";
 
-const FILL: Record<Exclude<StepTone, "outline" | "alert">, { light: string; dark: string }> = {
+const FILL: Record<Exclude<StepTone, "ink" | "alert">, { light: string; dark: string }> = {
   blue: { light: "#2a78d6", dark: "#3987e5" },
   aqua: { light: "#1baf7a", dark: "#199e70" },
   yellow: { light: "#eda100", dark: "#c98500" },
 };
 
 const cellSx = (tone: StepTone) => (theme: Theme) => {
-  if (tone === "outline") {
-    // The outline sits inside the cell, so a prompt takes the same room as any other step.
-    return { boxShadow: "inset 0 0 0 1.5px var(--mui-palette-text-primary)" };
-  }
+  if (tone === "ink") return { bgcolor: "text.primary" };
   if (tone === "alert") return { bgcolor: "error.main" };
   return { bgcolor: FILL[tone].light, ...theme.applyStyles("dark", { bgcolor: FILL[tone].dark }) };
 };
