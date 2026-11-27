@@ -17,6 +17,7 @@ from charles.core.exceptions import InvalidOperationError
 from charles.core.module.domain.model import BaseAggregateRoot
 from charles.core.module.domain.model import BaseModel
 from charles.core.time import aware
+from charles.modules.sessions.domain.events import CharlesSessionRecorded
 
 USAGE_FIELDS = ("requests", "turns", "tokens_in", "tokens_out", "cache_read", "cache_write", "cost")
 TITLE_MAX = 300
@@ -113,6 +114,7 @@ class LiveSession:
     """A session whose process runs now; every field but ``pid`` only when its source knows it.
 
     ``terminal``: the tmux session of Charles' own server its process runs in, if any (Charles can type into it).
+    ``run_id``: the Charles run that terminal belongs to, if it is a run's.
     """
 
     external_id: str
@@ -123,6 +125,7 @@ class LiveSession:
     title: str | None = None
     started_at: datetime | None = None
     terminal: str | None = None
+    run_id: int | None = None
 
 
 class SessionUsageDaily(BaseModel):
@@ -370,10 +373,15 @@ class AgentSession(BaseAggregateRoot):
         """Its process runs: online with that pid, and what the live source knows. Returns whether it changed.
 
         Only online, status, pid and terminal count as a change; the rest fills in what is still missing.
-        Seen in Charles' terminal without a run, a session came from ``charles run``: its origin says so for good.
+        Seen in a run's terminal, it is that run's session (a CLI that takes no session id at start, as codex and
+        opencode, is linked to its run this way): Charles's, and ``tasks`` links the run to it. Seen in Charles'
+        terminal without a run, a session came from ``charles run``: its origin says so for good.
         """
         before = (self.online, self.status, self.pid, self.terminal)
         self.online, self.pid, self.terminal = True, live.pid, live.terminal
+        if live.run_id is not None and self.origin != "charles" and self.id is not None:
+            self.origin = "charles"
+            self.events.append(CharlesSessionRecorded(run_id=live.run_id, session_id=self.id))
         if live.terminal is not None and self.origin == "terminal":
             self.origin = CHARLES_RUN  # sticky: it stays listed once its process ends
         if live.status:

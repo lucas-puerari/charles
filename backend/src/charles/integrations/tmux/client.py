@@ -111,6 +111,12 @@ def run_session_name(run_id: int) -> str:
     return f"{RUN_PREFIX}{run_id}"
 
 
+def run_id_of(name: str | None) -> int | None:
+    """The run whose tmux session is ``name`` (``charles-run-<id>``), or ``None`` for any other session."""
+    suffix = name.removeprefix(RUN_PREFIX) if name and name.startswith(RUN_PREFIX) else ""
+    return int(suffix) if suffix.isdigit() else None
+
+
 def _tmux(args: Sequence[str], *, stdin: str | None = None) -> str:
     """Run ``tmux -L charles <args>``; its stdout, or ``TerminalError``."""
     try:

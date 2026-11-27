@@ -221,3 +221,13 @@ def test_check_input_says_why_charles_cannot_type():
     for status in ("waiting", "idle"):
         s.mark_online(LiveSession("s1", 42, status=status, terminal="t"))
         assert s.check_input() == "t"
+
+
+def test_a_session_seen_in_a_run_terminal_is_recorded_as_that_run_s():
+    s = session()
+    s.id = 7
+    s.mark_online(LiveSession("s1", 42, terminal="charles-run-3", run_id=3))
+    assert s.origin == "charles"
+    assert [(e.run_id, e.session_id) for e in s.events] == [(3, 7)]
+    s.mark_online(LiveSession("s1", 42, terminal="charles-run-3", run_id=3))
+    assert len(s.events) == 1  # recorded once

@@ -199,6 +199,8 @@ def test_keys_and_close(fake):
 
 def test_names():
     assert tmux.run_session_name(7) == "charles-run-7"
+    assert tmux.run_id_of("charles-run-7") == 7
+    assert [tmux.run_id_of(n) for n in ("charles-claude-1", "charles-run-x", None)] == [None, None, None]
     assert tmux.attach_argv("s") == ["tmux", "-L", "charles", "attach-session", "-t", "s"]
 
 

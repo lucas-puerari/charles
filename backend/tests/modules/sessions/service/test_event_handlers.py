@@ -33,3 +33,17 @@ def test_a_run_gone_meanwhile_is_not_linked(database):
     started(database, 999, "pi", "orphan")
     with database.session() as db:
         assert db.query(AgentSession).filter_by(external_id="orphan").one().origin == "charles"
+
+
+def test_a_session_seen_in_a_run_terminal_is_that_run_s_once(database, tmp_path):
+    from charles.modules.sessions.service.ingest import processes
+
+    run = run_row(database, tmp_path, status="running")
+    bus = bootstrap(database)
+    processes.mark_live(bus, "codex", {"cx-1": processes.Live(pid=42)}, {42: f"charles-run-{run}"})
+    processes.mark_live(bus, "codex", {"cx-1": processes.Live(pid=42)}, {42: f"charles-run-{run}"})  # seen again
+    processes.mark_live(bus, "codex", {"cx-2": processes.Live(pid=43)}, {43: "charles-codex-1"})  # charles run
+    with database.session() as db:
+        session = db.query(AgentSession).filter_by(external_id="cx-1").one()
+        assert (session.origin, db.get(Task, run).session_id) == ("charles", session.id)
+        assert db.query(AgentSession).filter_by(external_id="cx-2").one().origin == "charles-run"

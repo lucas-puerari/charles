@@ -111,6 +111,9 @@ def test_runs_and_resumes_keep_the_prompt_one_argument_after_the_options(prompt:
         "claude", "--permission-mode", "auto", "--resume", "sid", "--model", "m", "--", prompt,
     ]  # fmt: skip
     assert launcher.build_argv(launcher.RESUME_TEMPLATES["pi"], prompt, "sid", 7) == expected["pi"]
+    assert launcher.build_argv(launcher.RESUME_TEMPLATES["codex"], prompt, "sid", 7, ["-m", "m"]) == [
+        "codex", "resume", "--approve-for-me", "sid", "-m", "m", "--", prompt,
+    ]  # fmt: skip
     assert launcher.build_argv(launcher.RUN_TEMPLATES["opencode"], prompt, "sid", 7, ["-m", "x"]) == [
         "opencode", f"--prompt={prompt}", "-m", "x",
     ]  # fmt: skip

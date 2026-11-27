@@ -64,7 +64,13 @@ def mark_live(bus: MessageBus, cli: str, live: dict[str, Live], terminals: Mappi
     """
     targets = tmux.live_targets() if terminals is None else terminals
     sessions = tuple(
-        LiveSession(external_id=sid, pid=entry.pid, status=entry.status, terminal=targets.get(entry.pid))
+        LiveSession(
+            external_id=sid,
+            pid=entry.pid,
+            status=entry.status,
+            terminal=targets.get(entry.pid),
+            run_id=tmux.run_id_of(targets.get(entry.pid)),
+        )
         for sid, entry in live.items()
     )
     changed: int = bus.handle(MarkLive(cli=cli, live=sessions))

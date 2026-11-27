@@ -102,4 +102,5 @@ def _live(sid: str, entry: dict[str, Any], terminals: Mapping[int, str]) -> Live
         title=name if isinstance(name, str) else None,
         started_at=_ms(entry.get("startedAt")),
         terminal=terminals.get(entry["pid"]),
+        run_id=tmux.run_id_of(terminals.get(entry["pid"])),
     )
