@@ -347,6 +347,61 @@ export interface DecisionInsightsOut {
   median_resolve_seconds: number | null;
 }
 
+export type StepCategory = "prompt" | "read" | "edit" | "test" | "git" | "provider" | "shell" | "agent" | "other";
+
+/** One step of a run: a prompt the person typed or a tool call, and whether and how it failed. */
+export interface StepOut {
+  category: StepCategory;
+  failed: boolean;
+  /** What failed, the same across runs (paths, ids and numbers replaced); only on failed steps. */
+  signature: string | null;
+}
+
+/** How one agent's runs went step by step. */
+export interface AgentPatternsOut {
+  agent: string;
+  runs: number;
+  median_steps: number;
+  steps: number;
+  failed_steps: number;
+  /** Runs where the same failure came back. */
+  repeated_failures: number;
+  /** Runs where a failure was followed by a prompt: someone stepped in. */
+  handed_back: number;
+  /** Runs that went through edit-then-check cycles three times or more. */
+  fix_loops: number;
+}
+
+export interface FailureSignatureOut {
+  signature: string;
+  count: number;
+  runs: number;
+  agents: string[];
+  last_run_id: number;
+}
+
+export interface RunTrajectoryOut {
+  id: number;
+  title: string;
+  agent: string | null;
+  status: string;
+  finished_at: string | null;
+  session_id: number;
+  /** All the run's steps; ``steps`` lists the first ones. */
+  total: number;
+  steps: StepOut[];
+}
+
+/** ``GET /api/insights/trajectories``: step patterns of the runs that ended in the last ``days`` days. */
+export interface TrajectoriesOut {
+  runs: number;
+  /** Runs whose conversation could not be read: gone, or from a CLI turned off. */
+  unreadable: number;
+  by_agent: AgentPatternsOut[];
+  signatures: FailureSignatureOut[];
+  recent: RunTrajectoryOut[];
+}
+
 /** ``GET /api/insights``: the last ``days`` local days, and the ``days`` before as ``previous``. */
 export interface InsightsOut {
   days: number;
@@ -659,6 +714,7 @@ export const api = {
   itemStatuses: (id: number) => getJson<string[]>(`/api/inbox/${id}/statuses`),
   itemKinds: () => getJson<ItemKindOut[]>("/api/providers/item-kinds"),
   insights: (days: number) => getJson<InsightsOut>(`/api/insights?days=${days}`),
+  trajectories: (days: number) => getJson<TrajectoriesOut>(`/api/insights/trajectories?days=${days}`),
   notionSource: (id: string) => getJson<NotionProperty[]>(`/api/providers/notion/sources/${id}`),
   startRun: (body: RunIn) => requestJson<RunOut>("POST", "/api/runs", body),
   runClis: () => getJson<string[]>("/api/runs/clis"),

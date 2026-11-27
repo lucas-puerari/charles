@@ -71,3 +71,24 @@ def test_run_insights_of_an_empty_period(database):
     with database.session() as db:
         report = views.run_insights(db, SINCE)
     assert (report.runs, report.cost, report.median_seconds, report.daily, report.by_agent) == (0, 0.0, None, [], [])
+
+
+def test_finished_runs_latest_per_session(database):
+    first = add_session(database, cli="claude", external_id="a", source_path="/t/a.jsonl")
+    second = add_session(database, external_id="b")
+    at = SINCE + timedelta(days=1)
+    with database.session() as db:
+        _run(db, SINCE - timedelta(days=1), session_id=first)  # before the period
+        _run(db, at, session_id=first, status="failed", finished_at=at)
+        _run(db, at, session_id=first, title="Resumed", finished_at=at)  # resumed after a proposal: the latest counts
+        _run(db, at, session_id=second, status="failed")
+        _run(db, at, session_id=second, status="running")  # not finished
+        _run(db, at)  # no session
+    with database.session() as db:
+        runs = views.finished_runs(db, SINCE)
+    assert [(r.title, r.status, r.session_id, r.cli, r.source_path, r.agent) for r in runs] == [
+        ("Resumed", "done", first, "claude", "/t/a.jsonl", None),
+        ("Run", "failed", second, "pi", None, None),
+    ]
+    assert runs[0].finished_at.tzinfo == UTC
+    assert runs[1].finished_at is None

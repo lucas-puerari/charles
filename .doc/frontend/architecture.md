@@ -49,7 +49,7 @@ Rules:
     cycles.
 - **`ui-kit`** holds what knows nothing about Charles' domain: `DataTable`, `SidePanel`, `FormDialog`, `FormPanel`,
   `ConfirmDialog`, `ConfirmDelete`, `SettingsCard`, `Section`, `Tiles`, `MarkdownView`, `Toaster` and
-  similar, and the chart pieces (`StatTile`, `ColumnChart`, `BarList`): plain HTML, ink marks, color only for a state.
+  similar, and the chart pieces (`StatTile`, `ColumnChart`, `BarList`, `StepStrip`): plain HTML, ink marks, color only for a state.
   - Pages compose these instead of raw MUI layouts, so lists, dialogs and cards look and behave the same everywhere.
   - A building block may take callbacks and render props. It never imports `@/lib/api` types, except
     `ConfirmDelete`, which runs a mutation and invalidates query keys it is given.

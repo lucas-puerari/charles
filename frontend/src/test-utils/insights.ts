@@ -1,4 +1,4 @@
-import type { InsightsOut, UsageRow } from "@/lib/api";
+import type { InsightsOut, TrajectoriesOut, UsageRow } from "@/lib/api";
 
 const usage = (key: string, over: Partial<UsageRow> = {}): UsageRow => ({
   key,
@@ -49,6 +49,46 @@ export function insights(over: Partial<InsightsOut> = {}): InsightsOut {
       by_kind: [{ kind: "review_requested", arrived: 4, resolved: 3, open: 2 }],
     },
     decisions: { asked: 2, resolved: 2, open: 0, median_resolve_seconds: 1200 },
+    ...over,
+  };
+}
+
+/** Trajectories of two finished runs, one of them with a failure that came back; ``over`` replaces whole keys. */
+export function trajectories(over: Partial<TrajectoriesOut> = {}): TrajectoriesOut {
+  const failed = { category: "provider", failed: true, signature: "glab api: exit N" } as const;
+  return {
+    runs: 2,
+    unreadable: 1,
+    by_agent: [
+      { agent: "Reviewer", runs: 1, median_steps: 4, steps: 4, failed_steps: 2, repeated_failures: 1, handed_back: 1, fix_loops: 0 },
+      { agent: "No agent", runs: 1, median_steps: 2, steps: 2, failed_steps: 0, repeated_failures: 0, handed_back: 0, fix_loops: 0 },
+    ],
+    signatures: [{ signature: "glab api: exit N", count: 2, runs: 1, agents: ["Reviewer"], last_run_id: 5 }],
+    recent: [
+      {
+        id: 6,
+        title: "Ad hoc run",
+        agent: null,
+        status: "done",
+        finished_at: null,
+        session_id: 12,
+        total: 2,
+        steps: [
+          { category: "prompt", failed: false, signature: null },
+          { category: "test", failed: false, signature: null },
+        ],
+      },
+      {
+        id: 5,
+        title: "Review MR 7",
+        agent: "Reviewer",
+        status: "failed",
+        finished_at: null,
+        session_id: 11,
+        total: 5,
+        steps: [{ category: "read", failed: false, signature: null }, failed, failed, { category: "prompt", failed: false, signature: null }],
+      },
+    ],
     ...over,
   };
 }

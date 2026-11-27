@@ -591,7 +591,7 @@ _first_lock = Lock()
 _first_prompts: OrderedDict[tuple[str, str], _FirstPrompt] = OrderedDict()
 
 
-def _as_prompt(text: str) -> str | None:
+def as_prompt(text: str) -> str | None:
     """A typed prompt on one line, capped; ``None`` for what the person did not type."""
     stripped = _PASTE_TAG.sub("", _REMINDER.sub("", text)).strip()
     if not stripped or stripped.startswith(_NOT_TYPED):
@@ -614,6 +614,28 @@ def _lines(path: str) -> Iterator[bytes]:
             yield from fh
 
 
+def read_uncached(cli: str, source_path: str | None, external_id: str, opencode_db: Path) -> list[Entry]:
+    """The full conversation of a session like :func:`read`, parsed now and kept out of its cache.
+
+    For reads across many sessions at once, which would otherwise evict the few conversations open in the console.
+
+    Raises:
+        UnavailableError: The CLI is unsupported or its source is missing or unreadable.
+    """
+    if cli == "opencode":
+        return read_opencode(opencode_db, external_id)
+    if cli not in TRANSCRIPT_CLIS:
+        raise UnavailableError(f"conversation not supported for {cli}")
+    if not source_path:
+        raise UnavailableError("no transcript recorded")
+    try:
+        return _PARSERS[cli]().feed(_lines(source_path))
+    except FileNotFoundError as exc:
+        raise UnavailableError("transcript not found") from exc
+    except (OSError, zstandard.ZstdError) as exc:
+        raise UnavailableError("transcript not readable") from exc
+
+
 def _scan_transcript(cli: str, path: str) -> str | None:
     """The first typed prompt of a claude, pi or codex transcript, reading lines only until it."""
     parser = _PARSERS[cli]()
@@ -623,7 +645,7 @@ def _scan_transcript(cli: str, path: str) -> str | None:
         if read > FIRST_PROMPT_SCAN:
             return None
         for entry in parser.feed([raw]):
-            prompt = _as_prompt(entry.text) if entry.kind == "user" else None
+            prompt = as_prompt(entry.text) if entry.kind == "user" else None
             if prompt:
                 return prompt
     return None
@@ -657,7 +679,7 @@ def _first_in_opencode(db_path: Path, session_id: str) -> str | None:
     for (data,) in rows:
         part = _json(data) or {}
         if part.get("type") == "text" and not part.get("synthetic") and isinstance(part.get("text"), str):
-            prompt = _as_prompt(part["text"])
+            prompt = as_prompt(part["text"])
             if prompt:
                 return prompt
     return None

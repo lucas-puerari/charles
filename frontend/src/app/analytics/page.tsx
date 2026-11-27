@@ -4,12 +4,13 @@ import Alert from "@mui/material/Alert";
 import Stack from "@mui/material/Stack";
 import ToggleButton from "@mui/material/ToggleButton";
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
-import Typography from "@mui/material/Typography";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 
 import { AnalyticsDashboard } from "@/components/AnalyticsDashboard";
+import { RunTrajectories } from "@/components/RunTrajectories";
+import { PageActions } from "@/components/Shell";
 import { api } from "@/lib/api";
 import { parsePeriod, PERIODS } from "@/lib/insights";
 import { analyticsUrl, sessionsUrl } from "@/lib/urls";
@@ -25,15 +26,20 @@ function AnalyticsPage() {
     refetchInterval: 60_000,
     placeholderData: (previous) => previous,
   });
+  // Read from the runs' conversations, so slower than the overview: its own query, shown once it arrives.
+  const trajectories = useQuery({
+    queryKey: ["trajectories", days],
+    queryFn: () => api.trajectories(days),
+    refetchInterval: 60_000,
+    placeholderData: (previous) => previous,
+  });
   const kinds = useQuery({ queryKey: ["item-kinds"], queryFn: api.itemKinds, staleTime: Infinity });
   const kindLabels = Object.fromEntries((kinds.data ?? []).map((k) => [k.key, k.label]));
+  const openSession = (id: number) => router.push(sessionsUrl(id));
 
   return (
     <Stack spacing={2}>
-      <Stack direction="row" alignItems="center" spacing={2}>
-        <Typography variant="body2" color="text.secondary" sx={{ flex: 1 }}>
-          Sessions and runs Charles started, the inbox and decisions, over the last {days} days.
-        </Typography>
+      <PageActions>
         <ToggleButtonGroup
           exclusive
           size="small"
@@ -49,11 +55,17 @@ function AnalyticsPage() {
             </ToggleButton>
           ))}
         </ToggleButtonGroup>
-      </Stack>
+      </PageActions>
       {error && <Alert severity="error">{error.message}</Alert>}
       {data && (
         <Stack sx={{ opacity: isPlaceholderData ? 0.6 : 1, transition: "opacity 120ms" }}>
-          <AnalyticsDashboard data={data} kindLabels={kindLabels} onOpenSession={(id) => router.push(sessionsUrl(id))} />
+          <AnalyticsDashboard data={data} kindLabels={kindLabels} onOpenSession={openSession} />
+        </Stack>
+      )}
+      {trajectories.error && <Alert severity="error">{trajectories.error.message}</Alert>}
+      {data && trajectories.data && (
+        <Stack sx={{ opacity: trajectories.isPlaceholderData ? 0.6 : 1, transition: "opacity 120ms" }}>
+          <RunTrajectories data={trajectories.data} onOpenSession={openSession} />
         </Stack>
       )}
     </Stack>

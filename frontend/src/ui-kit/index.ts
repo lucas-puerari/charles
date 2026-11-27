@@ -25,5 +25,6 @@ export * from "./Section";
 export * from "./SettingsCard";
 export * from "./SidePanel";
 export * from "./StatTile";
+export * from "./StepStrip";
 export * from "./Tiles";
 export * from "./Toaster";

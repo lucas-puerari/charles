@@ -2,12 +2,15 @@ from datetime import UTC
 from datetime import date
 from datetime import datetime
 
+from sqlalchemy import insert
 from sqlalchemy import update
 
 from charles.app.bootstrap import bootstrap
 from charles.database.orm.tables.session import agent_session_table
+from charles.database.orm.tables.task import task_table
 from charles.interfaces.rest.insights.routes.insights import period_start
 from charles.modules.sessions.service.ingest import claude_code
+from tests.conftest import add_session
 from tests.utils.transcripts import assistant
 from tests.utils.transcripts import prompt
 from tests.utils.transcripts import write_lines
@@ -51,3 +54,36 @@ def test_period_starts_at_local_midnight():
     start = period_start(7, date(2026, 11, 27))
     assert start.tzinfo == UTC
     assert start.astimezone().replace(tzinfo=None) == datetime(2026, 11, 21)
+
+
+class TestTrajectories:
+    def run(self, database, session_id: int, **kw) -> None:
+        now = datetime.now(UTC)
+        base = {"title": "Run", "prompt": "p", "project_dir": "/r", "mode": "auto", "status": "done"}
+        with database.session() as db:
+            values = base | {"created_at": now, "updated_at": now, "session_id": session_id} | kw
+            db.execute(insert(task_table).values(values))
+
+    def test_steps_of_readable_runs(self, client, database, tmp_path):
+        ts = datetime.now(UTC).isoformat()
+        call = {"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "glab api x"}}
+        failed = {"type": "tool_result", "tool_use_id": "t1", "content": "Exit code 1\nfatal: gone", "is_error": True}
+        path = tmp_path / "a.jsonl"
+        write_lines(
+            path,
+            [
+                prompt(ts, "review it"),
+                {"type": "assistant", "timestamp": ts, "message": {"id": "m1", "content": [call]}},
+                {"type": "user", "timestamp": ts, "message": {"role": "user", "content": [failed]}},
+            ],
+        )
+        self.run(database, add_session(database, cli="claude", external_id="a", source_path=str(path)))
+        self.run(database, add_session(database, cli="claude", external_id="b", source_path=str(tmp_path / "gone")))
+        self.run(database, add_session(database, cli="pi", external_id="c", source_path=str(path)))
+        client.put("/api/runs/clis/pi", json={"enabled": False})  # turned off: never read
+        data = client.get("/api/insights/trajectories?days=7").json()
+        assert (data["runs"], data["unreadable"]) == (1, 2)
+        assert data["by_agent"][0]["agent"] == "No agent"
+        assert data["signatures"][0]["signature"] == "glab api: fatal: gone"
+        (recent,) = data["recent"]
+        assert [(s["category"], s["failed"]) for s in recent["steps"]] == [("prompt", False), ("provider", True)]

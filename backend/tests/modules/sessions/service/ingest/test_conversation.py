@@ -732,3 +732,28 @@ def test_codex_reads_plain_and_compressed_rollouts(tmp_path):
     with pytest.raises(UnavailableError, match="not readable"):
         conversation.read("codex", str(bad), "s", oc)
     assert conversation.first_prompt("codex", str(bad), "s", oc) is None
+
+
+def test_read_uncached_parses_now_and_leaves_the_cache_alone(tmp_path, settings):
+    import zstandard
+
+    path = jsonl(tmp_path / "rollout.jsonl", CODEX)
+    oc = tmp_path / "oc.db"
+    entries = conversation.read_uncached("codex", str(path), "s", oc)
+    assert len(entries) == 14
+    assert conversation.read_uncached("codex", str(path), "s", oc) is not entries
+    with pytest.raises(UnavailableError, match="transcript not found"):
+        conversation.read_uncached("claude", str(tmp_path / "gone.jsonl"), "s", oc)
+    bad = tmp_path / "bad.jsonl.zst"
+    bad.write_bytes(b"not zstd")
+    with pytest.raises(UnavailableError, match="not readable"):
+        conversation.read_uncached("codex", str(bad), "s", oc)
+    packed = tmp_path / "rollout.jsonl.zst"
+    packed.write_bytes(zstandard.ZstdCompressor().compress(path.read_bytes()))
+    assert len(conversation.read_uncached("codex", str(packed), "s", oc)) == 14
+    with pytest.raises(UnavailableError, match="no transcript recorded"):
+        conversation.read_uncached("pi", None, "s", oc)
+    with pytest.raises(UnavailableError, match="not supported"):
+        conversation.read_uncached("gemini", str(path), "s", oc)
+    make_opencode(settings.opencode_db)
+    assert conversation.read_uncached("opencode", None, "s1", settings.opencode_db)[0].text == "hello"

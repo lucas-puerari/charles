@@ -159,3 +159,67 @@ class Insights(BaseModel):
     runs: RunInsights
     inbox: InboxInsights
     decisions: DecisionInsights
+
+
+class StepOut(BaseModel):
+    """One step of a run: what it was, and whether and how it failed."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    category: str
+    failed: bool
+    signature: str | None
+
+
+class AgentPatternsOut(BaseModel):
+    """How one agent's runs went step by step."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    agent: str
+    runs: int
+    median_steps: float
+    steps: int
+    failed_steps: int
+    repeated_failures: int
+    handed_back: int
+    fix_loops: int
+
+
+class FailureSignatureOut(BaseModel):
+    """A failure seen in the period's runs."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    signature: str
+    count: int
+    runs: int
+    agents: list[str]
+    last_run_id: int
+
+
+class RunTrajectoryOut(BaseModel):
+    """One run's steps (``total`` counts those beyond the ones listed)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    title: str
+    agent: str | None
+    status: str
+    finished_at: datetime | None
+    session_id: int
+    total: int
+    steps: list[StepOut]
+
+
+class TrajectoriesOut(BaseModel):
+    """Step patterns across the period's finished runs."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    runs: int
+    unreadable: int
+    by_agent: list[AgentPatternsOut]
+    signatures: list[FailureSignatureOut]
+    recent: list[RunTrajectoryOut]

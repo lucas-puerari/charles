@@ -236,3 +236,55 @@ def run_insights(session: Session, since: datetime) -> RunInsights:
             for r in reversed(failures)
         ],
     )
+
+
+@dataclass(frozen=True)
+class FinishedRun:
+    """A run that ended, with where its session's conversation is read from."""
+
+    id: int
+    title: str
+    agent: str | None
+    status: str
+    finished_at: datetime | None
+    session_id: int
+    cli: str
+    source_path: str | None
+    external_id: str
+
+
+def finished_runs(session: Session, since: datetime) -> list[FinishedRun]:
+    """Runs created since ``since`` that ended with a session, the latest per session (resumed runs share one)."""
+    t, a, s = task_table.c, agent_table.c, agent_session_table.c
+    rows = session.execute(
+        select(
+            t.id,
+            t.title,
+            t.status,
+            t.finished_at,
+            t.session_id,
+            a.name.label("agent"),
+            s.cli,
+            s.source_path,
+            s.external_id,
+        )
+        .join(agent_session_table, s.id == t.session_id)
+        .outerjoin(agent_table, a.id == t.agent_id)
+        .where(t.created_at >= since, t.status.in_(("done", "failed")))
+        .order_by(t.id)
+    ).all()
+    latest = {r.session_id: r for r in rows}
+    return [
+        FinishedRun(
+            id=r.id,
+            title=r.title,
+            agent=r.agent,
+            status=r.status,
+            finished_at=aware(r.finished_at),
+            session_id=r.session_id,
+            cli=r.cli,
+            source_path=r.source_path,
+            external_id=r.external_id,
+        )
+        for r in sorted(latest.values(), key=lambda r: r.id)
+    ]
