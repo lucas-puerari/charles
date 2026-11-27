@@ -10,6 +10,11 @@ describe("sessionsUrl", () => {
     // Ids start at 1: 0 means none.
     expect(sessionsUrl(0)).toBe("/sessions");
   });
+
+  it("keeps the repository it lists, with the open conversation", () => {
+    expect(sessionsUrl(null, "/w/app")).toBe("/sessions?project=%2Fw%2Fapp");
+    expect(sessionsUrl(42, "/w/app")).toBe("/sessions?project=%2Fw%2Fapp&session=42");
+  });
 });
 
 describe("analyticsUrl", () => {

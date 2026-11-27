@@ -37,7 +37,7 @@ describe("Shell", () => {
     expect(within(main).getByRole("link", { name: /Home/ })).not.toHaveAttribute("aria-current");
     const groups = within(main).getAllByRole("list").filter((l) => l.getAttribute("aria-label"));
     expect(groups.map((g) => [g.getAttribute("aria-label"), within(g).getAllByRole("link").map((l) => l.textContent)])).toEqual([
-      ["Work", ["Home", "Sessions", "Analytics"]],
+      ["Work", ["Home", "Sessions", "Projects", "Analytics"]],
       ["Automation", ["Agents", "Prompts", "Schedules"]],
       ["Setup", ["Integrations", "Preferences"]],
     ]);

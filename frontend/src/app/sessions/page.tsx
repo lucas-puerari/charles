@@ -1,6 +1,7 @@
 "use client";
 
 import Alert from "@mui/material/Alert";
+import Chip from "@mui/material/Chip";
 import Stack from "@mui/material/Stack";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -9,7 +10,9 @@ import { Suspense } from "react";
 import { Section } from "@/ui-kit";
 import { ConversationDrawer } from "@/components/Conversation";
 import { SessionsTable } from "@/components/SessionsTable";
+import { PageActions } from "@/components/Shell";
 import { api } from "@/lib/api";
+import { shortPath } from "@/lib/format";
 import { sessionsUrl } from "@/lib/urls";
 
 // The most the API returns in one page; the Recent table searches and filters within them.
@@ -21,9 +24,11 @@ function SessionsPage() {
   const openId = Number(params.get("session")) || null;
   // ?schedule=ID (the Runs link of a schedule) starts the history filtered to that schedule's runs.
   const scheduleId = params.get("schedule");
+  // ?project=PATH (a row of Projects) lists that repository's sessions only, its runs' worktrees included.
+  const project = params.get("project");
   const { data, error } = useQuery({
-    queryKey: ["sessions", "recent"],
-    queryFn: () => api.sessions({ limit: HISTORY }),
+    queryKey: ["sessions", "recent", project],
+    queryFn: () => api.sessions({ limit: HISTORY, project: project ?? undefined }),
   });
   const schedules = useQuery({
     queryKey: ["schedules"],
@@ -41,10 +46,19 @@ function SessionsPage() {
   });
   const open = listed ?? linked.data ?? null;
   // The open conversation lives in the URL, so it can be linked and survives a reload.
-  const show = (id: number | null) => router.replace(sessionsUrl(id));
+  const show = (id: number | null) => router.replace(sessionsUrl(id, project));
 
   return (
     <Stack spacing={3}>
+      {project && (
+        <PageActions>
+          <Chip
+            label={`Project: ${shortPath(project)}`}
+            title={project}
+            onDelete={() => router.replace(sessionsUrl(openId))}
+          />
+        </PageActions>
+      )}
       {error && <Alert severity="error">{error.message}</Alert>}
       {linked.error && (
         <Alert severity="error">

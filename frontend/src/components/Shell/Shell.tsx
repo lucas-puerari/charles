@@ -1,5 +1,6 @@
 "use client";
 
+import FolderOutlined from "@mui/icons-material/FolderOutlined";
 import HubOutlined from "@mui/icons-material/HubOutlined";
 import InsightsOutlined from "@mui/icons-material/InsightsOutlined";
 import HomeOutlined from "@mui/icons-material/HomeOutlined";
@@ -49,6 +50,7 @@ const NAV_GROUPS = [
     items: [
       { href: "/", label: "Home", icon: HomeOutlined },
       { href: "/sessions", label: "Sessions", icon: TerminalOutlined },
+      { href: "/projects", label: "Projects", icon: FolderOutlined },
       { href: "/analytics", label: "Analytics", icon: InsightsOutlined },
     ],
   },

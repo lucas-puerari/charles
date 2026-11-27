@@ -132,7 +132,19 @@ describe("Sessions page", () => {
     expect(replace).toHaveBeenLastCalledWith("/sessions?session=5");
   });
 
-  it("opens a linked session that is not in the loaded page", async () => {
+  it("lists one repository's sessions from the URL, keeps it while a conversation opens, and lets it go", async () => {
+    search = "project=/w/v2";
+    const urls = mockApi();
+    wrap();
+    expect((await screen.findByText("Project: w/v2")).closest("[title]")).toHaveAttribute("title", "/w/v2");
+    expect(urls).toContain("/api/sessions?limit=200&project=%2Fw%2Fv2");
+    fireEvent.click(await screen.findByText("Nightly review"));
+    expect(replace).toHaveBeenLastCalledWith("/sessions?project=%2Fw%2Fv2&session=5");
+    fireEvent.click(screen.getByTestId("CancelIcon"));
+    expect(replace).toHaveBeenLastCalledWith("/sessions");
+  });
+
+    it("opens a linked session that is not in the loaded page", async () => {
     search = "session=42";
     const old = {
       ...SESSION,

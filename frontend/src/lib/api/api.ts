@@ -614,6 +614,26 @@ export interface WorkspaceOut {
   repos: Repo[];
 }
 
+/** A checkout (main or a git worktree of one) of the workspace or worked in by a session, with its sessions. */
+export interface ProjectOut {
+  /** As the sessions recorded it (what ``api.sessions({ project })`` matches), else as found on disk. */
+  path: string;
+  name: string;
+  /** null: the folder is no git checkout now (moved, deleted, or a folder inside a repository). */
+  kind: "main" | "worktree" | null;
+  /** A worktree's main checkout, when known. */
+  main: string | null;
+  remote: string | null;
+  branch: string | null;
+  in_workspace: boolean;
+  sessions: number;
+  running: number;
+  needs_you: number;
+  last_activity: string | null;
+  /** In the period asked for, as Analytics counts a project's cost. */
+  cost: number;
+}
+
 export interface BrowseOut {
   path: string;
   parent: string | null;
@@ -677,9 +697,10 @@ export async function requestJson<T>(
 }
 
 export const api = {
-  sessions: (params: { online?: boolean; limit?: number } = {}, fetcher: typeof fetch = fetch) => {
+  sessions: (params: { online?: boolean; limit?: number; project?: string } = {}, fetcher: typeof fetch = fetch) => {
     const q = new URLSearchParams({ limit: String(params.limit ?? 100) });
     if (params.online !== undefined) q.set("online", String(params.online));
+    if (params.project) q.set("project", params.project);
     return getJson<SessionPage>(`/api/sessions?${q}`, fetcher);
   },
   session: (id: number) => getJson<SessionOut>(`/api/sessions/${id}`),
@@ -720,6 +741,7 @@ export const api = {
   notionPages: (q: string) => getJson<{ id: string; title: string; url: string }[]>(`/api/providers/notion/pages?q=${encodeURIComponent(q)}`),
   itemStatuses: (id: number) => getJson<string[]>(`/api/inbox/${id}/statuses`),
   itemKinds: () => getJson<ItemKindOut[]>("/api/providers/item-kinds"),
+  projects: (days = 30) => getJson<ProjectOut[]>(`/api/projects?days=${days}`),
   insights: (days: number) => getJson<InsightsOut>(`/api/insights?days=${days}`),
   trajectories: (days: number) => getJson<TrajectoriesOut>(`/api/insights/trajectories?days=${days}`),
   notionSource: (id: string) => getJson<NotionProperty[]>(`/api/providers/notion/sources/${id}`),
