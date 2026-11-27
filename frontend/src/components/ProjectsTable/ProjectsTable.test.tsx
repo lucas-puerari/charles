@@ -38,29 +38,49 @@ const GONE = project({ path: "/old/tool", name: "tool", kind: null, remote: null
 const ROOT = project({ path: "/w", name: "w", kind: "workspace", remote: null, branch: null, sessions: 9 });
 
 const rows = () =>
-  within(screen.getByRole("table"))
+  within(screen.getAllByRole("table")[0]!)
     .getAllByRole("row")
     .slice(1)
     .map((r) => within(r).getAllByRole("cell").map((c) => c.textContent));
 
 describe("ProjectsTable", () => {
-  it("says whether each project is a main checkout or a worktree, and whose, in the order given", () => {
-    render(<ProjectsTable projects={[APP, FEAT, GONE]} days={30} now={NOW} />);
-    expect(rows()).toEqual([
-      ["app", "Main", "main", "1", "1", "3", "2h ago", "$2.50"],
-      ["app-featof app", "Worktree", "feat/login", "0", "0", "1", "-", "-"],
-      ["tooloutside the workspace", "Not a checkout", "-", "1", "1", "3", "2h ago", "$2.50"],
-    ]);
+  it("lists repositories with their branch, and worktrees with whose they are", () => {
+    const { unmount } = render(<ProjectsTable projects={[APP]} days={30} items="repositories" now={NOW} />);
+    expect(screen.getByRole("table", { name: "Repositories" })).toBeInTheDocument();
+    expect(rows()).toEqual([["app", "main", "1", "1", "3", "2h ago", "$2.50"]]);
     expect(screen.getByRole("columnheader", { name: /Cost \(30d\)/ })).toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: /Type/ })).toBeNull();
+    unmount();
+    render(<ProjectsTable projects={[FEAT]} days={30} items="worktrees" now={NOW} />);
+    expect(rows()).toEqual([["app-featof app", "feat/login", "0", "0", "1", "-", "-"]]);
     expect(screen.getByText("app-feat")).toHaveAttribute("title", "/w/app-feat");
   });
 
+  it("says which kind of folder each one is instead of a branch, and filters by it", async () => {
+    render(<ProjectsTable projects={[ROOT, GONE]} days={30} items="folders" now={NOW} folders />);
+    expect(rows().map((r) => r.slice(0, 2))).toEqual([
+      ["w", "Workspace"],
+      ["tooloutside the workspace", "Not a checkout"],
+    ]);
+    expect(screen.queryByRole("columnheader", { name: /Branch/ })).toBeNull();
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: /Type/ }));
+    fireEvent.click(await screen.findByRole("option", { name: "Not a checkout" }));
+    expect(rows().map((r) => r[1])).toEqual(["Not a checkout"]);
+  });
+
+  it("has no Type filter with one kind of folder, nor among checkouts", () => {
+    const { unmount } = render(<ProjectsTable projects={[ROOT]} days={30} items="folders" folders />);
+    expect(screen.queryByRole("combobox", { name: /Type/ })).toBeNull();
+    unmount();
+    render(<ProjectsTable projects={[APP]} days={30} items="repositories" />);
+    expect(screen.queryByRole("combobox")).toBeNull();
+  });
+
   it("sorts by every column", () => {
-    render(<ProjectsTable projects={[APP, FEAT, GONE]} days={30} />);
+    render(<ProjectsTable projects={[APP, FEAT, GONE]} days={30} items="repositories" />);
     const first = () => rows().map((r) => r[0]?.split(/of |outside/)[0]);
     const cases: [string, string[]][] = [
       ["Project", ["app", "app-feat", "tool"]],
-      ["Type", ["app", "tool", "app-feat"]], // Main, Not a checkout, Worktree
       ["Branch", ["app-feat", "app", "tool"]], // feat/login, main, none last
       ["Running", ["app-feat", "app", "tool"]],
       ["Needs you", ["app-feat", "app", "tool"]],
@@ -72,40 +92,30 @@ describe("ProjectsTable", () => {
       fireEvent.click(screen.getByRole("button", { name: header }));
       expect(first()).toEqual(order);
     }
+    render(<ProjectsTable projects={[GONE, ROOT]} days={30} items="folders" folders />);
+    fireEvent.click(screen.getByRole("button", { name: "Type" }));
+    expect(within(screen.getByRole("table", { name: "Folders" })).getAllByRole("row")[1]).toHaveTextContent("Not a checkout");
   });
 
-  it("filters by type, searches and opens a project's sessions", async () => {
+  it("searches and opens a project's sessions", () => {
     const onOpen = vi.fn();
-    render(<ProjectsTable projects={[APP, FEAT, GONE]} days={30} onOpen={onOpen} />);
-    fireEvent.mouseDown(screen.getByRole("combobox", { name: /Type/ }));
-    fireEvent.click(await screen.findByRole("option", { name: "Worktree" }));
-    expect(rows().map((r) => r[0])).toEqual(["app-featof app"]);
-    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    render(<ProjectsTable projects={[APP, FEAT, GONE]} days={30} items="repositories" onOpen={onOpen} />);
     fireEvent.change(screen.getByRole("textbox", { name: "Search" }), { target: { value: "login" } });
     expect(rows().map((r) => r[0])).toEqual(["app-featof app"]);
     fireEvent.click(screen.getByText("app-feat"));
     expect(onOpen).toHaveBeenCalledWith(FEAT);
   });
 
-  it("offers only the types there are, and shows the empty text", () => {
-    const { unmount } = render(<ProjectsTable projects={[APP]} days={7} />);
-    fireEvent.mouseDown(screen.getByRole("combobox", { name: /Type/ }));
-    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Any", "Main"]);
-    unmount();
-    render(<ProjectsTable projects={[]} days={7} empty="Add folders" />);
+  it("shows the empty text", () => {
+    render(<ProjectsTable projects={[]} days={7} items="repositories" empty="Add folders" />);
     expect(screen.getByText("Add folders")).toBeInTheDocument();
   });
 
   it("tells projects with the same name apart by remote, else by path", () => {
     const other = project({ path: "/x/app", remote: null });
-    render(<ProjectsTable projects={[APP, other]} days={30} />);
+    render(<ProjectsTable projects={[APP, other]} days={30} items="repositories" />);
     expect(screen.getByText("grp/app")).toBeInTheDocument();
     expect(screen.getByText("x/app")).toBeInTheDocument();
-  });
-
-  it("names a workspace folder's own sessions", () => {
-    render(<ProjectsTable projects={[ROOT]} days={30} />);
-    expect(rows()[0]?.slice(0, 3)).toEqual(["w", "Workspace", "-"]);
   });
 
   it("describes a worktree whose main checkout is unknown", () => {
