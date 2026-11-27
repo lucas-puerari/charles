@@ -45,7 +45,9 @@ import {
 } from "@/lib/format";
 import { diffStat } from "@/lib/diff";
 import { matchesSearch } from "@/lib/query";
+import { todosOf } from "@/lib/todos";
 import { fileChangeOf, type FileChange } from "@/lib/toolCalls";
+import { TaskChecklist } from "@/components/TaskChecklist";
 import {
   EndSessionButton,
   ScreenPrompt,
@@ -892,6 +894,8 @@ export function ConversationDrawer({
   const shown = visibleEntries(entries, { thinking, tools, search });
   // Only once the whole history is loaded: an older page's last call may have its result on the next one.
   const pending = session.status === "waiting" && first?.available && !hasNextPage ? pendingCalls(entries) : [];
+  // From every entry, shown or not (tools are hidden by default), once the whole history is loaded.
+  const todos = useMemo(() => (first?.available && !hasNextPage ? todosOf(entries) : null), [first?.available, hasNextPage, entries]);
   const activity = ACTIVITY[session.activity];
   const talking = tab === "conversation";
   const loaded = entries.length;
@@ -1095,7 +1099,14 @@ export function ConversationDrawer({
           </>
         )
       }
-      footer={talking && session.controllable && <SessionComposer session={session} />}
+      footer={
+        talking && (session.controllable || !!todos?.length) && (
+          <Stack spacing={1}>
+            {todos && <TaskChecklist todos={todos} />}
+            {session.controllable && <SessionComposer session={session} />}
+          </Stack>
+        )
+      }
       bodyRef={body}
       bodyRole={talking ? "log" : undefined}
       bodyLabel={talking ? "Conversation" : undefined}

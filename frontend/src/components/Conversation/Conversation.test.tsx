@@ -605,6 +605,26 @@ describe("Conversation", () => {
     expect(card.getByRole("button", { name: "Copy resume command" })).toBeInTheDocument();
   });
 
+  it("shows the agent's task list in the footer, with tools hidden, and no footer without tasks or a terminal", async () => {
+    const items = [
+      entry({ kind: "user", text: "Plan it" }),
+      entry({ kind: "tool_call", tool: "todowrite", text: JSON.stringify({ todos: [{ content: "Write tests", status: "completed" }, { content: "Ship", status: "in_progress" }] }) }),
+    ];
+    mockPages([{ items, total: 2, available: true, reason: null }]);
+    wrap(<ConversationDrawer session={{ ...SESSION, cli: "opencode" }} onClose={() => {}} />);
+    const tasks = within(await screen.findByRole("group", { name: "Tasks" }));
+    expect(tasks.getByText("Tasks 1 of 2 done")).toBeInTheDocument();
+    expect(tasks.getByText("· Ship")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Message" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the composer alone in the footer when the agent keeps no task list", async () => {
+    mockPages([{ items: [entry({ kind: "user", text: "Hi" })], total: 1, available: true, reason: null }]);
+    wrap(<ConversationDrawer session={{ ...SESSION, controllable: true }} onClose={() => {}} />);
+    expect(await screen.findByRole("textbox", { name: "Message" })).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Tasks" })).not.toBeInTheDocument();
+  });
+
   it("shows the permission a waiting session asks for", async () => {
     const items = [entry({ kind: "user", text: "Run it" }), entry({ kind: "tool_call", tool: "Bash", text: '{"command":"rm -rf build"}' })];
     mockPages([{ items, total: 2, available: true, reason: null }]);
