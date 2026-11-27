@@ -49,6 +49,8 @@ def session(database, sid: str = SID) -> AgentSession:
 
 BASE = [
     line("session", "2026-11-17T17:39:48.774Z", cwd=CWD, version=3),
+    line("session_info", "2026-11-17T17:39:48.780Z", name="  "),  # a blank name names nothing
+    line("session_info", "2026-11-17T17:39:48.790Z", name=" retro-1 "),
     line("model_change", "2026-11-17T17:39:48.793Z", provider="anthropic", modelId="claude-opus-5-5"),
     message("2026-11-17T17:40:00Z", "system", content="rules"),
     message("2026-11-17T17:40:01Z", "user", content=[{"type": "text", "text": "secret prompt"}]),
@@ -69,7 +71,7 @@ def test_reads_usage_model_turns_and_status(database, settings):
     assert pi.scan(database, settings.pi_dir, bootstrap(database)) == 1
     assert pi.scan(database, settings.pi_dir, bootstrap(database)) == 0  # unchanged: skipped
     row = session(database)
-    assert (row.project_dir, row.model, row.status) == (CWD, "openai-codex/gpt-6-sol", "idle")
+    assert (row.project_dir, row.model, row.status, row.title) == (CWD, "openai-codex/gpt-6-sol", "idle", "retro-1")
     assert (row.turns, row.requests, row.tokens_in, row.tokens_out, row.cache_read, row.cache_write) == (
         1,
         2,

@@ -7,6 +7,7 @@ content block, each repeating the same ``usage``: requests are deduplicated by
 """
 
 from collections import deque
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
 from datetime import datetime
@@ -17,6 +18,8 @@ from typing import Any
 
 from charles.core.messagebus import MessageBus
 from charles.database.engine import Database
+from charles.integrations.agent_cli.context import Price
+from charles.integrations.agent_cli.context import lookup
 from charles.modules.sessions import views
 from charles.modules.sessions.domain.commands import ApplySessionDelta
 from charles.modules.sessions.domain.model import SessionDelta
@@ -115,8 +118,13 @@ def _local_day(ts: datetime) -> date:
     return ts.astimezone().date()
 
 
-def fold(records: list[Record], delta: SessionDelta, recent_ids: deque[str]) -> None:
-    """Accumulate records into ``delta``; ``recent_ids`` dedupes repeated usage."""
+def fold(
+    records: list[Record], delta: SessionDelta, recent_ids: deque[str], prices: Mapping[str, Price] | None = None
+) -> None:
+    """Accumulate records into ``delta``; ``recent_ids`` dedupes repeated usage.
+
+    ``prices``: by model, from the CLIs' catalogs (``context.prices``); a request of a model they price costs that.
+    """
     for rec in records:
         if rec.kind == "title":
             delta.title = rec.title
@@ -150,6 +158,14 @@ def fold(records: list[Record], delta: SessionDelta, recent_ids: deque[str]) -> 
             u.tokens_out += int(rec.usage.get("output_tokens") or 0)
             u.cache_read += int(rec.usage.get("cache_read_input_tokens") or 0)
             u.cache_write += int(rec.usage.get("cache_creation_input_tokens") or 0)
+            price = lookup(rec.model or delta.model, prices or {})
+            if price is not None:
+                u.cost += price.cost(
+                    int(rec.usage.get("input_tokens") or 0),
+                    int(rec.usage.get("output_tokens") or 0),
+                    int(rec.usage.get("cache_read_input_tokens") or 0),
+                    int(rec.usage.get("cache_creation_input_tokens") or 0),
+                )
 
 
 def read_complete_lines(path: Path, offset: int, limit: int) -> tuple[list[bytes], int]:
@@ -177,7 +193,7 @@ def is_current(database: Database, path: Path) -> bool:
         return views.get_cursor(db, SOURCE, str(path)).is_current(stat.st_size, stat.st_mtime)
 
 
-def ingest_file(database: Database, path: Path, bus: MessageBus) -> bool:
+def ingest_file(database: Database, path: Path, bus: MessageBus, prices: Mapping[str, Price] | None = None) -> bool:
     """Ingest new lines of one transcript, as one command. Returns True if more data is pending."""
     stat = path.stat()
     with database.session() as db:
@@ -191,7 +207,7 @@ def ingest_file(database: Database, path: Path, bus: MessageBus) -> bool:
     recent: deque[str] = deque(state.get("recent_ids", []), maxlen=RECENT_IDS)
     records = [r for r in map(parse_line, lines) if r is not None]
     delta = SessionDelta(source_path=str(path))
-    fold(records, delta, recent)
+    fold(records, delta, recent, prices)
     state["recent_ids"] = list(recent)
     bus.handle(
         ApplySessionDelta(
@@ -219,21 +235,23 @@ def transcript_paths(claude_dir: Path) -> list[Path]:
     return sorted(projects.glob("*/*.jsonl"), key=lambda p: p.stat().st_mtime)
 
 
-def scan(database: Database, claude_dir: Path, bus: MessageBus) -> int:
-    """One pass over every transcript. Returns the number of files that changed."""
+def scan(database: Database, claude_dir: Path, bus: MessageBus, prices: Mapping[str, Price] | None = None) -> int:
+    """One pass over every transcript (``prices``: see :func:`fold`). Returns the number of files that changed."""
     changed = 0
     for path in transcript_paths(claude_dir):
         try:
-            changed += _ingest_until_done(database, path, bus)
+            changed += _ingest_until_done(database, path, bus, prices)
         except OSError as exc:
             log.warning("cannot read %s: %s", path, exc)
     return changed
 
 
-def _ingest_until_done(database: Database, path: Path, bus: MessageBus) -> int:
+def _ingest_until_done(
+    database: Database, path: Path, bus: MessageBus, prices: Mapping[str, Price] | None = None
+) -> int:
     """Read one transcript to its end. Returns 1 if it had changed, else 0."""
     if is_current(database, path):
         return 0
-    while ingest_file(database, path, bus):
+    while ingest_file(database, path, bus, prices):
         pass
     return 1

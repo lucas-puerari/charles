@@ -29,6 +29,8 @@ import zstandard
 
 from charles.core.messagebus import MessageBus
 from charles.database.engine import Database
+from charles.integrations.agent_cli.context import Price
+from charles.integrations.agent_cli.context import lookup
 from charles.modules.sessions import views
 from charles.modules.sessions.domain.commands import ApplySessionDelta
 from charles.modules.sessions.domain.model import SessionDelta
@@ -54,6 +56,8 @@ _WAITING = {"exec_approval_request", "apply_patch_approval_request", "request_us
 # ``codex <server>``: processes of Codex itself, not interactive sessions.
 _SERVER = re.compile(r"(?:^|/)codex\s+(?:app-server|exec-server|remote-control|mcp-server)\b")
 _TOKENS = ("input_tokens", "cached_input_tokens", "output_tokens")
+# ``codex exec``: a session run without its TUI, as ``claude -p`` is.
+HEADLESS_SOURCE = "exec"
 
 
 @dataclass(frozen=True)
@@ -134,10 +138,13 @@ def _count(usage: dict[str, Any], key: str) -> int:
     return value if isinstance(value, int) and not isinstance(value, bool) else 0
 
 
-def _tokens(delta: SessionDelta, ts: datetime, info: object, state: dict[str, Any]) -> None:
+def _tokens(
+    delta: SessionDelta, ts: datetime, info: object, state: dict[str, Any], prices: Mapping[str, Price]
+) -> None:
     """Book one request's tokens; a report that repeats the session's running total is the same request again.
 
     Codex's ``input_tokens`` includes the cached part: what was not cached is booked as input, the rest as cache.
+    Its cost is the session's model's price (codex records no cost), when a catalog knows it.
     """
     if not isinstance(info, dict):
         return  # a rate-limit update, no request
@@ -155,10 +162,18 @@ def _tokens(delta: SessionDelta, ts: datetime, info: object, state: dict[str, An
     u.cache_read += cached
     u.tokens_out += _count(last, "output_tokens")
     delta.context_tokens = sent
+    price = lookup(state.get("model"), prices)
+    if price is not None:
+        u.cost += price.cost(max(sent - cached, 0), _count(last, "output_tokens"), cached)
 
 
-def fold_line(raw: bytes, delta: SessionDelta, state: dict[str, Any]) -> None:
-    """Add what one rollout line says to ``delta`` (metadata and counters only); ``state`` carries across passes."""
+def fold_line(
+    raw: bytes, delta: SessionDelta, state: dict[str, Any], prices: Mapping[str, Price] | None = None
+) -> None:
+    """Add what one rollout line says to ``delta`` (metadata and counters only); ``state`` carries across passes.
+
+    ``prices``: by model, from the CLIs' catalogs (``context.prices``).
+    """
     if not any(p in raw[:_HEAD] for p in _PREFILTER):
         return
     try:
@@ -174,10 +189,12 @@ def fold_line(raw: bytes, delta: SessionDelta, state: dict[str, Any]) -> None:
     if kind == "session_meta":
         if isinstance(payload.get("cwd"), str):
             delta.project_dir = payload["cwd"]
+        delta.headless = payload.get("source") == HEADLESS_SOURCE
         return
     if kind == "turn_context":
         model = payload.get("model")
-        delta.model = model[:128] if isinstance(model, str) and model else delta.model
+        if isinstance(model, str) and model:
+            delta.model = state["model"] = model[:128]
         return
     event = payload.get("type")
     if event == "task_started":
@@ -190,7 +207,7 @@ def fold_line(raw: bytes, delta: SessionDelta, state: dict[str, Any]) -> None:
     elif event == "error":
         delta.set_status("error", ts)
     elif event == "token_count":
-        _tokens(delta, ts, payload.get("info"), state)
+        _tokens(delta, ts, payload.get("info"), state, prices or {})
 
 
 def _complete_lines(data: bytes, offset: int) -> tuple[list[bytes], int]:
@@ -222,8 +239,18 @@ def _read_from(path: Path, offset: int) -> tuple[list[bytes], int, int]:
     return data[:end].splitlines(), offset + end, size
 
 
-def ingest_file(database: Database, path: Path, sid: str, bus: MessageBus) -> bool:
-    """Ingest new lines of one rollout, as one command. Returns True if more data is pending."""
+def ingest_file(  # ruff: ignore[too-many-arguments]
+    database: Database,
+    path: Path,
+    sid: str,
+    bus: MessageBus,
+    prices: Mapping[str, Price] | None = None,
+    titles: Mapping[str, str] | None = None,
+) -> bool:
+    """Ingest new lines of one rollout, as one command. Returns True if more data is pending.
+
+    ``titles``: the names codex gave its sessions (:func:`titles`).
+    """
     stat = path.stat()
     with database.session() as db:
         cur = views.get_cursor(db, SOURCE, sid)
@@ -234,9 +261,9 @@ def ingest_file(database: Database, path: Path, sid: str, bus: MessageBus) -> bo
         log.info("codex rollout shrank, re-reading from start: %s", path)
         state = {}
         lines, new_offset, length = _read_from(path, 0)
-    delta = SessionDelta(source_path=str(path))
+    delta = SessionDelta(source_path=str(path), title=(titles or {}).get(sid))
     for raw in lines:
-        fold_line(raw, delta, state)
+        fold_line(raw, delta, state, prices)
     bus.handle(
         ApplySessionDelta(
             cli=CLI,
@@ -271,23 +298,47 @@ def rollouts(codex_dir: Path) -> dict[str, Path]:
     return {sid: path for sid, (_, path) in sorted(found.items(), key=lambda item: item[1][0])}
 
 
-def scan(database: Database, codex_dir: Path, bus: MessageBus) -> int:
-    """One pass over every rollout a person started. Returns the number of sessions that changed."""
-    changed = 0
+def titles(codex_dir: Path) -> dict[str, str]:
+    """The name codex gave each session (``session_index.jsonl``: one ``{id, thread_name}`` per line, latest last)."""
+    try:
+        raw = (codex_dir / "session_index.jsonl").read_bytes()
+    except OSError:
+        return {}
+    found: dict[str, str] = {}
+    for line in raw.splitlines():
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        name = entry.get("thread_name") if isinstance(entry, dict) else None
+        if isinstance(name, str) and name.strip() and isinstance(entry.get("id"), str):
+            found[entry["id"]] = name.strip()
+    return found
+
+
+def scan(database: Database, codex_dir: Path, bus: MessageBus, prices: Mapping[str, Price] | None = None) -> int:
+    """One pass over every rollout a person started (``prices``: see :func:`fold_line`). Returns sessions changed."""
+    changed, names = 0, titles(codex_dir)
     for sid, path in rollouts(codex_dir).items():
         if not meta(path).spawned:
-            changed += _ingest_until_done(database, path, sid, bus)
+            changed += _ingest_until_done(database, path, sid, bus, (prices, names))
     return changed
 
 
-def _ingest_until_done(database: Database, path: Path, sid: str, bus: MessageBus) -> int:
-    """Read one rollout to its end. Returns 1 if it had changed, else 0 (also when unreadable)."""
+def _ingest_until_done(
+    database: Database,
+    path: Path,
+    sid: str,
+    bus: MessageBus,
+    known: tuple[Mapping[str, Price] | None, Mapping[str, str]] = (None, {}),
+) -> int:
+    """Read one rollout to its end (``known``: prices and titles). Returns 1 if it had changed, else 0."""
     try:
         stat = path.stat()
         with database.session() as db:
             if views.get_cursor(db, SOURCE, sid).is_current(stat.st_size, stat.st_mtime):
                 return 0
-        while ingest_file(database, path, sid, bus):
+        while ingest_file(database, path, sid, bus, *known):
             pass
     except OSError as exc:
         log.warning("cannot read %s: %s", path, exc)

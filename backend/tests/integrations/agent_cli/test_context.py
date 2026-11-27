@@ -85,3 +85,36 @@ def test_a_catalog_is_read_again_only_when_it_changes(tmp_path):
     assert context.windows([catalog])["opencode/big-pickle"] == 128_000
     catalog.write_text(json.dumps({"opencode": {"models": {"big-pickle": {"limit": {"context": 64_000}}}}}))
     assert context.windows([catalog])["opencode/big-pickle"] == 64_000
+
+
+def test_prices_from_the_catalogs_the_model_maker_first(tmp_path):
+    opencode = tmp_path / "models.json"
+    opencode.write_text(
+        json.dumps(
+            {
+                "copilot": {"models": {"gpt-6.2-sol": {"cost": {"input": 0, "output": 0}}}},
+                "openai": {
+                    "models": {
+                        "gpt-6.2-sol": {"cost": {"input": 2, "output": 10, "cache_read": 0.1}},
+                        "no-output": {"cost": {"input": 2}},
+                        "odd": {"cost": "free"},
+                        "negative": {"cost": {"input": -1, "output": True}},
+                    }
+                },
+                "list": {"models": {"x": "not a model"}},
+            }
+        )
+    )
+    pi = tmp_path / "models-store.json"
+    pi.write_text(
+        json.dumps({"anthropic": {"models": [{"id": "claude-x", "cost": {"input": 4, "output": 20, "cacheWrite": 5}}]}})
+    )
+    known = context.prices([opencode, pi])
+    assert known["gpt-6.2-sol"] == context.Price(2, 10, 0.1, 0)  # OpenAI's, not the reseller's
+    assert known["copilot/gpt-6.2-sol"] == context.Price(0, 0)
+    assert known["claude-x"] == context.Price(4, 20, 0, 5)
+    assert {"no-output", "odd", "negative", "x"}.isdisjoint(known)
+    assert context.lookup("claude-x[1m]", known) == context.Price(4, 20, 0, 5)
+    assert context.lookup("someone/claude-x", known) == context.Price(4, 20, 0, 5)
+    assert context.lookup(None, known) is None
+    assert context.Price(1_000_000, 2_000_000).cost(1, 2) == 5

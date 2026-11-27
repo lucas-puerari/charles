@@ -204,6 +204,7 @@ export function toolSummary(entry: Pick<ConversationEntry, "tool" | "text">): {
       const pick = [
         "description",
         "command",
+        "cmd",
         "file_path",
         "path",
         "pattern",
@@ -217,10 +218,9 @@ export function toolSummary(entry: Pick<ConversationEntry, "tool" | "text">): {
         pick ??
         Object.values(fields).find((v): v is string => typeof v === "string") ??
         "";
-      const detail =
-        typeof fields.command === "string"
-          ? fields.command
-          : JSON.stringify(input, null, 2);
+      // The command a shell call runs (codex's exec_command calls it cmd).
+      const command = [fields.command, fields.cmd].find((v): v is string => typeof v === "string");
+      const detail = command ?? JSON.stringify(input, null, 2);
       return { title: firstLine(title), detail };
     }
   } catch {

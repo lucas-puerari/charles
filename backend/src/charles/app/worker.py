@@ -14,6 +14,7 @@ from charles.app.settings import Settings
 from charles.app.sync import refresh_stale_status
 from charles.app.sync import sync_due
 from charles.database.engine import Database
+from charles.integrations.agent_cli import context
 from charles.integrations.base import Detector
 from charles.integrations.base import Factory
 from charles.integrations.tmux import client as tmux
@@ -113,11 +114,13 @@ class Worker:
     def slow_step(self) -> None:
         """Incremental read of the enabled agents' transcripts (claude, opencode, pi, codex) for usage and history."""
         bus, enabled = bootstrap(self.database), enabled_clis(self.database)
+        # claude and codex record no cost: the catalogs' prices give it.
+        prices = context.prices(self.settings.model_catalogs)
         scans: dict[str, Callable[[], object]] = {
-            "claude": lambda: claude_code.scan(self.database, self.settings.claude_dir, bus),
+            "claude": lambda: claude_code.scan(self.database, self.settings.claude_dir, bus, prices),
             "opencode": lambda: opencode.scan(self.database, self.settings.opencode_db, bus),
             "pi": lambda: pi.scan(self.database, self.settings.pi_dir, bus),
-            "codex": lambda: codex.scan(self.database, self.settings.codex_dir, bus),
+            "codex": lambda: codex.scan(self.database, self.settings.codex_dir, bus, prices),
         }
         for cli, scan in scans.items():
             if cli in enabled:

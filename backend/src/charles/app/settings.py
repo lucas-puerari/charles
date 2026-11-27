@@ -73,6 +73,11 @@ class Settings(BaseSettings):
         return f"CHARLES_RATE_LIMIT_{bucket.upper()}" if bucket in {"gitlab", "notion"} else "CHARLES_RATE_LIMITS"
 
     @property
+    def model_catalogs(self) -> list[Path]:
+        """The model catalogs the agent CLIs keep: context windows and prices (``agent_cli.context``)."""
+        return [self.codex_dir / "models_cache.json", self.opencode_models, self.pi_dir / "models-store.json"]
+
+    @property
     def db_path(self) -> Path:
         """SQLite database file."""
         return self.home / "charles.db"

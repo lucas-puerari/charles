@@ -7,6 +7,7 @@ from sqlalchemy import select
 from charles.app import worker
 from charles.app.bootstrap import bootstrap
 from charles.app.worker import Worker
+from charles.integrations.agent_cli.context import Price
 from charles.modules.sessions.domain.model import AgentSession
 from charles.modules.sessions.domain.model import SessionDelta
 from charles.modules.sessions.domain.model import SessionUsageDaily
@@ -121,6 +122,14 @@ class TestFold:
         assert delta.status == "idle"
         assert delta.project_dir == "/work/proj"
         assert delta.context_tokens == 1 + 100 + 5  # the last request: input, cache read, cache write
+
+    def test_a_priced_model_costs_its_tokens(self):
+        recs = [parse_line(line(assistant("m1", T2))), parse_line(line(assistant("m2", T3, model="other")))]
+        delta = SessionDelta()
+        price = Price(input=1_000_000, output=100_000, cache_read=10_000, cache_write=1_000)
+        claude_code.fold(recs, delta, deque(), {"claude-opus-5-5": price})
+        (usage,) = delta.daily.values()
+        assert usage.cost == 1 + 10 * 0.1 + 100 * 0.01 + 5 * 0.001  # the unpriced model adds nothing
 
     def test_a_subagent_request_does_not_fill_the_context(self):
         side = assistant("m2", T3, cache_read=9000) | {"isSidechain": True}

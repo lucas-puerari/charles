@@ -7,6 +7,7 @@ from sqlalchemy import select
 import zstandard
 
 from charles.app.bootstrap import bootstrap
+from charles.integrations.agent_cli.context import Price
 from charles.modules.sessions.domain.model import AgentSession
 from charles.modules.sessions.domain.model import SessionDelta
 from charles.modules.sessions.service.ingest import codex
@@ -96,6 +97,28 @@ def test_reads_usage_model_turns_and_status(database, settings):
     assert codex.scan(database, settings.codex_dir, bootstrap(database)) == 1
     row = session(database)
     assert (row.turns, row.requests, row.status) == (2, 2, "waiting")
+
+
+def test_titles_headless_runs_and_cost(database, settings):
+    rollout(settings.codex_dir, [meta_line(source="exec"), *BASE[1:]])
+    index = settings.codex_dir / "session_index.jsonl"
+    index.write_text(
+        "\n".join(
+            [
+                json.dumps({"id": SID, "thread_name": "Old name"}),
+                "not json",
+                json.dumps({"id": SID, "thread_name": " Fix the parser "}),
+                json.dumps({"id": OTHER, "thread_name": " "}),
+                json.dumps(["x"]),
+            ]
+        )
+    )
+    price = Price(input=1_000_000, output=100_000, cache_read=10_000)
+    codex.scan(database, settings.codex_dir, bootstrap(database), {"gpt-6.2-sol": price})
+    row = session(database)
+    assert (row.title, row.headless) == ("Fix the parser", True)
+    assert round(row.cost, 6) == round(90 + 9 * 0.1 + 160 * 0.01, 6)  # not cached, out, cached
+    assert codex.titles(settings.codex_dir / "missing") == {}
 
 
 def test_a_compressed_or_archived_rollout_carries_on(database, settings):

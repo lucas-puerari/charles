@@ -111,6 +111,10 @@ describe("Conversation", () => {
       detail: "git status",
     });
     expect(toolSummary({ tool: "X", text: '{"n":1,"name":"alpha"}' }).title).toBe("alpha");
+    expect(toolSummary({ tool: "exec_command", text: '{"cmd":"rg --files .","workdir":"/w"}' })).toEqual({
+      title: "rg --files .",
+      detail: "rg --files .",
+    });
     expect(toolSummary({ tool: "X", text: "[1,2]" }).title).toBe("[1,2]");
     expect(toolSummary({ tool: "X", text: "not json\nmore" })).toEqual({ title: "not json", detail: "not json\nmore" });
     const long = Array.from({ length: 30 }, (_, i) => `line ${i}`).join("\n");

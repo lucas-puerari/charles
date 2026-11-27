@@ -1,9 +1,9 @@
 """pi sessions: usage and history from its transcripts, online state from its running processes.
 
 pi writes one transcript per session, ``~/.pi/agent/sessions/<encoded cwd>/<timestamp>_<session id>.jsonl``,
-with a ``session`` header (cwd), ``model_change`` lines and ``message`` lines whose assistant messages carry
-``usage`` (tokens and cost) and a ``stopReason``. Like the Claude Code reader, only complete lines from the
-last byte offset are read and no message content is ever stored.
+with a ``session`` header (cwd), ``session_info`` lines (its name), ``model_change`` lines and ``message`` lines
+whose assistant messages carry ``usage`` (tokens and cost) and a ``stopReason``. Like the Claude Code reader, only
+complete lines from the last byte offset are read and no message content is ever stored.
 
 pi keeps no registry of running sessions: a session is online while a ``pi`` process runs in its working
 directory and its transcript is the most recent one there.
@@ -33,7 +33,7 @@ log = logging.getLogger(__name__)
 CLI = "pi"
 SOURCE = "pi"
 CHUNK_BYTES = 32 * 1024 * 1024
-_PREFILTER = (b'"session"', b'"model_change"', b'"message"')
+_PREFILTER = (b'"session"', b'"model_change"', b'"message"', b'"session_info"')
 _RUNNING_STOPS = {"toolUse"}
 _ERROR_STOPS = {"error"}
 
@@ -91,6 +91,10 @@ def fold_line(raw: bytes, delta: SessionDelta) -> None:
             delta.project_dir = obj["cwd"]
         if ts:
             delta.see(ts)
+        return
+    if kind == "session_info":  # the name given with /name
+        name = obj.get("name")
+        delta.title = name.strip() if isinstance(name, str) and name.strip() else delta.title
         return
     if kind == "model_change":
         delta.model = _model(obj.get("provider"), obj.get("modelId")) or delta.model
