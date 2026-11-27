@@ -101,19 +101,25 @@ def _numstat(base: str, cwd: str) -> list[tuple[int | None, int | None, str]]:
     return rows
 
 
-def _patches(base: str, cwd: str) -> list[tuple[Status, str | None]]:
-    """Each file's status and diff body, in the order ``git diff`` lists files (the same as ``--numstat``)."""
+def _header_path(header: str) -> str:
+    """The path of a ``diff --git a/P b/P`` header: both sides name the same file without renames."""
+    sides = header.removeprefix("diff --git ")
+    return sides[2 : 2 + (len(sides) - 5) // 2]
+
+
+def _patches(base: str, cwd: str) -> dict[str, tuple[Status, str]]:
+    """Each file's status and diff body by path (a path git quotes is left out: it then shows no diff)."""
     out = _git("diff", *_DIFF, base, "--", cwd=cwd)
-    chunks = re.split(r"^diff --git .*$\n?", out.stdout, flags=re.MULTILINE)[1:]
-    result: list[tuple[Status, str | None]] = []
-    for chunk in chunks:
+    parts = re.split(r"^(diff --git .*)$\n?", out.stdout, flags=re.MULTILINE)[1:]
+    result: dict[str, tuple[Status, str]] = {}
+    for header, chunk in zip(parts[::2], parts[1::2], strict=True):
         status: Status = "modified"
         if re.search(r"^new file mode", chunk, flags=re.MULTILINE):
             status = "added"
         elif re.search(r"^deleted file mode", chunk, flags=re.MULTILINE):
             status = "deleted"
         hunk = chunk.find("@@")
-        result.append((status, chunk[hunk:] if hunk >= 0 else ""))  # a mode change alone has no hunk
+        result[_header_path(header)] = (status, chunk[hunk:] if hunk >= 0 else "")  # a mode change alone: no hunk
     return result
 
 
@@ -144,8 +150,11 @@ def _tracked(base: str, cwd: str) -> list[FileChange]:
     stats = _numstat(base, cwd)
     patches = _patches(base, cwd)
     files: list[FileChange] = []
-    for i, (added, removed, path) in enumerate(stats[: MAX_FILES + 1]):
-        status, patch = patches[i] if i < len(patches) else ("modified", None)
+    for added, removed, path in stats[: MAX_FILES + 1]:
+        status: Status = "modified"
+        patch: str | None = None
+        if path in patches:
+            status, patch = patches[path]
         binary = added is None
         files.append(FileChange(path, status, added or 0, removed or 0, binary=binary, patch=None if binary else patch))
     return files

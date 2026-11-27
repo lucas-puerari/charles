@@ -1,9 +1,9 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import type { ChangesOut } from "@/lib/api";
 import { SessionChanges } from "@/components/SessionChanges";
 import { mockFetch } from "@/test-utils/fetch";
-import { wrap } from "@/test-utils/render";
+import { inApp, testClient, wrap } from "@/test-utils/render";
 
 const SESSION = { id: 7, status: "idle", last_event_at: "2026-11-17T11:30:00Z" };
 
@@ -57,6 +57,17 @@ describe("SessionChanges", () => {
     mockFetch(() => changes({ available: false, reason: "The session's folder is not in a git repository", base: null }));
     wrap(<SessionChanges session={SESSION} />);
     expect(await screen.findByText(/The changes cannot be read: The session's folder is not in a git repository/)).toBeInTheDocument();
+  });
+
+  it("keeps the list on screen while a session event reads the changes again", async () => {
+    const calls = mockFetch(() => changes({ files: [{ path: "a.py", status: "modified", added: 1, removed: 0, binary: false, patch: "+a" }] }));
+    const client = testClient();
+    const { rerender } = render(inApp(<SessionChanges session={SESSION} />, client));
+    expect(await screen.findByText("a.py")).toBeInTheDocument();
+    rerender(inApp(<SessionChanges session={{ ...SESSION, last_event_at: "2026-11-17T11:31:00Z" }} />, client));
+    expect(screen.queryByRole("status", { name: "Reading the changes" })).toBeNull();
+    expect(screen.getByText("a.py")).toBeInTheDocument();
+    await waitFor(() => expect(calls).toHaveLength(2));
   });
 
   it("shows a failed read", async () => {

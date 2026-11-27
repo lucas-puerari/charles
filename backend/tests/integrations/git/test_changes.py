@@ -172,3 +172,15 @@ def test_a_file_gone_since_listed_is_skipped_and_a_missing_diff_is_none(tmp_path
 
     monkeypatch.setattr(changes, "_git", vanished)
     assert read_changes(str(repo)).files == [FileChange("a.txt", "modified", 1, 1)]
+
+
+def test_each_diff_belongs_to_its_file_by_path(tmp_path):
+    repo = git_repo(tmp_path / "app")
+    (repo / "dir with b").mkdir()
+    _commit(repo, "dir with b/x.txt", "old\n")
+    _commit(repo, "z.txt", "z\n")
+    (repo / "dir with b" / "x.txt").write_text("new\n")
+    (repo / "z.txt").write_text("zz\n")
+    files = _by_path(read_changes(str(repo)))
+    assert files["dir with b/x.txt"].patch == "@@ -1 +1 @@\n-old\n+new\n"
+    assert files["z.txt"].patch == "@@ -1 +1 @@\n-z\n+zz\n"

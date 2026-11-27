@@ -10,7 +10,7 @@ import Stack from "@mui/material/Stack";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
 import { api, type FileChangeOut, type SessionOut } from "@/lib/api";
 import { patchLines } from "@/lib/diff";
@@ -76,6 +76,8 @@ export function SessionChanges({ session }: { session: Pick<SessionOut, "id" | "
     queryKey: ["session-changes", session.id, session.status, session.last_event_at],
     queryFn: () => api.sessionChanges(session.id),
     refetchInterval: false,
+    // Each session event makes a new key: keep the list (and the diffs opened in it) while it is read again.
+    placeholderData: keepPreviousData,
   });
   if (changes.isPending) {
     return (
