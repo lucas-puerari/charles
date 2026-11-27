@@ -30,8 +30,8 @@ export function RepoPicker({
       <Alert
         severity="warning"
         action={
-          <Button component={NextLink} href="/settings" size="small" onClick={onLeave}>
-            Settings
+          <Button component={NextLink} href="/preferences" size="small" onClick={onLeave}>
+            Preferences
           </Button>
         }
       >

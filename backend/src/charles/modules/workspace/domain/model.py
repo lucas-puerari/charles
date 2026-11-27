@@ -1,4 +1,4 @@
-"""Workspace aggregate: what Charles may use on this machine (Settings, System and CLIs).
+"""Workspace aggregate: what Charles may use on this machine (Preferences, Workspace; Integrations, CLIs).
 
 The folders where sessions may be started, the agent CLIs turned off and the editor local folders open in.
 """

@@ -101,11 +101,11 @@ describe("Home page", () => {
     expect(screen.getByRole("region", { name: "Your call" })).toHaveTextContent("0 proposals, 0 sessions, items");
   });
 
-  it("asks to turn on a provider when none is active, linking to Settings", async () => {
+  it("asks to turn on a provider when none is active, linking to Integrations", async () => {
     renderHome({ providers: [{ key: "tasks", label: "Tasks", providers: [provider({ active: false })] }] });
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Turn on a provider (GitLab, Notion)");
-    expect(within(alert).getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
+    expect(within(alert).getByRole("link", { name: "Integrations" })).toHaveAttribute("href", "/integrations");
   });
 
   it("shows why the inbox could not be loaded, and no work table or provider hint while providers fail too", async () => {

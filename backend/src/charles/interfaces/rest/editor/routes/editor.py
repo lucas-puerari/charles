@@ -1,4 +1,4 @@
-"""Editor routes: pick the code editor (Settings, System), and open a local folder or file in it from the console.
+"""Editor routes: pick the code editor (Preferences, Workspace), and open a local folder or file in it from the console.
 
 Opening is the only way the console starts a program on this machine: the path must be absolute, exist and be
 inside the home, and it is passed to the editor as one argument, never through a shell.
@@ -76,7 +76,7 @@ def open_in_editor(body: OpenIn, database: DatabaseDep) -> Response:
     key = _selected(database)
     editor = editors.by_key(key) if key is not None else None
     if editor is None:
-        raise InvalidOperationError("No editor picked: choose one in Settings, System")
+        raise InvalidOperationError("No editor picked: choose one in Preferences, Workspace")
     try:
         editors.open_path(editors.find(editor), path)
     except OSError as exc:

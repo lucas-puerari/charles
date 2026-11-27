@@ -191,7 +191,7 @@ class Task(BaseAggregateRoot):
         rules.check_cli(cli)
         folders = context.workspace_folders
         if not folders:
-            raise DomainValidationError("Set up the workspace in Settings first: sessions only run inside it")
+            raise DomainValidationError("Set up the workspace in Preferences first: sessions only run inside it")
         if not inside(project_dir, folders):
             raise DomainValidationError(f"{project_dir} is outside the workspace")
         prompt = with_docs(prompt, context.docs_page)

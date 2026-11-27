@@ -2,7 +2,7 @@
 
 import type { ItemAction, ItemOut, PromptOut, Repo, RunIn } from "@/lib/api";
 
-/** The provider an item comes from, as named in Settings ("GitLab", "Notion"). */
+/** The provider an item comes from, as named in Integrations ("GitLab", "Notion"). */
 export function sourceLabel(item: ItemOut): string {
   return item.source_name || item.source;
 }
@@ -416,7 +416,7 @@ export function runFromItem(item: ItemOut, repos: Repo[], prompts: PromptOut[] =
   };
 }
 
-/** Function of a provider, as named in Settings and in the inbox. */
+/** Function of a provider, as named in Integrations and in the inbox. */
 export const FUNCTION_LABEL: Record<string, string> = { code_host: "Code", tasks: "Tasks", docs: "Documentation" };
 
 /** "Code · GitLab", "Code · GitHub", "Tasks · Notion", "Documentation · Notion". */

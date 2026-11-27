@@ -38,8 +38,8 @@ export default function HomePage() {
         <Alert
           severity="info"
           action={
-            <Button component={NextLink} href="/settings" size="small">
-              Settings
+            <Button component={NextLink} href="/integrations" size="small">
+              Integrations
             </Button>
           }
         >

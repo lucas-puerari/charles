@@ -254,4 +254,4 @@ def test_run_refuses_a_cli_turned_off(use_settings, monkeypatch, capsys):
     monkeypatch.setattr(Client, "request", lambda *_a: ["claude", "opencode"])
     monkeypatch.setattr(cli.os, "execvpe", lambda *_a: pytest.fail("a CLI turned off must not start"))
     assert cli.main(["run", "pi"]) == 2
-    assert "pi is turned off in Charles (Settings, CLIs)" in capsys.readouterr().err
+    assert "pi is turned off in Charles (Integrations, CLIs)" in capsys.readouterr().err

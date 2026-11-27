@@ -60,7 +60,7 @@ def cmd_run(settings: Settings, args: argparse.Namespace) -> int:
     except PlatformError:
         enabled = [args.cli]  # the platform is not running: nothing to ask, the session is found once it is
     if args.cli not in enabled:
-        print(f"charles: {args.cli} is turned off in Charles (Settings, CLIs)", file=sys.stderr)
+        print(f"charles: {args.cli} is turned off in Charles (Integrations, CLIs)", file=sys.stderr)
         return 2
     argv = [args.cli, *args.args]
     env = {key: value for key, value in os.environ.items() if not key.startswith("TMUX")}

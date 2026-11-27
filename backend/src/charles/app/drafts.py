@@ -112,7 +112,7 @@ def queue_draft_command(
         raise InvalidOperationError("An agent is still working on this item: wait for its draft")
     folders = workspace_views.get_folders(session)
     if not folders:
-        raise DomainValidationError("Add a workspace folder (Settings, Workspace): the draft reads the code there")
+        raise DomainValidationError("Add a workspace folder (Preferences, Workspace): the draft reads the code there")
     page = str(item.payload.get("page") or item.title)
     command = queue_run_command(
         session,

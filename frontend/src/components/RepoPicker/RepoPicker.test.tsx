@@ -53,9 +53,9 @@ describe("RepoPicker", () => {
     wrap(<RepoPicker value="" onChange={vi.fn()} helperText="" onLeave={onLeave} />);
     expect(await screen.findByText("Choose your workspace folders first: sessions only run inside them.")).toBeInTheDocument();
     expect(screen.queryByRole("combobox")).toBeNull();
-    const settings = screen.getByRole("link", { name: "Settings" });
-    expect(settings).toHaveAttribute("href", "/settings");
-    // Leaving for the settings lets the caller close its form; preventDefault only keeps jsdom from navigating.
+    const settings = screen.getByRole("link", { name: "Preferences" });
+    expect(settings).toHaveAttribute("href", "/preferences");
+    // Leaving for the preferences lets the caller close its form; preventDefault only keeps jsdom from navigating.
     settings.addEventListener("click", (e) => e.preventDefault());
     fireEvent.click(settings);
     expect(onLeave).toHaveBeenCalledTimes(1);

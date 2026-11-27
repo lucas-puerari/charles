@@ -76,7 +76,7 @@ def test_open_without_an_editor(client, installed, home):
     response = client.post("/api/editor/open", json={"path": str(home)})
     assert (response.status_code, response.json()["detail"]) == (
         409,
-        "No editor picked: choose one in Settings, System",
+        "No editor picked: choose one in Preferences, Workspace",
     )
 
 

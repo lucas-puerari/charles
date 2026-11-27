@@ -67,7 +67,7 @@ def queue_run_command(  # ruff: ignore[too-many-arguments]
     prompt version it starts from: the agent's, otherwise the one for the item's kind.
 
     ``NotFoundError`` for an unknown inbox item or agent (the item is checked first), ``DomainValidationError``
-    for a CLI turned off in Settings, a model or effort the CLI cannot take (checked before the agent), or an
+    for a CLI turned off in Integrations, a model or effort the CLI cannot take (checked before the agent), or an
     include (``{{> Name}}``) that does not expand. The run gets the prompt with its includes expanded.
     """
     if cli in workspace_views.disabled_clis(session):
@@ -103,11 +103,11 @@ def queue_run_command(  # ruff: ignore[too-many-arguments]
 
 def disabled_message(cli: str) -> str:
     """Why Charles does not start or read ``cli``."""
-    return f"{cli} is turned off in Charles (Settings, CLIs)"
+    return f"{cli} is turned off in Charles (Integrations, CLIs)"
 
 
 def enabled_clis(database: Database) -> frozenset[str]:
-    """The agent CLIs Charles reads and starts: those not turned off in Settings."""
+    """The agent CLIs Charles reads and starts: those not turned off in Integrations."""
     with database.session() as session:
         disabled = set(workspace_views.disabled_clis(session))
     return frozenset(cli for cli in AGENT_CLIS if cli not in disabled)

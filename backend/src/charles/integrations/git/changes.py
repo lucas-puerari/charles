@@ -191,7 +191,7 @@ def read_changes(workdir: str) -> Changes:
         start = _run_start(folder)
         files, truncated = _capped(_tracked(start or "HEAD", top) + _untracked(top))
     except FileNotFoundError as exc:
-        raise ChangesUnavailableError("git is not installed: install it (Settings, Workspace, Git)") from exc
+        raise ChangesUnavailableError("git is not installed: install it (Preferences, Workspace, Git)") from exc
     except subprocess.TimeoutExpired as exc:
         raise ChangesUnavailableError(f"git {exc.cmd[3]} timed out") from exc
     return Changes(base="run" if start else "head", files=files, truncated=truncated)

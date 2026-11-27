@@ -35,14 +35,21 @@ describe("Shell", () => {
     const main = screen.getAllByRole("navigation", { name: "Main" })[0]!;
     expect(within(main).getByRole("link", { name: /Sessions/ })).toHaveAttribute("aria-current", "page");
     expect(within(main).getByRole("link", { name: /Home/ })).not.toHaveAttribute("aria-current");
-    const settings = within(main).getByRole("list", { name: "Setup" });
-    expect(within(settings).getAllByRole("link").map((l) => l.textContent)).toEqual(["Schedules", "Agents", "Prompts", "Settings"]);
+    const groups = within(main).getAllByRole("list").filter((l) => l.getAttribute("aria-label"));
+    expect(groups.map((g) => [g.getAttribute("aria-label"), within(g).getAllByRole("link").map((l) => l.textContent)])).toEqual([
+      ["Work", ["Home", "Sessions", "Analytics"]],
+      ["Automation", ["Agents", "Prompts", "Schedules"]],
+      ["Setup", ["Integrations", "Preferences"]],
+    ]);
+    // Each section shows its title, and nothing draws a line between them.
+    expect(groups.map((g) => g.firstElementChild?.textContent)).toEqual(["Work", "Automation", "Setup"]);
+    expect(main.querySelector("hr, .MuiDivider-root")).toBeNull();
     // inbox: 3 triage items (bots included, the task is not) + 1 session waiting (the working one is not counted) = 4; running sessions = 4
     await waitFor(() => expect(within(main).getAllByText("4")).toHaveLength(2));
     expect(screen.queryByRole("button", { name: "New task" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
     const mobile = screen.getAllByRole("navigation", { name: "Main" });
-    fireEvent.click(within(mobile.at(-1)!).getByRole("link", { name: /Settings/ }));
+    fireEvent.click(within(mobile.at(-1)!).getByRole("link", { name: /Preferences/ }));
   });
 
   it("counts open decisions once per item and falls back to the app name off the menu", async () => {
@@ -176,7 +183,7 @@ describe("Shell", () => {
   it("matches routes", () => {
     expect(isActive("/", "/")).toBe(true);
     expect(isActive("/sessions", "/")).toBe(false);
-    expect(isActive("/settings/", "/settings")).toBe(true);
+    expect(isActive("/preferences/", "/preferences")).toBe(true);
     expect(isActive("/sessions/x", "/sessions")).toBe(true);
     expect(isActive("/", "/sessions")).toBe(false);
   });

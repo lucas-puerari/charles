@@ -1,4 +1,4 @@
-"""The code editors Charles can open a local folder or file in (Settings, System).
+"""The code editors Charles can open a local folder or file in (Preferences, Workspace).
 
 An editor is found by its command on the PATH or, on macOS, by its app: an editor installed without its command
 (VS Code's ``code`` is often only a shell alias) still opens with ``open -a``.
@@ -13,7 +13,7 @@ import sys
 
 @dataclass(frozen=True)
 class Editor:
-    """An editor Charles knows: its key in Settings, its name, its command and its macOS app."""
+    """An editor Charles knows: its key in Preferences, its name, its command and its macOS app."""
 
     key: str
     name: str

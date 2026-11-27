@@ -9,9 +9,9 @@ import NotesOutlined from "@mui/icons-material/NotesOutlined";
 import ScheduleOutlined from "@mui/icons-material/ScheduleOutlined";
 import SmartToyOutlined from "@mui/icons-material/SmartToyOutlined";
 import TerminalOutlined from "@mui/icons-material/TerminalOutlined";
+import TuneOutlined from "@mui/icons-material/TuneOutlined";
 import Badge from "@mui/material/Badge";
 import Box from "@mui/material/Box";
-import Divider from "@mui/material/Divider";
 import Drawer from "@mui/material/Drawer";
 import IconButton from "@mui/material/IconButton";
 import List from "@mui/material/List";
@@ -42,10 +42,10 @@ export const DRAWER_WIDTH = 232;
 export const COLLAPSED_WIDTH = 64;
 const SIDEBAR_KEY = "charles.sidebar";
 
-/** Daily work on top; everything you set up once, under Settings. */
+/** The menu by purpose: the daily work, what the agents do, then what they work with and how you work. */
 const NAV_GROUPS = [
   {
-    label: null,
+    label: "Work",
     items: [
       { href: "/", label: "Home", icon: HomeOutlined },
       { href: "/sessions", label: "Sessions", icon: TerminalOutlined },
@@ -53,13 +53,18 @@ const NAV_GROUPS = [
     ],
   },
   {
-    // No visible heading (a "Settings" heading over a "Settings" item read twice): a divider sets the group apart.
-    label: "Setup",
+    label: "Automation",
     items: [
-      { href: "/schedule", label: "Schedules", icon: ScheduleOutlined },
       { href: "/agents", label: "Agents", icon: SmartToyOutlined },
       { href: "/prompts", label: "Prompts", icon: NotesOutlined },
-      { href: "/settings", label: "Settings", icon: HubOutlined },
+      { href: "/schedule", label: "Schedules", icon: ScheduleOutlined },
+    ],
+  },
+  {
+    label: "Setup",
+    items: [
+      { href: "/integrations", label: "Integrations", icon: HubOutlined },
+      { href: "/preferences", label: "Preferences", icon: TuneOutlined },
     ],
   },
 ];
@@ -135,10 +140,18 @@ function NavList({
       </Toolbar>
       <List component="nav" aria-label="Main" sx={{ px: 0, py: 1 }}>
         {NAV_GROUPS.map((group) => (
-          <Box component="li" key={group.label ?? "work"} sx={{ listStyle: "none" }}>
-            <Box component="ul" sx={{ p: 0, m: 0, listStyle: "none" }} aria-label={group.label ?? undefined}>
-              {/* Edge to edge like the items: inset, it shrank to a stub in the collapsed column. */}
-              {group.label && <Divider component="li" aria-hidden sx={{ my: 1.5 }} />}
+          <Box component="li" key={group.label} sx={{ listStyle: "none", "& + &": { mt: 1.5 } }}>
+            <Box component="ul" sx={{ p: 0, m: 0, listStyle: "none" }} aria-label={group.label}>
+              {/* The list carries the name; the heading only shows it. Collapsed it fades but keeps its height, so no item moves. */}
+              <Typography
+                component="li"
+                aria-hidden
+                variant="overline"
+                color="text.disabled"
+                sx={{ display: "block", px: ICON_INSET, lineHeight: 2.5, fontWeight: 600, letterSpacing: "0.08em", ...fade(collapsed) }}
+              >
+                {group.label}
+              </Typography>
               {group.items.map(({ href, label, icon: Icon }) => {
                 const active = isActive(pathname, href);
                 const count = counts[href] ?? 0;

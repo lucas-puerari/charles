@@ -208,7 +208,7 @@ class Runner:
         if template is None:
             raise LaunchError(f"Charles cannot start {task.cli!r}")
         if self.clis is not None and task.cli not in self.clis():
-            raise LaunchError(f"{task.cli} is turned off in Charles (Settings, CLIs)")
+            raise LaunchError(f"{task.cli} is turned off in Charles (Integrations, CLIs)")
         if not tmux.available():  # checked at each start: tmux removed while Charles runs
             raise LaunchError(NO_TMUX.format(".".join(map(str, tmux.MIN_VERSION))))
         session_id = str(uuid.uuid4())

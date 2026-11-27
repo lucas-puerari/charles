@@ -133,7 +133,7 @@ describe("StartSessionDialog", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
       requestUrl(input) === "/api/workspace"
         ? new Response(JSON.stringify({ folders: [], repos: [] }), { status: 200 })
-        : new Response(JSON.stringify({ detail: "Set up the workspace in Settings first" }), { status: 400 }),
+        : new Response(JSON.stringify({ detail: "Set up the workspace in Preferences first" }), { status: 400 }),
     );
     renderDialog();
     expect(await screen.findByText(/Choose your workspace folders first/)).toBeInTheDocument();

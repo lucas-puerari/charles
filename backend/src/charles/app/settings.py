@@ -13,7 +13,7 @@ from pydantic_settings import SettingsConfigDict
 if TYPE_CHECKING:
     from charles.integrations.ratelimit import Limit
 
-# The agent CLIs Charles reads sessions of and can start (each can be turned off in Settings, CLIs).
+# The agent CLIs Charles reads sessions of and can start (each can be turned off in Integrations, CLIs).
 AGENT_CLIS = ("claude", "codex", "opencode", "pi")
 
 

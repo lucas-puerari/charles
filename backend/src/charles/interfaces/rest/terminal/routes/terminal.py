@@ -1,4 +1,4 @@
-"""Terminal route: tmux's status, checked now (Settings, System). Charles needs it to run agents."""
+"""Terminal route: tmux's status, checked now (Preferences, Workspace). Charles needs it to run agents."""
 
 from fastapi import APIRouter
 

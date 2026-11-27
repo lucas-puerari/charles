@@ -1,4 +1,4 @@
-"""Git route: git's status, checked now (Settings, Workspace). Runs of a git project need it."""
+"""Git route: git's status, checked now (Preferences, Workspace). Runs of a git project need it."""
 
 from fastapi import APIRouter
 
