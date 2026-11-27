@@ -93,6 +93,16 @@ class TestCrud:
         assert (repository.flushed, uow.committed) == (1, 1)
         assert repository.stored[1].every_minutes == 30
 
+    def test_create_and_update_keep_the_active_hours(self):
+        repository = InMemorySchedules()
+        uow = FakeUnitOfWork(repository)
+        window = {"active_from": "07:00", "active_to": "20:00", "weekdays_only": True}
+        create_schedule(CreateSchedule(agent_id=3, agent_exists=True, every_minutes=30, **window), uow)
+        schedule = repository.stored[1]
+        assert (schedule.active_from, schedule.active_to, schedule.weekdays_only) == ("07:00", "20:00", True)
+        update_schedule(UpdateSchedule(schedule_id=1, agent_id=3, agent_exists=True, every_minutes=30), uow)
+        assert (schedule.active_from, schedule.active_to, schedule.weekdays_only) == (None, None, False)
+
     def test_create_refused_commits_nothing(self):
         repository = InMemorySchedules()
         uow = FakeUnitOfWork(repository)

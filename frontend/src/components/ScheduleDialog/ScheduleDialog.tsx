@@ -20,8 +20,11 @@ import { api, type ScheduleIn, type ScheduleOut } from "@/lib/api";
 import { modelName } from "@/lib/format";
 import { RunScheduleButton } from "@/components/RunScheduleButton";
 import {
+  hoursProblem,
+  sameSchedule,
+  scheduleIn,
+  scheduleLabel,
   timingFromForm,
-  timingLabel,
   timingProblem,
   timingToForm,
   type TimingForm,
@@ -32,7 +35,12 @@ const EMPTY: ScheduleIn = {
   every_minutes: 60,
   daily_at: null,
   enabled: true,
+  active_from: null,
+  active_to: null,
+  weekdays_only: false,
 };
+/** The usual working day, offered when active hours are turned on. */
+const DEFAULT_HOURS = { active_from: "07:00", active_to: "20:00" };
 
 /** One click for the usual timings. */
 const EVERY_PRESETS: {
@@ -48,9 +56,35 @@ const EVERY_PRESETS: {
 ];
 const DAILY_PRESETS = ["08:00", "09:00", "13:00", "18:00"];
 
-function toIn(s: ScheduleOut): ScheduleIn {
-  const { agent_id, every_minutes, daily_at, enabled } = s;
-  return { agent_id, every_minutes, daily_at, enabled };
+/** A setting turned on or off, said in a title and a line under it. */
+function SwitchRow({
+  title,
+  caption,
+  checked,
+  onChange,
+}: {
+  title: string;
+  caption: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <Stack direction="row" spacing={2} alignItems="center">
+      <Box sx={{ flex: 1 }}>
+        <Typography variant="body2" fontWeight={600}>
+          {title}
+        </Typography>
+        <Typography variant="caption" color="text.secondary" component="div">
+          {caption}
+        </Typography>
+      </Box>
+      <Switch
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        slotProps={{ input: { "aria-label": title } }}
+      />
+    </Stack>
+  );
 }
 
 /** Create (no ``schedule``) or edit a schedule. The first run is at its first time, never right away. */
@@ -61,7 +95,7 @@ export function ScheduleDialog({
   schedule: ScheduleOut | null;
   onClose: () => void;
 }) {
-  const initial = schedule ? toIn(schedule) : EMPTY;
+  const initial = schedule ? scheduleIn(schedule) : EMPTY;
   const [form, setForm] = useState<ScheduleIn>(initial);
   const [timing, setTiming] = useState<TimingForm>(timingToForm(initial));
   const queryClient = useQueryClient();
@@ -80,14 +114,19 @@ export function ScheduleDialog({
   const setTime = (patch: Partial<TimingForm>) =>
     setTiming((t) => ({ ...t, ...patch }));
   const problem = timingProblem(timing);
+  const every = timing.mode === "every";
+  // Active hours belong to an interval: a daily time sends none.
+  const hours = every
+    ? hoursProblem(form.active_from, form.active_to)
+    : null;
   const noAgents = agents.data?.length === 0;
   const agent = agents.data?.find((a) => a.id === form.agent_id);
-  const current = { ...form, ...timingFromForm(timing) };
-  const dirty =
-    current.agent_id !== initial.agent_id ||
-    current.enabled !== initial.enabled ||
-    current.every_minutes !== initial.every_minutes ||
-    current.daily_at !== initial.daily_at;
+  const current: ScheduleIn = {
+    ...form,
+    ...timingFromForm(timing),
+    ...(every ? {} : { active_from: null, active_to: null }),
+  };
+  const dirty = !sameSchedule(current, initial);
 
   const sameEvery = (p: (typeof EVERY_PRESETS)[number]) =>
     timing.amount === p.amount && timing.unit === p.unit;
@@ -101,7 +140,7 @@ export function ScheduleDialog({
       }
       onClose={onClose}
       onSubmit={() => save.mutate(current)}
-      canSubmit={form.agent_id > 0 && !problem}
+      canSubmit={form.agent_id > 0 && !problem && !hours}
       submitting={save.isPending}
       dirty={dirty}
       footerStart={schedule && <RunScheduleButton schedule={schedule} variant="button" />}
@@ -113,9 +152,11 @@ export function ScheduleDialog({
             {agent ? (
               <>
                 Runs <strong>{agent.name}</strong>{" "}
-                {problem
+                {problem || hours
                   ? "…"
-                  : timingLabel(current).replace(/^E/, "e").replace(/^D/, "d")}
+                  : scheduleLabel(current)
+                      .replace(/^E/, "e")
+                      .replace(/^D/, "d")}
               </>
             ) : (
               "Pick the agent to run"
@@ -264,6 +305,56 @@ export function ScheduleDialog({
             </Stack>
           </>
         )}
+      </CardSection>
+
+      <CardSection title="Hours and days">
+        {every && (
+          <>
+            <SwitchRow
+              title="Only between set hours"
+              caption="A time outside them waits for the next opening, and the interval restarts from there. Run now ignores them."
+              checked={form.active_from !== null}
+              onChange={(on) =>
+                setForm((f) => ({
+                  ...f,
+                  ...(on ? DEFAULT_HOURS : { active_from: null, active_to: null }),
+                }))
+              }
+            />
+            {form.active_from !== null && (
+              <Stack direction="row" spacing={1.5} alignItems="flex-start">
+                <TextField
+                  label="From"
+                  type="time"
+                  value={form.active_from}
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, active_from: e.target.value }))
+                  }
+                  error={hours !== null}
+                  helperText={hours ?? "Local time of this computer"}
+                  sx={{ flex: 1 }}
+                />
+                <TextField
+                  label="To"
+                  type="time"
+                  value={form.active_to}
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, active_to: e.target.value }))
+                  }
+                  error={hours !== null}
+                  helperText="Not included: the last run starts before it"
+                  sx={{ flex: 1 }}
+                />
+              </Stack>
+            )}
+          </>
+        )}
+        <SwitchRow
+          title="Weekdays only"
+          caption="Saturday and Sunday are skipped: their times move to Monday."
+          checked={form.weekdays_only}
+          onChange={(on) => setForm((f) => ({ ...f, weekdays_only: on }))}
+        />
       </CardSection>
 
       <CardSection title="State">

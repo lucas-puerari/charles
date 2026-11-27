@@ -14,6 +14,9 @@ class ScheduleIn(BaseModel):
     every_minutes: int | None = None
     daily_at: str | None = Field(default=None, max_length=5)
     enabled: bool = True
+    active_from: str | None = Field(default=None, max_length=5)
+    active_to: str | None = Field(default=None, max_length=5)
+    weekdays_only: bool = False
 
 
 class ScheduleOut(BaseModel):
@@ -25,6 +28,9 @@ class ScheduleOut(BaseModel):
     every_minutes: int | None
     daily_at: str | None
     enabled: bool
+    active_from: str | None
+    active_to: str | None
+    weekdays_only: bool
     next_run_at: UtcDatetime
     created_at: UtcDatetime
     updated_at: UtcDatetime

@@ -27,7 +27,7 @@ afterEach(() => {
 
 describe("Schedule page", () => {
   it("pauses a schedule from its row, sending it back whole, and refreshes the list", async () => {
-    const calls = mockSchedulesApi();
+    const calls = mockSchedulesApi(undefined, [{ ...SCHEDULE, weekdays_only: true }]);
     // mockFetch answers at once: hold the save until the test lets it go, to see the switch wait for it.
     let finish: () => void = () => undefined;
     const answer = vi.mocked(globalThis.fetch).getMockImplementation()!;
@@ -42,7 +42,9 @@ describe("Schedule page", () => {
     finish();
     await waitFor(() => expect(switchOf()).toBeEnabled());
     expect(calls.filter((c) => c.method === "PUT")).toEqual([
-      { method: "PUT", url: "/api/schedules/8", body: { agent_id: 3, every_minutes: null, daily_at: "02:00", enabled: false } },
+      { method: "PUT", url: "/api/schedules/8", body: {
+        agent_id: 3, every_minutes: null, daily_at: "02:00", enabled: false, active_from: null, active_to: null, weekdays_only: true,
+      } },
     ]);
     await waitFor(() => expect(calls.filter((c) => c.url === "/api/schedules").length).toBe(listed + 1));
     expect(await screen.findByText("Schedule turned off")).toBeInTheDocument();

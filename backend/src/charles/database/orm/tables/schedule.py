@@ -11,6 +11,7 @@ from sqlalchemy import ForeignKey
 from sqlalchemy import Integer
 from sqlalchemy import String
 from sqlalchemy import Table
+from sqlalchemy import false
 
 from charles.database.orm.registry import metadata
 from charles.database.orm.tables import agent as _agent  # ruff: ignore[unused-import] - schedule.agent_id targets it
@@ -26,4 +27,7 @@ schedule_table = Table(
     Column("next_run_at", DateTime(timezone=True), index=True),
     Column("created_at", DateTime(timezone=True), nullable=False),
     Column("updated_at", DateTime(timezone=True), nullable=False),
+    Column("active_from", String(5)),
+    Column("active_to", String(5)),
+    Column("weekdays_only", Boolean, nullable=False, default=False, server_default=false()),
 )

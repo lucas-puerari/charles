@@ -392,6 +392,11 @@ export interface ScheduleIn {
   every_minutes: number | null;
   daily_at: string | null;
   enabled: boolean;
+  /** Active hours of an interval, ``HH:MM`` local (both or neither; the end is excluded). */
+  active_from: string | null;
+  active_to: string | null;
+  /** Monday to Friday only. */
+  weekdays_only: boolean;
 }
 
 export interface ScheduleOut extends ScheduleIn {

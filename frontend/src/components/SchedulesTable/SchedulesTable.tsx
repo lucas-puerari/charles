@@ -13,7 +13,7 @@ import { RowActions } from "@/ui-kit";
 import type { RunOut, ScheduleOut } from "@/lib/api";
 import { relativeTime, untilTime } from "@/lib/format";
 import { optionsFrom, type FilterDef } from "@/lib/query";
-import { timingLabel } from "@/lib/schedule";
+import { scheduleLabel } from "@/lib/schedule";
 import { sessionsUrl } from "@/lib/urls";
 import { RunScheduleButton } from "@/components/RunScheduleButton";
 
@@ -86,7 +86,7 @@ export function SchedulesTable({
       header: "When",
       nowrap: true,
       sortValue: (s) => s.every_minutes ?? (s.daily_at ? 24 * 60 : null),
-      render: (s) => timingLabel(s),
+      render: (s) => scheduleLabel(s),
     },
     {
       key: "next",
@@ -205,7 +205,7 @@ export function SchedulesTable({
       rows={schedules}
       columns={columns}
       rowKey={(s) => s.id}
-      searchText={(s) => `${s.agent_name} ${timingLabel(s)}`}
+      searchText={(s) => `${s.agent_name} ${scheduleLabel(s)}`}
       searchPlaceholder="Search schedules"
       filters={filters}
       initialSort={{ key: "next", dir: "asc" }}

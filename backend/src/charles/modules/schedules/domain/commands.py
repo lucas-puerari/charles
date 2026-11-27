@@ -1,4 +1,8 @@
-"""Schedules commands. ``agent_exists``: whether the agent is there, read by the caller."""
+"""Schedules commands. ``agent_exists``: whether the agent is there, read by the caller.
+
+``active_from``/``active_to`` (``HH:MM`` local, an interval only) and ``weekdays_only`` keep a schedule to active
+hours and days.
+"""
 
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -17,6 +21,9 @@ class CreateSchedule(Command):
     every_minutes: int | None = None
     daily_at: str | None = None
     enabled: bool = True
+    active_from: str | None = None
+    active_to: str | None = None
+    weekdays_only: bool = False
 
 
 @dataclass(frozen=True)
@@ -29,6 +36,9 @@ class UpdateSchedule(Command):
     every_minutes: int | None = None
     daily_at: str | None = None
     enabled: bool = True
+    active_from: str | None = None
+    active_to: str | None = None
+    weekdays_only: bool = False
 
 
 @dataclass(frozen=True)

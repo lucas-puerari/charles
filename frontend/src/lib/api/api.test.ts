@@ -98,7 +98,15 @@ describe("api endpoints", () => {
     const calls = mockFetch();
     const prompt = { name: "Fix", body: "Fix {{url}}", use_for: "checks_failed" };
     const agent = { name: "Fixer", cli: "claude", prompt_id: 1, model: null, effort: null, allowed_tools: [] };
-    const schedule = { agent_id: 2, every_minutes: 30, daily_at: null, enabled: true };
+    const schedule = {
+      agent_id: 2,
+      every_minutes: 30,
+      daily_at: null,
+      enabled: true,
+      active_from: "07:00",
+      active_to: "20:00",
+      weekdays_only: true,
+    };
     await api.conversation(5);
     await api.conversation(5, 200, 50);
     await api.itemsSeen([3], false);

@@ -11,6 +11,7 @@ import { ConfirmDelete } from "@/ui-kit";
 import { ScheduleDialog } from "@/components/ScheduleDialog";
 import { SchedulesTable } from "@/components/SchedulesTable";
 import { api, type ScheduleOut } from "@/lib/api";
+import { scheduleIn } from "@/lib/schedule";
 
 export default function SchedulePage() {
   const { data, error } = useQuery({ queryKey: ["schedules"], queryFn: api.schedules, refetchInterval: 15_000 });
@@ -21,7 +22,7 @@ export default function SchedulePage() {
   // The API replaces the whole schedule: send it back as it is, with only ``enabled`` changed.
   const toggle = useMutation({
     mutationFn: ({ s, enabled }: { s: ScheduleOut; enabled: boolean }) =>
-      api.updateSchedule(s.id, { agent_id: s.agent_id, every_minutes: s.every_minutes, daily_at: s.daily_at, enabled }),
+      api.updateSchedule(s.id, { ...scheduleIn(s), enabled }),
     meta: { success: (_data, v) => ((v as { enabled: boolean }).enabled ? "Schedule turned on" : "Schedule turned off") },
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["schedules"] }),
   });

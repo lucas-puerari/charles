@@ -10,6 +10,19 @@ import { wrap } from "@/test-utils/render";
 afterEach(() => vi.restoreAllMocks());
 
 describe("SchedulesTable", () => {
+  it("shows the active hours and days next to the timing", () => {
+    const windowed: ScheduleOut = {
+      ...SCHEDULE,
+      every_minutes: 15,
+      daily_at: null,
+      active_from: "07:00",
+      active_to: "20:00",
+      weekdays_only: true,
+    };
+    wrap(<SchedulesTable schedules={[windowed]} onEdit={vi.fn()} onDelete={vi.fn()} onToggle={vi.fn()} />);
+    expect(screen.getByText("Every 15 min · 07:00-20:00 · Mon-Fri")).toBeInTheDocument();
+  });
+
   it("lists schedules with timing, next and last run", () => {
     const now = new Date("2026-11-17T10:00:00Z");
     const onEdit = vi.fn();

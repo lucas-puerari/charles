@@ -43,6 +43,21 @@ class TestApi:
         assert client.delete(f"/api/schedules/{s['id']}").status_code == 404
         assert client.put(f"/api/schedules/{s['id']}", json=body).status_code == 404
 
+    def test_active_hours_round_trip(self, client):
+        agent_id = make_agent(client)
+        body = {"agent_id": agent_id, "every_minutes": 15}
+        plain = client.post("/api/schedules", json=body).json()
+        assert (plain["active_from"], plain["active_to"], plain["weekdays_only"]) == (None, None, False)
+        window = {"active_from": "07:00", "active_to": "20:00", "weekdays_only": True}
+        updated = client.put(f"/api/schedules/{plain['id']}", json=body | window).json()
+        assert (updated["active_from"], updated["active_to"], updated["weekdays_only"]) == ("07:00", "20:00", True)
+        assert client.get("/api/schedules").json()[0]["active_from"] == "07:00"
+        daily = body | window | {"every_minutes": None, "daily_at": "09:00"}
+        refused = client.put(f"/api/schedules/{plain['id']}", json=daily)
+        assert (refused.status_code, refused.json()["detail"]) == (400, "Active hours apply only to an interval")
+        overnight = body | {"active_from": "20:00", "active_to": "07:00"}
+        assert client.post("/api/schedules", json=overnight).status_code == 400
+
     def test_validation(self, client):
         agent_id = make_agent(client)
         body = {"agent_id": agent_id, "every_minutes": 30}

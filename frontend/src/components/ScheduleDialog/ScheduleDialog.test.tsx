@@ -29,13 +29,21 @@ describe("ScheduleDialog", () => {
     fireEvent.mouseDown(screen.getByRole("combobox", { name: /Unit/ }));
     fireEvent.click(await screen.findByRole("option", { name: "hours" }));
     typeIn(/^Interval/, "2");
-    fireEvent.click(screen.getByRole("switch"));
+    fireEvent.click(screen.getByRole("switch", { name: "Active" }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(sent[0]).toEqual({
       method: "POST",
       url: "/api/schedules",
-      body: { agent_id: 3, every_minutes: 120, daily_at: null, enabled: false },
+      body: {
+        agent_id: 3,
+        every_minutes: 120,
+        daily_at: null,
+        enabled: false,
+        active_from: null,
+        active_to: null,
+        weekdays_only: false,
+      },
     });
   });
 
@@ -61,6 +69,52 @@ describe("ScheduleDialog", () => {
     expect(
       await screen.findByText(/Create an agent first/),
     ).toBeInTheDocument();
+  });
+
+  it("keeps an interval to active hours on weekdays", async () => {
+    const sent = mockAgentsApi();
+    const onClose = vi.fn();
+    wrap(<ScheduleDialog schedule={null} onClose={onClose} />);
+    fireEvent.mouseDown(await screen.findByRole("combobox", { name: /Agent/ }));
+    fireEvent.click(await screen.findByRole("option", { name: "Nightly" }));
+    fireEvent.click(screen.getByRole("button", { name: "15 min" }));
+    expect(screen.queryByLabelText(/^From/)).toBeNull();
+    fireEvent.click(screen.getByRole("switch", { name: "Only between set hours" }));
+    expect(screen.getByLabelText(/^From/)).toHaveValue("07:00");
+    typeIn(/^To/, "06:00");
+    expect(screen.getByText("The start comes before the end, on the same day")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(screen.getByText(/^Runs/)).toHaveTextContent("Runs Nightly …");
+    typeIn(/^From/, "08:00");
+    typeIn(/^To/, "19:00");
+    fireEvent.click(screen.getByRole("switch", { name: "Weekdays only" }));
+    expect(screen.getByText(/every 15 min · 08:00-19:00 · Mon-Fri/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(sent[0]?.body).toMatchObject({ every_minutes: 15, active_from: "08:00", active_to: "19:00", weekdays_only: true });
+  });
+
+  it("drops the active hours of a schedule turned daily, and can turn them off", async () => {
+    const sent = mockAgentsApi();
+    const onClose = vi.fn();
+    const windowed = { ...SCHEDULE, every_minutes: 30, daily_at: null, active_from: "07:00", active_to: "20:00" };
+    wrap(<ScheduleDialog schedule={windowed} onClose={onClose} />);
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled(); // nothing changed yet
+    fireEvent.click(screen.getByRole("switch", { name: "Only between set hours" }));
+    expect(screen.queryByLabelText(/^From/)).toBeNull();
+    fireEvent.click(screen.getByRole("switch", { name: "Only between set hours" }));
+    fireEvent.click(screen.getByRole("button", { name: "Once a day" }));
+    expect(screen.queryByRole("switch", { name: "Only between set hours" })).toBeNull();
+    fireEvent.click(screen.getByRole("switch", { name: "Weekdays only" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(sent[0]?.body).toMatchObject({
+      every_minutes: null,
+      daily_at: "09:00",
+      active_from: null,
+      active_to: null,
+      weekdays_only: true,
+    });
   });
 
   it("switches between interval and daily time", async () => {

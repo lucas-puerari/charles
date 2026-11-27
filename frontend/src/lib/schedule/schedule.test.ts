@@ -1,5 +1,15 @@
 import { untilTime } from "@/lib/format";
-import { timingFromForm, timingLabel, timingProblem, timingToForm } from "./schedule";
+import { SCHEDULE } from "@/test-utils/agents";
+import {
+  hoursProblem,
+  sameSchedule,
+  scheduleIn,
+  scheduleLabel,
+  timingFromForm,
+  timingLabel,
+  timingProblem,
+  timingToForm,
+} from "./schedule";
 
 describe("schedule timing", () => {
   it("round-trips between the API and the form", () => {
@@ -28,6 +38,40 @@ describe("schedule timing", () => {
     expect(timingLabel({ every_minutes: 120, daily_at: null })).toBe("Every 2 h");
     expect(timingLabel({ every_minutes: null, daily_at: "09:00" })).toBe("Daily at 09:00");
     expect(timingLabel({ every_minutes: null, daily_at: null })).toBe("Every 0 h"); // no timing at all
+  });
+
+  it("active hours: both or neither, in order on the same day", () => {
+    expect(hoursProblem(null, null)).toBeNull();
+    expect(hoursProblem("07:00", "20:00")).toBeNull();
+    expect(hoursProblem("07:00", null)).toMatch(/HH:MM/);
+    expect(hoursProblem(null, "20:00")).toMatch(/HH:MM/);
+    expect(hoursProblem("07:00", "")).toMatch(/HH:MM/);
+    expect(hoursProblem("20:00", "07:00")).toMatch(/before the end/);
+    expect(hoursProblem("07:00", "07:00")).toMatch(/before the end/);
+  });
+
+  it("labels the active hours and days next to the timing", () => {
+    const hours = { active_from: "07:00", active_to: "20:00", weekdays_only: true };
+    expect(scheduleLabel({ every_minutes: 15, daily_at: null, ...hours })).toBe("Every 15 min · 07:00-20:00 · Mon-Fri");
+    expect(scheduleLabel({ every_minutes: null, daily_at: "09:00", ...hours })).toBe("Daily at 09:00 · Mon-Fri");
+    expect(scheduleLabel({ every_minutes: 60, daily_at: null, active_from: null, active_to: null, weekdays_only: false })).toBe(
+      "Every 1 h",
+    );
+  });
+
+  it("sends a schedule back whole, and tells whether it changed", () => {
+    const back = scheduleIn({ ...SCHEDULE, weekdays_only: true });
+    expect(back).toEqual({
+      agent_id: 3,
+      every_minutes: null,
+      daily_at: "02:00",
+      enabled: true,
+      active_from: null,
+      active_to: null,
+      weekdays_only: true,
+    });
+    expect(sameSchedule(back, { ...back })).toBe(true);
+    expect(sameSchedule(back, { ...back, weekdays_only: false })).toBe(false);
   });
 
   it("time until the next run", () => {

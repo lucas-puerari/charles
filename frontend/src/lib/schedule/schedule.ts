@@ -13,6 +13,9 @@ export interface TimingForm {
 }
 
 type Timing = Pick<ScheduleIn, "every_minutes" | "daily_at">;
+type Hours = Pick<ScheduleIn, "active_from" | "active_to" | "weekdays_only">;
+
+const HH_MM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export const MIN_EVERY_MINUTES = 5;
 export const MAX_EVERY_MINUTES = 7 * 24 * 60;
@@ -35,7 +38,7 @@ export function timingFromForm(f: TimingForm): Timing {
 
 /** Why the timing cannot be saved, or null when it is fine. */
 export function timingProblem(f: TimingForm): string | null {
-  if (f.mode === "daily") return /^([01]\d|2[0-3]):[0-5]\d$/.test(f.dailyAt) ? null : "A time of day, HH:MM";
+  if (f.mode === "daily") return HH_MM.test(f.dailyAt) ? null : "A time of day, HH:MM";
   const minutes = everyMinutes(f);
   if (!Number.isFinite(minutes) || minutes < MIN_EVERY_MINUTES || minutes > MAX_EVERY_MINUTES) {
     return "Between 5 minutes and 7 days";
@@ -48,4 +51,31 @@ export function timingLabel(t: Timing): string {
   if (t.daily_at) return `Daily at ${t.daily_at}`;
   const minutes = t.every_minutes ?? 0;
   return minutes % 60 === 0 ? `Every ${minutes / 60} h` : `Every ${minutes} min`;
+}
+
+/** Why the active hours cannot be saved, or null when they are fine (or not set). */
+export function hoursProblem(from: string | null, to: string | null): string | null {
+  if (from === null && to === null) return null;
+  const start = from ?? "";
+  const end = to ?? "";
+  if (!HH_MM.test(start) || !HH_MM.test(end)) return "Two times of day, HH:MM";
+  return start < end ? null : "The start comes before the end, on the same day";
+}
+
+/** The timing, then its active hours and days: "Every 15 min · 07:00-20:00 · Mon-Fri". */
+export function scheduleLabel(t: Timing & Hours): string {
+  const parts = [timingLabel(t)];
+  if (t.every_minutes && t.active_from && t.active_to) parts.push(`${t.active_from}-${t.active_to}`);
+  if (t.weekdays_only) parts.push("Mon-Fri");
+  return parts.join(" · ");
+}
+
+/** What the API takes back from a schedule: a save replaces the whole of it. */
+export function scheduleIn(s: ScheduleIn): ScheduleIn {
+  const { agent_id, every_minutes, daily_at, enabled, active_from, active_to, weekdays_only } = s;
+  return { agent_id, every_minutes, daily_at, enabled, active_from, active_to, weekdays_only };
+}
+
+export function sameSchedule(a: ScheduleIn, b: ScheduleIn): boolean {
+  return JSON.stringify(scheduleIn(a)) === JSON.stringify(scheduleIn(b));
 }

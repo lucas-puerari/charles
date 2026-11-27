@@ -3,11 +3,15 @@
 The live loop checks them: when ``next_run_at`` is due, a run is queued unless the schedule still
 has one queued or running (that time is skipped, never made up later). The run starts in the first
 workspace folder and the agent is told it may work in the git repositories of every folder.
+
+An interval may be kept to active hours (``active_from`` to ``active_to``, local) and any schedule to weekdays:
+a time outside them moves to the next opening.
 """
 
 from dataclasses import dataclass
 from dataclasses import field
 from datetime import UTC
+from datetime import date
 from datetime import datetime
 from datetime import time
 from datetime import timedelta
@@ -25,25 +29,46 @@ log = logging.getLogger(__name__)
 
 MIN_EVERY_MINUTES = 5
 MAX_EVERY_MINUTES = 7 * 24 * 60
+SATURDAY = 5
 _DAILY = re.compile(r"(?P<h>\d{2}):(?P<m>\d{2})")
+
+
+def _parse_time(value: str, what: str) -> time:
+    """``HH:MM`` (24h) to a time of day; ``what`` names it in the error."""
+    match = _DAILY.fullmatch(value)
+    if match is None or int(match["h"]) > 23 or int(match["m"]) > 59:  # ruff: ignore[magic-value-comparison]
+        raise DomainValidationError(f"{what} must be HH:MM (24h), got {value!r}")
+    return time(int(match["h"]), int(match["m"]))
 
 
 def parse_daily(value: str) -> time:
     """``HH:MM`` (24h) to a time of day."""
-    match = _DAILY.fullmatch(value)
-    if match is None or int(match["h"]) > 23 or int(match["m"]) > 59:  # ruff: ignore[magic-value-comparison]
-        raise DomainValidationError(f"Daily time must be HH:MM (24h), got {value!r}")
-    return time(int(match["h"]), int(match["m"]))
+    return _parse_time(value, "Daily time")
 
 
-def validate(every_minutes: int | None, daily_at: str | None) -> None:
-    """Exactly one kind of timing, within bounds."""
+def validate(
+    every_minutes: int | None, daily_at: str | None, active_from: str | None = None, active_to: str | None = None
+) -> None:
+    """Exactly one kind of timing, within bounds; active hours only for an interval, both bounds, in order."""
     if (every_minutes is None) == (daily_at is None):
         raise DomainValidationError("Choose either an interval or a daily time")
     if every_minutes is not None and not MIN_EVERY_MINUTES <= every_minutes <= MAX_EVERY_MINUTES:
         raise DomainValidationError(f"The interval must be between {MIN_EVERY_MINUTES} minutes and 7 days")
     if daily_at is not None:
         parse_daily(daily_at)
+    if active_from is None and active_to is None:
+        return
+    if daily_at is not None:
+        raise DomainValidationError("Active hours apply only to an interval")
+    if active_from is None or active_to is None:
+        raise DomainValidationError("Active hours need both a start and an end")
+    if _parse_time(active_from, "Start of active hours") >= _parse_time(active_to, "End of active hours"):
+        raise DomainValidationError("Active hours must start before they end, on the same day")
+
+
+def _local(day: date, at: time) -> datetime:
+    """A local wall-clock time on ``day``, in UTC (naive local -> aware)."""
+    return datetime.combine(day, at).astimezone(UTC)
 
 
 def workspace_prompt(prompt: str, folders: list[str]) -> str:
@@ -70,7 +95,9 @@ class AgentRun:
 class Schedule(BaseAggregateRoot):
     """An agent run across the workspace at set times.
 
-    Every ``every_minutes``, or daily at ``daily_at`` (``HH:MM`` local). ``enabled`` pauses it.
+    Every ``every_minutes``, or daily at ``daily_at`` (``HH:MM`` local). ``enabled`` pauses it. An interval runs only
+    from ``active_from`` to ``active_to`` (``HH:MM`` local, the end excluded) when they are set, and any schedule only
+    Monday to Friday with ``weekdays_only``.
     """
 
     id: int | None
@@ -85,12 +112,16 @@ class Schedule(BaseAggregateRoot):
         daily_at: str | None = None,
         enabled: bool = True,
         next_run_at: datetime | None = None,
+        active_from: str | None = None,
+        active_to: str | None = None,
+        weekdays_only: bool = False,
     ) -> None:
         """A schedule as stored; use :meth:`create` for input to validate."""
         super().__init__()
         self.id = None
         self.agent_id = agent_id
         self.every_minutes, self.daily_at, self.enabled = every_minutes, daily_at, enabled
+        self.active_from, self.active_to, self.weekdays_only = active_from, active_to, weekdays_only
         self.next_run_at = next_run_at
         self.created_at, self.updated_at = created_at, updated_at
 
@@ -104,6 +135,9 @@ class Schedule(BaseAggregateRoot):
         enabled: bool,
         at: datetime,
         agent_exists: bool,
+        active_from: str | None = None,
+        active_to: str | None = None,
+        weekdays_only: bool = False,
     ) -> "Schedule":
         """A new schedule; its first run is at its first time, not now."""
         schedule = cls(agent_id=agent_id, created_at=at, updated_at=at)
@@ -114,6 +148,9 @@ class Schedule(BaseAggregateRoot):
             enabled=enabled,
             at=at,
             agent_exists=agent_exists,
+            active_from=active_from,
+            active_to=active_to,
+            weekdays_only=weekdays_only,
         )
         return schedule
 
@@ -126,6 +163,9 @@ class Schedule(BaseAggregateRoot):
         enabled: bool,
         at: datetime,
         agent_exists: bool,
+        active_from: str | None = None,
+        active_to: str | None = None,
+        weekdays_only: bool = False,
     ) -> None:
         """Replace the definition; the timing restarts from ``at`` (nothing runs right away).
 
@@ -133,29 +173,52 @@ class Schedule(BaseAggregateRoot):
         """
         if not agent_exists:
             raise NotFoundError("Agent not found")
-        validate(every_minutes, daily_at)
+        validate(every_minutes, daily_at, active_from, active_to)
         self.agent_id, self.every_minutes, self.daily_at, self.enabled = agent_id, every_minutes, daily_at, enabled
+        self.active_from, self.active_to, self.weekdays_only = active_from, active_to, weekdays_only
         self.updated_at = at
         self.next_run_at = self.next_run(at)
 
     def next_run(self, after: datetime, anchor: datetime | None = None) -> datetime | None:
-        """First time strictly after ``after``; ``None`` while paused.
+        """First allowed time strictly after ``after``; ``None`` while paused.
 
-        Intervals keep their rhythm from ``anchor`` (the time that just fired): missed times are skipped.
-        Daily times are local wall-clock times, so they follow daylight saving changes.
+        Intervals keep their rhythm from ``anchor`` (the time that just fired): missed times are skipped. One outside
+        the active hours or days moves to their next opening, and the rhythm restarts from there.
+        Daily times are local wall-clock times, so they follow daylight saving changes; one on a weekend moves to
+        Monday when only weekdays are allowed.
         """
         if not self.enabled:
             return None
         if self.every_minutes:
             step = timedelta(minutes=self.every_minutes)
             start = anchor or after
-            return start + step * ((after - start) // step + 1)
+            return self._within_active_hours(start + step * ((after - start) // step + 1))
         at = parse_daily(self.daily_at or "")
-        today = after.astimezone().date()
-        candidate = datetime.combine(today, at).astimezone(UTC)  # naive local -> aware
-        if candidate <= after:
-            candidate = datetime.combine(today + timedelta(days=1), at).astimezone(UTC)
-        return candidate
+        day = after.astimezone().date()
+        if _local(day, at) <= after:
+            day += timedelta(days=1)
+        return _local(self._allowed_day(day), at)
+
+    def _allowed_day(self, day: date) -> date:
+        """``day``, or the Monday after it when only weekdays are allowed and it is a weekend."""
+        while self.weekdays_only and day.weekday() >= SATURDAY:
+            day += timedelta(days=1)
+        return day
+
+    def _hours_on(self, day: date) -> tuple[datetime, datetime]:
+        """When the active hours of ``day`` open and close (the whole day without them)."""
+        if self.active_from is None or self.active_to is None:
+            return _local(day, time()), _local(day + timedelta(days=1), time())
+        opening, closing = _parse_time(self.active_from, "Active hours"), _parse_time(self.active_to, "Active hours")
+        return _local(day, opening), _local(day, closing)
+
+    def _within_active_hours(self, candidate: datetime) -> datetime:
+        """``candidate`` if its day and hour are allowed, else the next opening of the active hours."""
+        day = self._allowed_day(candidate.astimezone().date())
+        opening, closing = self._hours_on(day)
+        if candidate >= closing:  # after today's hours: the next allowed day's
+            opening, _ = self._hours_on(self._allowed_day(day + timedelta(days=1)))
+        return max(candidate, opening)
 
     def fire(
         self,

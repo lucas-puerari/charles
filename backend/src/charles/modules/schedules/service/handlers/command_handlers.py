@@ -26,6 +26,9 @@ def create_schedule(cmd: CreateSchedule, schedules_uow: SchedulesUnitOfWork) -> 
             enabled=cmd.enabled,
             at=now(),
             agent_exists=cmd.agent_exists,
+            active_from=cmd.active_from,
+            active_to=cmd.active_to,
+            weekdays_only=cmd.weekdays_only,
         )
         repository.add(schedule)
         repository.flush()
@@ -45,6 +48,9 @@ def update_schedule(cmd: UpdateSchedule, schedules_uow: SchedulesUnitOfWork) -> 
             enabled=cmd.enabled,
             at=now(),
             agent_exists=cmd.agent_exists,
+            active_from=cmd.active_from,
+            active_to=cmd.active_to,
+            weekdays_only=cmd.weekdays_only,
         )
         schedules_uow.commit()
 

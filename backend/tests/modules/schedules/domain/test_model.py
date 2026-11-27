@@ -29,6 +29,11 @@ AGENT = AgentRun(
 )
 
 
+def local(day: int, hour: int, minute: int = 0) -> datetime:
+    """A local wall-clock time in February 2026 (2 Feb is a Monday; no daylight saving change), in UTC."""
+    return datetime(2026, 2, day, hour, minute).astimezone(UTC)
+
+
 def fire(schedule: Schedule, *, busy=False, agent=AGENT, folders=("/a", "/b"), docs=None) -> bool:
     return schedule.fire(busy=busy, agent=agent, workspace_folders=folders, docs_page=docs)
 
@@ -74,6 +79,80 @@ class TestTiming:
 
     def test_paused(self):
         assert stored(enabled=False).next_run(T0) is None
+
+
+class TestActiveHours:
+    def test_validate(self):
+        schedules.validate(60, None, "07:00", "20:00")
+        with pytest.raises(DomainValidationError, match="only to an interval"):
+            schedules.validate(None, "09:00", "07:00", "20:00")
+        for half in (("07:00", None), (None, "20:00")):
+            with pytest.raises(DomainValidationError, match="both"):
+                schedules.validate(60, None, *half)
+        for wrong_order in (("20:00", "07:00"), ("07:00", "07:00")):  # no overnight window
+            with pytest.raises(DomainValidationError, match="start before"):
+                schedules.validate(60, None, *wrong_order)
+        with pytest.raises(DomainValidationError, match="Start of active hours must be HH:MM"):
+            schedules.validate(60, None, "7:00", "20:00")
+        with pytest.raises(DomainValidationError, match="End of active hours must be HH:MM"):
+            schedules.validate(60, None, "07:00", "24:00")
+
+    def test_a_time_inside_the_window_stays_and_its_start_is_inside(self):
+        s = stored(every_minutes=15, active_from="07:00", active_to="20:00")
+        assert s.next_run(local(2, 19, 30)) == local(2, 19, 45)
+        assert s.next_run(local(2, 6, 45)) == local(2, 7, 0)
+
+    def test_its_end_is_closed_so_the_time_moves_to_the_next_opening(self):
+        s = stored(every_minutes=15, active_from="07:00", active_to="20:00")
+        assert s.next_run(local(2, 19, 45)) == local(3, 7, 0)
+        assert s.next_run(local(3, 2, 0), anchor=local(2, 19, 45)) == local(3, 7, 0)
+
+    def test_the_rhythm_restarts_when_the_window_opens(self):
+        s = stored(every_minutes=25, active_from="07:00", active_to="20:00", next_run_at=local(2, 19, 40))
+        s.advance(local(2, 19, 40))
+        assert s.next_run_at == local(3, 7, 0)
+        s.advance(local(3, 7, 1))
+        assert s.next_run_at == local(3, 7, 25)
+
+    def test_an_interval_skips_the_weekend(self):
+        s = stored(every_minutes=15, active_from="07:00", active_to="20:00", weekdays_only=True)
+        assert s.next_run(local(6, 19, 45)) == local(9, 7, 0)  # Friday evening: Monday morning
+        assert s.next_run(local(7, 10, 0)) == local(9, 7, 0)
+        whole_days = stored(every_minutes=60, weekdays_only=True)
+        assert whole_days.next_run(local(6, 23, 30)) == local(9, 0, 0)
+        assert whole_days.next_run(local(5, 10, 0)) == local(5, 11, 0)
+
+    def test_a_daily_time_skips_the_weekend_at_the_same_time(self):
+        s = stored(every_minutes=None, daily_at="09:30", weekdays_only=True)
+        assert s.next_run(local(6, 9, 0)) == local(6, 9, 30)
+        assert s.next_run(local(6, 10, 0)) == local(9, 9, 30)
+        assert stored(every_minutes=None, daily_at="09:30").next_run(local(6, 10, 0)) == local(7, 9, 30)
+
+    def test_define_keeps_them_and_refuses_a_window_on_a_daily_time(self):
+        s = Schedule.create(
+            agent_id=3,
+            every_minutes=15,
+            daily_at=None,
+            enabled=True,
+            at=local(2, 20, 0),
+            agent_exists=True,
+            active_from="07:00",
+            active_to="20:00",
+            weekdays_only=True,
+        )
+        assert (s.active_from, s.active_to, s.weekdays_only, s.next_run_at) == ("07:00", "20:00", True, local(3, 7, 0))
+        with pytest.raises(DomainValidationError, match="only to an interval"):
+            s.define(
+                agent_id=3,
+                every_minutes=None,
+                daily_at="09:00",
+                enabled=True,
+                at=T0,
+                agent_exists=True,
+                active_from="07:00",
+                active_to="20:00",
+            )
+        assert s.every_minutes == 15
 
 
 class TestDefine:
