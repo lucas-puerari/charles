@@ -27,7 +27,8 @@ import Typography from "@mui/material/Typography";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useContext, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 import { ProviderStatus } from "@/components/ProviderStatus";
 import { api } from "@/lib/api";
@@ -288,6 +289,39 @@ function useSidebarCollapsed(): [boolean, () => void] {
   return [collapsed, toggle];
 }
 
+// The Shell's title row, where a page's actions go; undefined outside a Shell (a page rendered alone, in tests).
+const PageActionsSlot = createContext<HTMLElement | null | undefined>(undefined);
+
+/** Controls a page puts on its title row, right-aligned. Outside a Shell they render in place. */
+export function PageActions({ children }: { children: ReactNode }) {
+  const slot = useContext(PageActionsSlot);
+  if (slot === undefined) return children;
+  return slot ? createPortal(children, slot) : null;
+}
+
+/** The page title, its status and actions, then the page. Holds the actions slot so filling it re-renders only this. */
+function TitledPage({ title, status, onOpenMenu, children }: { title: string; status: ReactNode; onOpenMenu: () => void; children: ReactNode }) {
+  const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
+  return (
+    <Box>
+      {/* The page title sits in the page itself, with no bar around it. */}
+      {/* Flex gap, not margins: the menu button is hidden on desktop and must not push the title right. */}
+      <Stack direction="row" alignItems="center" spacing={1} useFlexGap sx={{ mb: 3 }}>
+        <IconButton edge="start" aria-label="Open menu" onClick={onOpenMenu} sx={{ display: { md: "none" } }}>
+          <MenuIcon />
+        </IconButton>
+        <Typography variant="h5" component="h1" fontWeight={600}>
+          {title}
+        </Typography>
+        {status}
+        {/* Hidden while empty: its auto margin would split the row's free space with the status's, centring it. */}
+        <Box ref={setActionsSlot} sx={{ ml: "auto", display: "flex", alignItems: "center", gap: 1, "&:empty": { display: "none" } }} />
+      </Stack>
+      <PageActionsSlot.Provider value={actionsSlot}>{children}</PageActionsSlot.Provider>
+    </Box>
+  );
+}
+
 export function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -331,20 +365,9 @@ export function Shell({ children }: { children: ReactNode }) {
 
       <Box component="main" sx={{ flexGrow: 1, minWidth: 0, px: { xs: 2, md: 4 }, py: 3 }}>
         {/* Pages use the whole width next to the menu: tables fill it, card grids add columns. */}
-        <Box>
-          {/* The page title sits in the page itself, with no bar around it. */}
-          {/* Flex gap, not margins: the menu button is hidden on desktop and must not push the title right. */}
-          <Stack direction="row" alignItems="center" spacing={1} useFlexGap sx={{ mb: 3 }}>
-            <IconButton edge="start" aria-label="Open menu" onClick={() => setMobileOpen(true)} sx={{ display: { md: "none" } }}>
-              <MenuIcon />
-            </IconButton>
-            <Typography variant="h5" component="h1" fontWeight={600}>
-              {current?.label ?? "Charles"}
-            </Typography>
-            {current?.href === "/" && <ProviderStatus />}
-          </Stack>
+        <TitledPage title={current?.label ?? "Charles"} status={current?.href === "/" && <ProviderStatus />} onOpenMenu={() => setMobileOpen(true)}>
           {children}
-        </Box>
+        </TitledPage>
       </Box>
     </Box>
   );

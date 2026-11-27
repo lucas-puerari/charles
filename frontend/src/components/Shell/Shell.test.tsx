@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { renderToString } from "react-dom/server";
 
 import { Providers } from "@/components/Providers";
-import { Shell, isActive } from "@/components/Shell";
+import { PageActions, Shell, isActive } from "@/components/Shell";
 import { mockFetch, requestUrl } from "@/test-utils/fetch";
 import { proposal } from "@/test-utils/proposals";
 
@@ -149,6 +149,28 @@ describe("Shell", () => {
     );
     expect(html).toContain("Collapse menu"); // not "Expand menu": the server never reads the browser's choice
     localStorage.clear();
+  });
+
+  it("puts a page's actions on the title row, and in place outside a Shell", async () => {
+    mockFetch(() => ({ items: [], sessions: [] }));
+    render(
+      <Providers>
+        <Shell>
+          <PageActions>
+            <button type="button">Act</button>
+          </PageActions>
+        </Shell>
+      </Providers>,
+    );
+    const row = screen.getByRole("heading", { name: "Sessions" }).parentElement!;
+    expect(await within(row).findByRole("button", { name: "Act" })).toBeInTheDocument();
+
+    render(
+      <PageActions>
+        <button type="button">Alone</button>
+      </PageActions>,
+    );
+    expect(screen.getByRole("button", { name: "Alone" })).toBeInTheDocument();
   });
 
   it("matches routes", () => {
