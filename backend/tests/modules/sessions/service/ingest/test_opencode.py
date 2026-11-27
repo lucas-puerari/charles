@@ -19,11 +19,14 @@ CREATE TABLE session (
 DAY_MS = 1_794_000_000_000
 MESSAGES = "CREATE TABLE IF NOT EXISTS message (id TEXT, session_id TEXT, time_created INTEGER, time_updated INTEGER, data TEXT)"
 
+PARTS = "CREATE TABLE IF NOT EXISTS part (id TEXT, message_id TEXT, session_id TEXT, time_created INTEGER, data TEXT)"
+
 
 def make_db(path, rows):
     conn = sqlite3.connect(path)
     conn.execute(SCHEMA)
     conn.execute(MESSAGES)
+    conn.execute(PARTS)
     conn.executemany("INSERT INTO session VALUES (?,?,?,?,?,?,?,?,?,?,?)", rows)
     conn.commit()
     conn.close()
@@ -182,6 +185,20 @@ def test_live_sessions_follow_running_processes(database, tmp_path, monkeypatch)
     add_messages_more.commit()
     add_messages_more.close()
     assert opencode.scan_live(path, bootstrap(database), {51: "/work/proj"}) == 1  # a new prompt: working again
+    asking = sqlite3.connect(path)
+    asking.executemany(
+        "INSERT INTO part VALUES (?, 'm3', 'new', 5, ?)",
+        [
+            ("p1", '{"type": "tool", "tool": "question", "state": {"status": "completed"}}'),
+            ("p2", "not json"),
+            ("p3", '{"type": "tool", "tool": "question", "state": {"status": "running"}}'),
+        ],
+    )
+    asking.commit()
+    asking.close()
+    assert opencode.scan_live(path, bootstrap(database), {51: "/work/proj"}) == 1
+    with database.session() as db:
+        assert db.scalar(select(AgentSession)).status == "waiting"  # a question still without its answer
     assert opencode.scan_live(path, bootstrap(database), {}) == 1  # the process ended
     with database.session() as db:
         assert not db.scalar(select(AgentSession)).online

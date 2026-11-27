@@ -5,7 +5,8 @@ updated since the last pass and books the increase on the day of the update.
 The database is opened with ``mode=ro`` and never copied.
 
 opencode keeps no registry of running sessions: a session is online while an ``opencode`` process runs
-in its directory and it is the most recently updated session there. Its status comes from its last
+in its directory and it is the most recently updated session there. A question still without its answer is your
+turn (waiting); otherwise its status comes from its last
 message (a prompt or an unfinished answer: working; a finished answer: your turn).
 """
 
@@ -127,6 +128,14 @@ def scan(database: Database, db_path: Path, bus: MessageBus) -> int:
 
 _RECENT_IN_DIR = "SELECT id FROM session WHERE directory = ? ORDER BY time_updated DESC LIMIT ?"
 _LAST_MESSAGE = "SELECT data FROM message WHERE session_id = ? ORDER BY time_created DESC LIMIT 1"
+# A question to the user (opencode's question tool) still without its answer: the session waits for you.
+_ASKING = """
+SELECT 1 FROM part
+WHERE session_id = ?
+  AND CASE WHEN json_valid(data) THEN json_extract(data, '$.tool') END = 'question'
+  AND CASE WHEN json_valid(data) THEN json_extract(data, '$.state.status') END IN ('pending', 'running')
+LIMIT 1
+"""
 
 
 def message_status(data: str | None) -> str | None:
@@ -157,7 +166,8 @@ def live_sessions(db_path: Path, processes: dict[int, str]) -> dict[str, Live]:
             ids = [r[0] for r in conn.execute(_RECENT_IN_DIR, (cwd, len(pids)))]
             for sid, pid in zip(ids, pids, strict=False):
                 last = conn.execute(_LAST_MESSAGE, (sid,)).fetchone()
-                live[sid] = Live(pid, message_status(last[0] if last else None))
+                asking = conn.execute(_ASKING, (sid,)).fetchone() is not None
+                live[sid] = Live(pid, "waiting" if asking else message_status(last[0] if last else None))
         return live
     finally:
         conn.close()
