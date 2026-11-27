@@ -13,6 +13,7 @@ from charles.app.schedules import run_due_schedules
 from charles.app.settings import Settings
 from charles.app.sync import refresh_stale_status
 from charles.app.sync import sync_due
+from charles.core.clock import now
 from charles.database.engine import Database
 from charles.integrations.agent_cli import context
 from charles.integrations.base import Detector
@@ -20,6 +21,7 @@ from charles.integrations.base import Factory
 from charles.integrations.tmux import client as tmux
 from charles.modules.proposals.domain.commands import SettleProposals
 from charles.modules.sessions.domain.commands import MarkLive
+from charles.modules.sessions.service import upkeep
 from charles.modules.sessions.service.ingest import claude_code
 from charles.modules.sessions.service.ingest import claude_registry
 from charles.modules.sessions.service.ingest import codex
@@ -122,6 +124,9 @@ class Worker:
             "pi": lambda: pi.scan(self.database, self.settings.pi_dir, bus),
             "codex": lambda: codex.scan(self.database, self.settings.codex_dir, bus, prices),
         }
+        # Before the scans: the backfill copies what they read before the archive existed.
+        retention = self.settings.transcript_retention_days
+        _each("transcripts", lambda: upkeep.step(self.database, bus, enabled, retention, now()))
         for cli, scan in scans.items():
             if cli in enabled:
                 _each(cli, scan)

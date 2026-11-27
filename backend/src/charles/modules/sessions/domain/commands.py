@@ -66,6 +66,30 @@ class ArchiveSnapshot(Command):
 
 
 @dataclass(frozen=True)
+class BackfillTranscript(Command):
+    """Archive the opening bytes of a session's source, read before Charles archived transcripts."""
+
+    session_id: int
+    chunk: TranscriptChunk = field(repr=False)
+
+
+@dataclass(frozen=True)
+class CompactTranscript(Command):
+    """Replace the chunks of a session's archive starting at ``starts`` with ``chunks``: the same bytes, fewer rows."""
+
+    session_id: int
+    starts: tuple[int, ...]
+    chunks: tuple[TranscriptChunk, ...] = field(repr=False)
+
+
+@dataclass(frozen=True)
+class ForgetTranscripts(Command):
+    """Drop the archived transcripts of these sessions (past the retention). Returns how many."""
+
+    session_ids: tuple[int, ...]
+
+
+@dataclass(frozen=True)
 class MarkLive(Command):
     """The sessions of ``cli`` whose process runs now: online; every other online session of ``cli``: offline."""
 

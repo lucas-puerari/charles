@@ -12,7 +12,10 @@ from charles.integrations.tmux import client as tmux
 from charles.modules.sessions.domain.commands import ApplySessionDelta
 from charles.modules.sessions.domain.commands import ApplySessionTotals
 from charles.modules.sessions.domain.commands import ArchiveSnapshot
+from charles.modules.sessions.domain.commands import BackfillTranscript
 from charles.modules.sessions.domain.commands import CloseSessionTerminal
+from charles.modules.sessions.domain.commands import CompactTranscript
+from charles.modules.sessions.domain.commands import ForgetTranscripts
 from charles.modules.sessions.domain.commands import MarkLive
 from charles.modules.sessions.domain.commands import SendSessionInput
 from charles.modules.sessions.domain.model import NOT_RUNNING
@@ -74,6 +77,46 @@ def archive_snapshot(cmd: ArchiveSnapshot, sessions_uow: SessionsUnitOfWork) -> 
         repository.clear_transcript(session)
         repository.add_transcript(session, [] if cmd.chunk is None else [cmd.chunk], version=cmd.version)
         sessions_uow.commit()
+
+
+def _session(repository: SessionRepository, session_id: int) -> AgentSession:
+    session = repository.get_by_id(session_id)
+    if session is None:
+        raise NotFoundError("Session not found")
+    return session
+
+
+@command_handler(BackfillTranscript)
+def backfill_transcript(cmd: BackfillTranscript, sessions_uow: SessionsUnitOfWork) -> None:
+    """Archive the opening bytes of the session's source."""
+    with sessions_uow:
+        repository = sessions_uow.repository
+        repository.add_transcript(_session(repository, cmd.session_id), [cmd.chunk])
+        sessions_uow.commit()
+
+
+@command_handler(CompactTranscript)
+def compact_transcript(cmd: CompactTranscript, sessions_uow: SessionsUnitOfWork) -> None:
+    """Swap chunks of the session's archive for fewer ones holding the same bytes."""
+    with sessions_uow:
+        repository = sessions_uow.repository
+        repository.replace_chunks(_session(repository, cmd.session_id), cmd.starts, cmd.chunks)
+        sessions_uow.commit()
+
+
+@command_handler(ForgetTranscripts)
+def forget_transcripts(cmd: ForgetTranscripts, sessions_uow: SessionsUnitOfWork) -> int:
+    """Drop the sessions' archived transcripts. Returns how many sessions had one."""
+    with sessions_uow:
+        repository = sessions_uow.repository
+        forgotten = 0
+        for session_id in cmd.session_ids:
+            session = repository.get_by_id(session_id)
+            if session is not None:
+                repository.clear_transcript(session)
+                forgotten += 1
+        sessions_uow.commit()
+    return forgotten
 
 
 @command_handler(MarkLive)

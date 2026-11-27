@@ -13,6 +13,7 @@ from typing import cast
 from sqlalchemy import ColumnElement
 from sqlalchemy import and_
 from sqlalchemy import exists
+from sqlalchemy import false
 from sqlalchemy import func
 from sqlalchemy import not_
 from sqlalchemy import or_
@@ -245,6 +246,65 @@ def archived_versions(session: Session, cli: str) -> dict[str, int]:
     query = select(S.external_id, T.version).join(session_transcript_table, T.session_id == S.id)
     rows = session.execute(query.where(S.cli == cli))
     return {r.external_id: r.version for r in rows}
+
+
+@dataclass(frozen=True)
+class Unarchived:
+    """A session whose source has bytes Charles read before it archived them: ``0`` to ``until``."""
+
+    session_id: int
+    cli: str
+    source_path: str
+    until: int
+
+
+def unarchived(session: Session, clis: Iterable[str], expired_before: datetime | None = None) -> list[Unarchived]:
+    """Sessions of ``clis`` read from a file whose archive does not start at its first byte.
+
+    ``until``: where the archive starts, or (nothing archived) how far the file was read. Oldest sessions first.
+    Those the retention would drop (hidden, quiet since ``expired_before``) are left out.
+    """
+    expired = and_(not_(_VISIBLE), S.last_event_at < expired_before) if expired_before is not None else false()
+    first = select(C.session_id, func.min(C.start_offset).label("start")).group_by(C.session_id).subquery()
+    rows = session.execute(
+        select(S.id, S.cli, S.external_id, S.source_path, first.c.start)
+        .outerjoin(first, first.c.session_id == S.id)
+        .where(S.cli.in_(list(clis)), S.source_path.is_not(None), or_(first.c.start.is_(None), first.c.start > 0))
+        .where(not_(expired))
+        .order_by(S.id)
+    ).all()
+    found = []
+    for r in rows:
+        until = r.start
+        if until is None:  # the cursor of claude's and pi's files is their path; codex's its session id
+            until = get_cursor(session, r.cli, r.external_id if r.cli == "codex" else r.source_path).offset
+        if until > 0:
+            found.append(Unarchived(r.id, r.cli, r.source_path, until))
+    return found
+
+
+def compactable(session: Session, quiet_before: datetime, min_chunks: int, limit: int) -> list[int]:
+    """Sessions quiet since ``quiet_before`` whose archive has more than ``min_chunks`` chunks."""
+    many = select(C.session_id).group_by(C.session_id).having(func.count() > min_chunks)
+    query = (
+        select(S.id)
+        .where(S.id.in_(many), S.online.is_(False), or_(S.last_event_at.is_(None), S.last_event_at < quiet_before))
+        .order_by(S.id)
+        .limit(limit)
+    )
+    return list(session.scalars(query))
+
+
+def chunks(session: Session, session_id: int) -> list[tuple[int, int, int, bytes]]:
+    """The session's archived chunks as ``(start, end, raw bytes, data)``, in order."""
+    query = select(C.start_offset, C.end_offset, C.raw_bytes, C.data).where(C.session_id == session_id)
+    return [(r[0], r[1], r[2], r[3]) for r in session.execute(query.order_by(C.start_offset))]
+
+
+def expired_transcripts(session: Session, before: datetime) -> list[int]:
+    """Sessions the console does not show, quiet since ``before``, that still have an archived transcript."""
+    query = select(S.id).join(session_transcript_table, T.session_id == S.id)
+    return list(session.scalars(query.where(not_(_VISIBLE), S.last_event_at < before).order_by(S.id)))
 
 
 def transcript_stamp(session: Session, session_id: int) -> tuple[int, int] | None:

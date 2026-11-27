@@ -40,6 +40,10 @@ class Settings(BaseSettings):
     # Codex's home (``CODEX_HOME``, else ``~/.codex``): its rollouts and its model catalog.
     codex_dir: Path = Field(default_factory=lambda: Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex"))
 
+    # Days after which the archived transcript of a session the console does not show is dropped (0: kept forever).
+    # The sessions Charles started keep theirs.
+    transcript_retention_days: int = Field(default=180, ge=0)
+
     live_interval_s: float = 2.0
     scan_interval_s: float = 15.0
     provider_check_s: float = 10.0

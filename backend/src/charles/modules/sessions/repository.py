@@ -116,6 +116,21 @@ class SessionRepository(AbstractRepository[AgentSession]):
             )
         )
 
+    def replace_chunks(
+        self, entity: AgentSession, starts: tuple[int, ...], chunks: tuple[TranscriptChunk, ...]
+    ) -> None:
+        """Swap the chunks starting at ``starts`` for ``chunks`` (the same bytes); the stored size follows."""
+        table, header = session_transcript_chunk_table, session_transcript_table
+        self.session.execute(delete(table).where(table.c.session_id == entity.id, table.c.start_offset.in_(starts)))
+        self.add_transcript(entity, list(chunks))  # adds their size: the stored size is counted again below
+        stored = select(func.coalesce(func.sum(func.length(table.c.data)), 0)).where(table.c.session_id == entity.id)
+        raw = select(func.coalesce(func.sum(table.c.raw_bytes), 0)).where(table.c.session_id == entity.id)
+        self.session.execute(
+            header.update()
+            .where(header.c.session_id == entity.id)
+            .values(stored_bytes=stored.scalar_subquery(), raw_bytes=raw.scalar_subquery())
+        )
+
     def clear_transcript(self, entity: AgentSession) -> None:
         """Drop the session's archived transcript (its source is read again from the start, or replaced)."""
         chunks, header = session_transcript_chunk_table, session_transcript_table
