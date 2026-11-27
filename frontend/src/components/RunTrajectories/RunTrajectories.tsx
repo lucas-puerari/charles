@@ -14,22 +14,22 @@ import { DataTable, Section, StepLegend, StepStrip, type Column, type StepTone }
 const NO_AGENT = "No agent";
 
 const CATEGORY: Record<StepCategory, { label: string; tone: StepTone }> = {
-  prompt: { label: "Prompt", tone: "marker" },
-  read: { label: "Read", tone: "faint" },
-  edit: { label: "Edit", tone: "mid" },
-  git: { label: "Git", tone: "mid" },
-  provider: { label: "Provider CLI", tone: "mid" },
-  shell: { label: "Command", tone: "mid" },
-  agent: { label: "Subagent", tone: "mid" },
-  other: { label: "Other tool", tone: "mid" },
-  test: { label: "Check", tone: "ink" },
+  prompt: { label: "Prompt", tone: "outline" },
+  read: { label: "Read", tone: "blue" },
+  edit: { label: "Edit", tone: "aqua" },
+  git: { label: "Git", tone: "aqua" },
+  provider: { label: "Provider CLI", tone: "aqua" },
+  shell: { label: "Command", tone: "aqua" },
+  agent: { label: "Subagent", tone: "aqua" },
+  other: { label: "Other tool", tone: "aqua" },
+  test: { label: "Check", tone: "yellow" },
 };
 
 const LEGEND: { tone: StepTone; label: string }[] = [
-  { tone: "marker", label: "Prompt" },
-  { tone: "faint", label: "Read" },
-  { tone: "mid", label: "Act (edit, command, git, provider)" },
-  { tone: "ink", label: "Check (tests, lint, types)" },
+  { tone: "outline", label: "Prompt" },
+  { tone: "blue", label: "Read" },
+  { tone: "aqua", label: "Act (edit, command, git, provider)" },
+  { tone: "yellow", label: "Check (tests, lint, types)" },
   { tone: "alert", label: "Failed" },
 ];
 

@@ -1,14 +1,30 @@
 "use client";
 
 import Box from "@mui/material/Box";
+import type { Theme } from "@mui/material/styles";
 import Typography from "@mui/material/Typography";
 
 /**
- * How a step is drawn. The theme is mono, so kinds of work differ by height first and ink depth second (``faint`` is
- * short and light, ``mid`` taller, ``ink`` full height and dark): told apart without telling grays apart. An outline
- * marks where a person stepped in, and color is kept for the one state worth spotting: ``alert``.
+ * How a step is drawn: three hues for kinds of work, an outline where a person stepped in, and the error color for
+ * a failure. Any step can sit next to any other, so the hues were checked as a set on every pair, for normal and
+ * color-blind vision, on both surfaces (blue, aqua, yellow and the error red, each stepped for light and dark).
  */
-export type StepTone = "marker" | "faint" | "mid" | "ink" | "alert";
+export type StepTone = "outline" | "blue" | "aqua" | "yellow" | "alert";
+
+const FILL: Record<Exclude<StepTone, "outline" | "alert">, { light: string; dark: string }> = {
+  blue: { light: "#2a78d6", dark: "#3987e5" },
+  aqua: { light: "#1baf7a", dark: "#199e70" },
+  yellow: { light: "#eda100", dark: "#c98500" },
+};
+
+const cellSx = (tone: StepTone) => (theme: Theme) => {
+  if (tone === "outline") {
+    // The outline sits inside the cell, so a prompt takes the same room as any other step.
+    return { boxShadow: "inset 0 0 0 1.5px var(--mui-palette-text-primary)" };
+  }
+  if (tone === "alert") return { bgcolor: "error.main" };
+  return { bgcolor: FILL[tone].light, ...theme.applyStyles("dark", { bgcolor: FILL[tone].dark }) };
+};
 
 export interface StripStep {
   tone: StepTone;
@@ -16,33 +32,13 @@ export interface StripStep {
   label: string;
 }
 
-const HEIGHT = 14;
-// Cells stand on one baseline, so the strip reads as a profile: low while exploring, high while checking.
-const HEIGHTS: Record<StepTone, number> = { marker: HEIGHT, faint: 5, mid: 9, ink: HEIGHT, alert: HEIGHT };
-
-const FILL: Record<StepTone, string> = {
-  marker: "transparent",
-  faint: "text.disabled",
-  mid: "text.secondary",
-  ink: "text.primary",
-  alert: "error.main",
-};
-
 function Cell({ tone, title }: { tone: StepTone; title?: string }) {
   return (
     <Box
       component="span"
       data-tone={tone}
       title={title}
-      sx={{
-        display: "inline-block",
-        width: 6,
-        height: HEIGHTS[tone],
-        borderRadius: "2px",
-        bgcolor: FILL[tone],
-        // The outline sits inside the cell, so a prompt takes the same room as any other step.
-        boxShadow: tone === "marker" ? "inset 0 0 0 1.5px var(--mui-palette-text-primary)" : undefined,
-      }}
+      sx={[{ display: "inline-block", flexShrink: 0, width: 6, height: 14, borderRadius: "2px" }, cellSx(tone)]}
     />
   );
 }
@@ -56,7 +52,7 @@ export function StepStrip({ steps, label, summary }: { steps: readonly StripStep
     <Box
       role="img"
       aria-label={`${label}: ${summary}`}
-      sx={{ display: "flex", flexWrap: "wrap", alignItems: "flex-end", gap: "2px", py: 0.5, "& > span": { flexShrink: 0 } }}
+      sx={{ display: "flex", flexWrap: "wrap", gap: "2px", py: 0.5 }}
     >
       {steps.map((s, i) => (
         <Cell key={i} tone={s.tone} title={`${String(i + 1)}. ${s.label}`} />
@@ -70,7 +66,7 @@ export function StepLegend({ items }: { items: readonly { tone: StepTone; label:
   return (
     <Box component="ul" aria-label="Legend" sx={{ listStyle: "none", m: 0, p: 0, display: "flex", flexWrap: "wrap", gap: 2 }}>
       {items.map((item) => (
-        <Box component="li" key={item.tone} sx={{ display: "flex", alignItems: "flex-end", gap: 0.75 }}>
+        <Box component="li" key={item.tone} sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
           <Cell tone={item.tone} />
           <Typography variant="caption" color="text.secondary">
             {item.label}
