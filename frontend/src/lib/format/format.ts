@@ -45,6 +45,16 @@ export function sessionName(s: { title: string | null; first_prompt?: string | n
   return { text: "Untitled session", fallback: true };
 }
 
+// Where Charles puts a run's worktree inside its repository (``WORKTREES_MARK`` in the backend).
+const WORKTREES_MARK = "/.charles/worktrees/";
+
+/** The repository a session worked in: a run's worktree (``<repo>/.charles/worktrees/run-N``) counts as its repo. */
+export function repoOf(path: string | null): string | null {
+  if (!path) return null;
+  const at = path.indexOf(WORKTREES_MARK);
+  return at === -1 ? path : path.slice(0, at);
+}
+
 export function shortPath(path: string | null): string {
   if (!path) return "-";
   const parts = path.split("/").filter(Boolean);

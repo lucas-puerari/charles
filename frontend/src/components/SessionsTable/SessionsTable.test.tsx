@@ -188,7 +188,16 @@ describe("SessionsTable", () => {
       expect(onOpen).toHaveBeenCalledWith(docs);
     });
 
-    it("has no search box or filters when not searchable", () => {
+    it("filters by repository, a run's worktree counting as its repo", async () => {
+      const run = session({ id: 4, project_dir: "/w/other/.charles/worktrees/run-9", title: "Run in a worktree" });
+      render(<SessionsTable items="sessions" empty="" searchable sessions={[fix, docs, run]} />);
+      fireEvent.mouseDown(screen.getByRole("combobox", { name: /Project/ }));
+      expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual(["Any", "acme/v2", "w/other"]);
+      fireEvent.click(screen.getByRole("option", { name: "w/other" }));
+      expect(titles()).toEqual(["Run in a worktree", "Docs"]); // latest activity first
+    });
+
+        it("has no search box or filters when not searchable", () => {
       render(<SessionsTable items="sessions" empty="" sessions={[fix]} />);
       expect(screen.queryByRole("textbox", { name: "Search" })).toBeNull();
       expect(screen.queryByRole("combobox")).toBeNull();

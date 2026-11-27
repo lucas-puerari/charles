@@ -1,4 +1,4 @@
-import { spanSeconds, formatCompact, formatCost, formatFull, formatShare, initials, modelName, relativeTime, sessionName, shortPath } from "@/lib/format";
+import { spanSeconds, formatCompact, formatCost, formatFull, formatShare, initials, modelName, relativeTime, repoOf, sessionName, shortPath } from "@/lib/format";
 
 describe("format", () => {
   it("names a session by its title, else its first prompt, else untitled", () => {
@@ -56,5 +56,14 @@ describe("format", () => {
     expect(initials("ana_b")).toBe("AB");
     expect(initials("puerari")).toBe("P");
     expect(initials(" -_. ")).toBe("?");
+  });
+});
+
+describe("repoOf", () => {
+  it("counts a run's worktree as its repository", () => {
+    expect(repoOf("/w/app/.charles/worktrees/run-7")).toBe("/w/app");
+    expect(repoOf("/w/app")).toBe("/w/app");
+    expect(repoOf("/w/app-feat")).toBe("/w/app-feat");
+    expect(repoOf(null)).toBeNull();
   });
 });

@@ -10,7 +10,7 @@ import { SourceChip, TriggerChip } from "@/components/Conversation";
 
 import type { ScheduleOut, SessionOut } from "@/lib/api";
 import { LocalPath } from "@/components/LocalPath";
-import { modelName, relativeTime, sessionName, shortPath, spanSeconds } from "@/lib/format";
+import { modelName, relativeTime, repoOf, sessionName, shortPath, spanSeconds } from "@/lib/format";
 import { formatDuration } from "@/lib/insights";
 import { optionsFrom, type FilterDef } from "@/lib/query";
 import { timingLabel } from "@/lib/schedule";
@@ -213,8 +213,9 @@ export function SessionsTable({
             {
               key: "project",
               label: "Project",
-              options: optionsFrom(sessions, (s) => s.project_dir, shortPath),
-              match: (s, v) => s.project_dir === v,
+              // By repository: a run's worktree is its repo, not one more option per run.
+              options: optionsFrom(sessions, (s) => repoOf(s.project_dir), shortPath),
+              match: (s, v) => repoOf(s.project_dir) === v,
             },
             ...(schedules.length
               ? [
