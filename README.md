@@ -12,6 +12,8 @@ Charles runs on your machine and puts merge requests, pull requests, Notion task
 - **Quick actions:** approve, merge, rebase or retry checks; change a task's status; reply to comments.
 - **Agents:** start Claude Code, Codex, opencode or pi from an inbox item, on demand or on a schedule.
 - **Your call:** answer an agent's questions and permission requests from the console, and it carries on.
+- **Projects:** every repository you work in, main checkout or git worktree, with its sessions running and waiting
+  for you; one click lists its sessions.
 - **Analytics:** agent cost, run outcomes and recurring failures over 7, 30 or 90 days.
 
 ## How it works

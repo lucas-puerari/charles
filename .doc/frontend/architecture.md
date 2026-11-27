@@ -26,7 +26,7 @@ locally for one user, and the platform does the authentication.
 frontend/src/
 ├── app/                     # routes: page.tsx (+ page.test.tsx), layout.tsx with Providers and Shell
 │   ├── page.tsx             # Home: sessions strip, "Your call", inbox
-│   ├── sessions/ analytics/ agents/ prompts/ schedule/ integrations/ preferences/
+│   ├── sessions/ projects/ analytics/ agents/ prompts/ schedule/ integrations/ preferences/
 ├── components/<Name>/       # feature components, one folder each
 │   ├── <Name>.tsx
 │   ├── <Name>.test.tsx
@@ -100,7 +100,7 @@ Rules:
   navigation. Forms use `FormPanel`, to create or edit (agents, prompts, schedules, starting a session); it asks before
   discarding unsaved changes. `FormDialog` is the short modal form (the reply to a Notion comment).
 - **Menu:** the sidebar groups pages by purpose under a titled section each, with no divider: Work (Home, Sessions,
-  Analytics), Automation (Agents, Prompts, Schedules), Setup (Integrations, Preferences).
+  Projects, Analytics), Automation (Agents, Prompts, Schedules), Setup (Integrations, Preferences).
 - **Settings pages:** Integrations (CLIs, Documentation, Tasks, Code) and Preferences (Profile, Appearance, Workspace)
   are `TabbedCards`: each tab is a grid of `SettingsCard`s with no extra title or description inside the tab.
 - **Feedback on writes:** the same three steps everywhere.
