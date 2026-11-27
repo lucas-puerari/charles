@@ -240,6 +240,13 @@ class ArchivedTranscript:
     chunks: list[bytes]
 
 
+def archived_versions(session: Session, cli: str) -> dict[str, int]:
+    """How far the archive of each session of ``cli`` reaches, by the session's id in its CLI."""
+    query = select(S.external_id, T.version).join(session_transcript_table, T.session_id == S.id)
+    rows = session.execute(query.where(S.cli == cli))
+    return {r.external_id: r.version for r in rows}
+
+
 def transcript_stamp(session: Session, session_id: int) -> tuple[int, int] | None:
     """How far the session's archive reaches and its raw size: it changes whenever the archive does."""
     row = session.execute(select(T.version, T.raw_bytes).where(T.session_id == session_id)).first()

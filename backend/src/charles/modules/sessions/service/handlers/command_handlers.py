@@ -11,6 +11,7 @@ from charles.integrations.agent_cli.keys import choice_keys
 from charles.integrations.tmux import client as tmux
 from charles.modules.sessions.domain.commands import ApplySessionDelta
 from charles.modules.sessions.domain.commands import ApplySessionTotals
+from charles.modules.sessions.domain.commands import ArchiveSnapshot
 from charles.modules.sessions.domain.commands import CloseSessionTerminal
 from charles.modules.sessions.domain.commands import MarkLive
 from charles.modules.sessions.domain.commands import SendSessionInput
@@ -62,6 +63,17 @@ def apply_session_totals(cmd: ApplySessionTotals, sessions_uow: SessionsUnitOfWo
         cursor.state = {**cursor.state, "last_updated_ms": cmd.last_updated_ms}
         sessions_uow.commit()
     return len(cmd.sessions)
+
+
+@command_handler(ArchiveSnapshot)
+def archive_snapshot(cmd: ArchiveSnapshot, sessions_uow: SessionsUnitOfWork) -> None:
+    """Replace the session's archived transcript with the snapshot."""
+    with sessions_uow:
+        repository = sessions_uow.repository
+        session = repository.get_or_create(cmd.cli, cmd.external_id)
+        repository.clear_transcript(session)
+        repository.add_transcript(session, [] if cmd.chunk is None else [cmd.chunk], version=cmd.version)
+        sessions_uow.commit()
 
 
 @command_handler(MarkLive)

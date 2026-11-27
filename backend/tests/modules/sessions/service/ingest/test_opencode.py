@@ -1,10 +1,14 @@
+import json
 import sqlite3
 
 from sqlalchemy import select
 
 from charles.app.bootstrap import bootstrap
+from charles.modules.sessions import views
 from charles.modules.sessions.domain.model import AgentSession
 from charles.modules.sessions.domain.model import SessionUsageDaily
+from charles.modules.sessions.service import archive
+from charles.modules.sessions.service.ingest import conversation
 from charles.modules.sessions.service.ingest import opencode
 from charles.modules.sessions.service.ingest import processes
 from tests.conftest import fake_ps
@@ -228,3 +232,78 @@ def test_process_helpers_never_raise():
     assert processes.run(["/nonexistent/binary"]) == ""
     assert processes.run(["/bin/echo", "ok"]).strip() == "ok"
     assert processes.by_cwd({1: "/a", 3: "/a", 2: "/b"}) == {"/a": [3, 1], "/b": [2]}
+
+
+def session_row(sid: str, updated: int) -> tuple:
+    return (sid, "/w", "t", None, updated, updated, 0.0, 0, 0, 0, 0)
+
+
+def add_parts(path, rows):
+    """``(message id, session id, role, part id, time, part data)`` rows."""
+    conn = sqlite3.connect(path)
+    for mid, sid, role, pid, ts, data in rows:
+        conn.execute("INSERT INTO message VALUES (?,?,?,?,?)", (mid, sid, ts, ts, json.dumps({"role": role})))
+        conn.execute("INSERT INTO part VALUES (?,?,?,?,?)", (pid, mid, sid, ts, json.dumps(data)))
+    conn.commit()
+    conn.close()
+
+
+class TestArchive:
+    NOW = DAY_MS + 10 * opencode.QUIET_MS
+
+    def entries(self, database, sid):
+        with database.session() as db:
+            session = db.scalar(select(AgentSession).filter_by(cli="opencode", external_id=sid))
+            kept = views.transcript(db, session.id)
+        return conversation.from_archive("opencode", archive.unpack(kept.chunks)), kept.version
+
+    def test_a_quiet_session_is_archived_as_opencode_reads_it(self, database, tmp_path):
+        path = tmp_path / "oc.db"
+        make_db(path, [session_row("s1", DAY_MS), session_row("busy", self.NOW - 1000)])
+        add_parts(path, [
+            ("m1", "s1", "user", "p1", DAY_MS, {"type": "text", "text": "hi"}),
+            ("m2", "s1", "assistant", "p2", DAY_MS + 1, {"type": "text", "text": "yo"}),
+        ])  # fmt: skip
+        assert opencode.archive_quiet(database, path, bootstrap(database), self.NOW) == 1  # not the busy one
+        entries, version = self.entries(database, "s1")
+        assert entries == read_opencode_shape(path, "s1")
+        assert version == DAY_MS
+        assert opencode.archive_quiet(database, path, bootstrap(database), self.NOW) == 0  # unchanged
+
+        add_parts(path, [("m3", "s1", "user", "p3", DAY_MS + 2, {"type": "text", "text": "again"})])
+        update(path, "s1", DAY_MS + 5, 0, 0.0)
+        assert opencode.archive_quiet(database, path, bootstrap(database), self.NOW) == 1
+        entries, version = self.entries(database, "s1")
+        assert ([e.text for e in entries], version) == (["hi", "yo", "again"], DAY_MS + 5)  # replaced, not added
+
+    def test_an_empty_session_is_archived_once_and_a_pass_is_bounded(self, database, tmp_path, monkeypatch):
+        monkeypatch.setattr(opencode, "ARCHIVE_BATCH", 2)
+        path = tmp_path / "oc.db"
+        make_db(path, [session_row(f"s{i}", DAY_MS + i) for i in range(3)])
+        bus = bootstrap(database)
+        assert [opencode.archive_quiet(database, path, bus, self.NOW) for _ in range(3)] == [2, 1, 0]
+        assert self.entries(database, "s0") == ([], DAY_MS)
+
+    def test_scan_archives_and_survives_a_snapshot_it_cannot_read(self, database, tmp_path):
+        path = tmp_path / "oc.db"
+        make_db(path, [session_row("s1", DAY_MS)])
+        assert opencode.scan(database, path, bootstrap(database), self.NOW) == 1
+        assert self.entries(database, "s1") == ([], DAY_MS)
+        conn = sqlite3.connect(path)
+        conn.execute("DROP TABLE part")
+        conn.execute("UPDATE session SET time_updated = ?", (DAY_MS + 1,))
+        conn.commit()
+        conn.close()
+        assert opencode.scan(database, path, bootstrap(database), self.NOW) == 1  # the usage still comes in
+
+
+def read_opencode_shape(path, sid):
+    """The entries ``conversation.read_opencode`` gives, on this test's smaller opencode schema."""
+    conn = sqlite3.connect(path)
+    rows = conn.execute(
+        "SELECT m.data, p.data, p.time_created FROM part p JOIN message m ON m.id = p.message_id"
+        " WHERE p.session_id = ? ORDER BY m.time_created, m.id, p.time_created, p.id",
+        (sid,),
+    ).fetchall()
+    conn.close()
+    return conversation.opencode_entries(rows)

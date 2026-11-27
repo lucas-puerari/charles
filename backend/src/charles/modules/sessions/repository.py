@@ -78,24 +78,26 @@ class SessionRepository(AbstractRepository[AgentSession]):
         """Archive ``chunks`` of the session's transcript; the archive then reaches ``version`` (default: their end).
 
         The archive's version only moves forward: chunks a backfill adds before the ones already kept leave it.
+        A ``version`` with no chunks records an empty source as archived.
         """
         assert entity.id is not None  # ruff: ignore[assert] - loaded or flushed by get_or_create
         session_id = entity.id
-        if not chunks:
+        if not chunks and version is None:
             return
-        self.session.execute(
-            insert(session_transcript_chunk_table),
-            [
-                {
-                    "session_id": session_id,
-                    "start_offset": c.start,
-                    "end_offset": c.end,
-                    "raw_bytes": c.raw_bytes,
-                    "data": c.data,
-                }
-                for c in chunks
-            ],
-        )
+        if chunks:
+            self.session.execute(
+                insert(session_transcript_chunk_table),
+                [
+                    {
+                        "session_id": session_id,
+                        "start_offset": c.start,
+                        "end_offset": c.end,
+                        "raw_bytes": c.raw_bytes,
+                        "data": c.data,
+                    }
+                    for c in chunks
+                ],
+            )
         table = session_transcript_table
         reach = max(c.end for c in chunks) if version is None else version
         raw, stored = sum(c.raw_bytes for c in chunks), sum(len(c.data) for c in chunks)

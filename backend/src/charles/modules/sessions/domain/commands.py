@@ -53,6 +53,19 @@ class ApplySessionTotals(Command):
 
 
 @dataclass(frozen=True)
+class ArchiveSnapshot(Command):
+    """Replace what is archived of a session with a snapshot of it (opencode, whose parts change in place).
+
+    ``version``: the source's last update the snapshot shows; ``chunk``: the snapshot, or ``None`` when it is empty.
+    """
+
+    cli: str
+    external_id: str
+    version: int
+    chunk: TranscriptChunk | None = field(repr=False)
+
+
+@dataclass(frozen=True)
 class MarkLive(Command):
     """The sessions of ``cli`` whose process runs now: online; every other online session of ``cli``: offline."""
 
