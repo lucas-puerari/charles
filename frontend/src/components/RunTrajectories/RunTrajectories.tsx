@@ -88,10 +88,7 @@ const RUN_COLUMNS: Column<RunTrajectoryOut>[] = [
         <Typography variant="body2" noWrap>
           {r.title}
         </Typography>
-        {/* The strip wraps: it may be wider than the cell's text, never wider than the table. */}
-        <Box sx={{ whiteSpace: "normal" }}>
-          <StepStrip label={`Steps of ${r.title}`} summary={summary(r)} steps={r.steps.map(stripStep)} />
-        </Box>
+        <StepStrip label={`Steps of ${r.title}`} summary={summary(r)} steps={r.steps.map(stripStep)} />
       </>
     ),
   },
