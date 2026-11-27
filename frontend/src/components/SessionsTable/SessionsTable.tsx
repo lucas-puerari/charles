@@ -87,6 +87,7 @@ export function SessionsTable({
   openId,
   schedules = [],
   initialFilters,
+  byProject = true,
 }: {
   sessions: SessionOut[];
   now?: Date;
@@ -101,6 +102,8 @@ export function SessionsTable({
   /** Adds the Schedule filter (searchable tables), with these names. */
   schedules?: ScheduleOut[];
   initialFilters?: Record<string, string>;
+  /** Offers the Project filter (searchable tables); off when the sessions are one project's already. */
+  byProject?: boolean;
 }) {
   const columns: Column<SessionOut>[] = [
     {
@@ -210,13 +213,17 @@ export function SessionsTable({
               options: optionsFrom(sessions, (s) => s.cli),
               match: (s, v) => s.cli === v,
             },
+            ...(byProject
+              ? [
             {
               key: "project",
               label: "Project",
               // By repository: a run's worktree is its repo, not one more option per run.
               options: optionsFrom(sessions, (s) => repoOf(s.project_dir), shortPath),
-              match: (s, v) => repoOf(s.project_dir) === v,
+              match: (s: SessionOut, v: string) => repoOf(s.project_dir) === v,
             },
+                ]
+              : []),
             ...(schedules.length
               ? [
                   {
@@ -251,7 +258,7 @@ export function SessionsTable({
             },
           ]
         : [],
-    [sessions, searchable, schedules],
+    [sessions, searchable, schedules, byProject],
   );
 
   return (

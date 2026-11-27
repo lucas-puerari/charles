@@ -69,7 +69,11 @@ function SessionsPage() {
         <SessionsTable
           sessions={running}
           items="running sessions"
-          empty="No running sessions. Sessions you start with charles run or from a task appear here."
+          empty={
+            project
+              ? `No running sessions in ${shortPath(project)}.`
+              : "No running sessions. Sessions you start with charles run or from a task appear here."
+          }
           onOpen={(s) => show(s.id)}
           openId={openId}
         />
@@ -79,6 +83,8 @@ function SessionsPage() {
           key={scheduleId ?? "all"}
           sessions={recent}
           items="past sessions"
+          empty={project ? `No past sessions in ${shortPath(project)}.` : undefined}
+          byProject={!project}
           searchable
           schedules={schedules.data}
           initialFilters={scheduleId ? { schedule: scheduleId } : undefined}

@@ -138,13 +138,22 @@ describe("Sessions page", () => {
     wrap();
     expect((await screen.findByText("Project: w/v2")).closest("[title]")).toHaveAttribute("title", "/w/v2");
     expect(urls).toContain("/api/sessions?limit=200&project=%2Fw%2Fv2");
+    expect(screen.queryByRole("combobox", { name: "Project" })).toBeNull(); // the chip is the scope
     fireEvent.click(await screen.findByText("Nightly review"));
     expect(replace).toHaveBeenLastCalledWith("/sessions?project=%2Fw%2Fv2&session=5");
     fireEvent.click(screen.getByTestId("CancelIcon"));
     expect(replace).toHaveBeenLastCalledWith("/sessions");
   });
 
-    it("opens a linked session that is not in the loaded page", async () => {
+    it("names the project when it has no sessions", async () => {
+    search = "project=/w/empty";
+    mockFetch((url) => (url.startsWith("/api/sessions?") ? { items: [], total: 0 } : []));
+    wrap();
+    expect(await screen.findByText("No running sessions in w/empty.")).toBeInTheDocument();
+    expect(screen.getByText("No past sessions in w/empty.")).toBeInTheDocument();
+  });
+
+  it("opens a linked session that is not in the loaded page", async () => {
     search = "session=42";
     const old = {
       ...SESSION,
