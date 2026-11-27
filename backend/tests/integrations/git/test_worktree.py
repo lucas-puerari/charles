@@ -4,6 +4,7 @@ import pytest
 
 from charles.core.exceptions import InvalidOperationError
 from charles.integrations.git import worktree
+from tests.utils.runs import git
 from tests.utils.runs import git_repo
 
 
@@ -81,3 +82,38 @@ def test_missing_git_is_a_handled_error(tmp_path, monkeypatch):
     monkeypatch.setattr(worktree, "_git", _missing)
     with pytest.raises(InvalidOperationError, match="git is not installed"):
         worktree.prepare_workdir(3, str(tmp_path), None)  # never taken for "not a git project"
+
+
+def test_a_project_in_a_subfolder_runs_in_that_subfolder_of_the_worktree(tmp_path):
+    repo = git_repo(tmp_path / "app")
+    (repo / "frontend").mkdir()
+    (repo / "frontend" / "package.json").write_text("{}")
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "frontend")
+    workdir = worktree.prepare_workdir(4, str(repo / "frontend"), None)
+    root = repo / ".charles" / "worktrees" / "run-4"
+    assert workdir == str(root / "frontend")  # never the repository above the project
+    assert worktree.run_worktree(workdir) == (root, 4)
+    assert worktree.remove_worktree(4, workdir, str(repo / "frontend")) == "Worktree removed."
+    assert not root.exists()
+
+
+def test_a_project_at_the_top_runs_at_the_top_of_the_worktree(tmp_path):
+    repo = git_repo(tmp_path / "app")
+    assert worktree.prepare_workdir(5, str(repo), None) == str(repo / ".charles" / "worktrees" / "run-5")
+    assert worktree.run_worktree(repo) is None
+
+
+def test_a_folder_that_is_no_run_worktree_cleans_the_branch_of_the_run_itself(tmp_path, monkeypatch):
+    workdir = tmp_path / "kept"
+    workdir.mkdir()
+    calls = []
+
+    def ok(*args, cwd):
+        calls.append(args)
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    monkeypatch.setattr(worktree, "_git", ok)
+    worktree.remove_worktree(8, str(workdir), str(tmp_path))
+    assert ("branch", "-D", "charles/run-8") not in calls  # nothing else holds it: the branch stays
+    assert ("merge-base", "--is-ancestor", "HEAD", "refs/heads/charles/run-8") in calls

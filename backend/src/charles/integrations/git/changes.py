@@ -14,8 +14,8 @@ import re
 import subprocess  # ruff: ignore[suspicious-subprocess-import]
 from typing import Literal
 
-from charles.integrations.git.worktree import CHARLES_DIR
 from charles.integrations.git.worktree import run_branch
+from charles.integrations.git.worktree import run_worktree
 
 # Beyond these, files are listed without their diff (or not at all): the console shows a review, not a whole repo.
 MAX_FILES = 200
@@ -25,7 +25,6 @@ MAX_UNTRACKED_BYTES = 200_000
 GIT_TIMEOUT = 30
 
 _DIFF = ("--no-ext-diff", "--no-textconv", "--no-color", "--no-renames")
-_RUN_DIR = re.compile(r"run-(\d+)")
 
 Status = Literal["added", "modified", "deleted"]
 Base = Literal["run", "head"]
@@ -78,10 +77,10 @@ def _git(*args: str, cwd: str) -> subprocess.CompletedProcess[str]:
 
 def _run_start(workdir: Path) -> str | None:
     """The commit a run's branch was created on, from its reflog; ``None`` for a folder that is not a run's worktree."""
-    match = _RUN_DIR.fullmatch(workdir.name)
-    if not match or workdir.parent.name != "worktrees" or workdir.parent.parent.name != CHARLES_DIR:
+    found = run_worktree(workdir)
+    if found is None:
         return None
-    branch = f"refs/heads/{run_branch(int(match.group(1)))}"
+    branch = f"refs/heads/{run_branch(found[1])}"
     log = _git("reflog", "show", "--format=%H %gs", branch, "--", cwd=str(workdir))
     oldest = log.stdout.strip().splitlines()[-1:]  # a failed git prints nothing on stdout
     if not oldest or " branch: Created from" not in oldest[0]:

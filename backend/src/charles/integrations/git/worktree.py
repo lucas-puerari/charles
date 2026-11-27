@@ -11,6 +11,7 @@ log = logging.getLogger(__name__)
 
 # Per-repository folder for Charles's files (run worktrees). Ignore it in the global gitignore (`.charles/`).
 CHARLES_DIR = ".charles"
+_RUN_DIR = re.compile(r"run-(\d+)")
 
 
 def _git(*args: str, cwd: str) -> subprocess.CompletedProcess[str]:
@@ -53,12 +54,29 @@ def _prepare(run_id: int, project_dir: str) -> str:
     if top.returncode != 0:
         return project_dir
     root = Path(top.stdout.strip())
+    # The project's folder inside the repository ("frontend/" for <repo>/frontend; empty at the top).
+    prefix = _git("rev-parse", "--show-prefix", cwd=project_dir).stdout.strip()
     worktree = root / CHARLES_DIR / "worktrees" / f"run-{run_id}"
     if not worktree.exists():
         added = _git("worktree", "add", str(worktree), "-b", run_branch(run_id), cwd=str(root))
         if added.returncode != 0:
             raise InvalidOperationError(f"git worktree add failed: {added.stderr.strip()[:300]}")
-    return str(worktree)
+    # The run works in the project's own folder of the worktree, never in the repository above it.
+    workdir = worktree / prefix
+    workdir.mkdir(parents=True, exist_ok=True)  # a project folder with nothing committed yet
+    return str(workdir)
+
+
+def run_worktree(workdir: str | Path) -> tuple[Path, int] | None:
+    """The run worktree (``.charles/worktrees/run-<id>``) holding ``workdir``, and that run's id; ``None`` outside one.
+
+    A run of a project in a subfolder of its repository works in that subfolder of the worktree.
+    """
+    for folder in (Path(workdir), *Path(workdir).parents):
+        match = _RUN_DIR.fullmatch(folder.name)
+        if match and folder.parent.name == "worktrees" and folder.parent.parent.name == CHARLES_DIR:
+            return folder, int(match.group(1))
+    return None
 
 
 def _contained_elsewhere(rev: str, own: str, cwd: str) -> bool:
@@ -78,8 +96,13 @@ def remove_worktree(run_id: int, workdir: str, project_dir: str) -> str | None:
     if workdir == project_dir or not Path(workdir).exists():
         return None  # not a git project, or already gone
     # A run that resumed a session works in the worktree of the run that started it: that run owns the branch.
-    owner = re.fullmatch(r"run-(\d+)", Path(workdir).name)
-    branch = run_branch(int(owner.group(1)) if owner else run_id)
+    # The worktree is removed whole, whichever folder of it the run worked in.
+    found = run_worktree(workdir)
+    if found:
+        workdir, run_id = str(found[0]), found[1]
+    elif owner := _RUN_DIR.fullmatch(Path(workdir).name):
+        run_id = int(owner.group(1))
+    branch = run_branch(run_id)
     try:
         return _remove(workdir, project_dir, branch)
     except (subprocess.TimeoutExpired, OSError) as exc:
