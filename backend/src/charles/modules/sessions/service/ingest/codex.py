@@ -52,10 +52,12 @@ _ROLLOUT = re.compile(r"rollout-.*-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 _PREFILTER = (b'"session_meta"', b'"turn_context"', b'"event_msg"')
 _HEAD = 160
 _IDLE = {"task_complete", "turn_aborted"}
-_WAITING = {"exec_approval_request", "apply_patch_approval_request", "request_user_input"}
+_WAITING = {"exec_approval_request", "apply_patch_approval_request"}
 # ``codex <server>``: processes of Codex itself, not interactive sessions.
 _SERVER = re.compile(r"(?:^|/)codex\s+(?:app-server|exec-server|remote-control|mcp-server)\b")
 _TOKENS = ("input_tokens", "cached_input_tokens", "output_tokens")
+# The tool codex asks the user with (its options in the TUI); waiting until its output.
+_QUESTION = b'"request_user_input"'
 # ``codex exec``: a session run without its TUI, as ``claude -p`` is.
 HEADLESS_SOURCE = "exec"
 
@@ -167,6 +169,17 @@ def _tokens(
         u.cost += price.cost(max(sent - cached, 0), _count(last, "output_tokens"), cached)
 
 
+def _question(delta: SessionDelta, ts: datetime, item: dict[str, Any], state: dict[str, Any]) -> None:
+    """A question to the user (``request_user_input``) waits for its answer: its output, with the same call id."""
+    call = item.get("call_id")
+    if item.get("type") == "function_call" and item.get("name") == "request_user_input" and isinstance(call, str):
+        state["asking"] = call
+        delta.set_status("waiting", ts)
+    elif item.get("type") == "function_call_output" and call == state.get("asking"):
+        state.pop("asking")
+        delta.set_status("running", ts)
+
+
 def fold_line(
     raw: bytes, delta: SessionDelta, state: dict[str, Any], prices: Mapping[str, Price] | None = None
 ) -> None:
@@ -174,7 +187,9 @@ def fold_line(
 
     ``prices``: by model, from the CLIs' catalogs (``context.prices``).
     """
-    if not any(p in raw[:_HEAD] for p in _PREFILTER):
+    asking = state.get("asking")
+    question = _QUESTION in raw or (isinstance(asking, str) and asking.encode() in raw)
+    if not question and not any(p in raw[:_HEAD] for p in _PREFILTER):
         return
     try:
         obj = json.loads(raw)
@@ -197,6 +212,9 @@ def fold_line(
             delta.model = state["model"] = model[:128]
         return
     event = payload.get("type")
+    if kind == "response_item":
+        _question(delta, ts, payload, state)
+        return
     if event == "task_started":
         delta.usage_for(_local_day(ts)).turns += 1
         delta.set_status("running", ts)

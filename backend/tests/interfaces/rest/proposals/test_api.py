@@ -2,6 +2,7 @@
 
 import pytest
 
+from charles.integrations.agent_cli import launcher
 from charles.integrations.git import worktree
 from charles.modules.inbox.domain.model import AttentionItem
 from charles.modules.proposals.domain.model import Proposal
@@ -77,7 +78,8 @@ def test_proposals_say_which_item_they_belong_to_even_once_it_left_the_inbox(cli
     assert got == {"On a task": ("notion_tasks", "notion_task"), "Alone": (None, None)}
 
 
-def test_resolving_frees_the_worktree_kept_for_a_resume(client, database, repo):
+def test_resolving_frees_the_worktree_kept_for_a_resume(client, database, repo, monkeypatch):
+    monkeypatch.delitem(launcher.RESUME_TEMPLATES, "opencode")  # stands for a CLI that cannot resume
     workdir = repo / ".charles" / "worktrees" / "run-1"
     worktree._git("worktree", "add", str(workdir), "-b", worktree.run_branch(1), cwd=str(repo))
     sid = add_session(database, cli="claude", external_id="sess-1")

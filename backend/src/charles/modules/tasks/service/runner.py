@@ -48,6 +48,8 @@ type BusFactory = Callable[[dict[str, Any]], MessageBus]
 # How often a run in a terminal is checked, and how many checks in a row must find its turn over before it closes.
 POLL_S = 2.0
 IDLE_CHECKS = 2
+# How long a TUI may take to show it takes input before a prompt is typed into it anyway.
+READY_S = 30.0
 CLOSED = "The session was closed before its turn ended."
 
 
@@ -77,9 +79,36 @@ class SessionProbe(Protocol):
 class _Terminal:
     """A run in a tmux session: its CLI's TUI, closed once its turn ends (or by whoever closes it first)."""
 
-    def __init__(self, run_id: int, pid: int, probe: SessionProbe, poll_s: float, since: datetime) -> None:
+    def __init__(  # ruff: ignore[too-many-arguments]
+        self,
+        run_id: int,
+        pid: int,
+        probe: SessionProbe,
+        poll_s: float,
+        since: datetime,
+        typed: tuple[str, str] | None = None,
+    ) -> None:
+        """``typed``: a prompt to type into the TUI once its screen shows the mark, as ``(prompt, mark)``."""
         self.run_id, self.pid, self.probe, self.poll_s, self.since = run_id, pid, probe, poll_s, since
         self.name = tmux.run_session_name(run_id)
+        self.typed = typed
+
+    def _type_prompt(self, prompt: str, mark: str) -> int | None:
+        """Type the prompt once the TUI is ready (or after ``READY_S``); the session's requests before it, if known."""
+        deadline = time.monotonic() + READY_S
+        while time.monotonic() < deadline:
+            try:
+                if mark in tmux.screen(self.name):
+                    break
+            except tmux.TerminalError:
+                return None  # gone already: wait() tells why
+            time.sleep(min(self.poll_s, 0.5))
+        turn = self.probe.turn(self.run_id, self.pid)
+        try:
+            tmux.send_text(self.name, prompt)
+        except tmux.TerminalError:
+            return None
+        return None if turn is None else turn.requests
 
     def kill(self) -> None:
         tmux.close(self.name)
@@ -92,6 +121,8 @@ class _Terminal:
         (``waiting``), stays open.
         """
         first, idle_checks = None, 0
+        if self.typed is not None:
+            first = self._type_prompt(*self.typed)
         while True:
             pane = tmux.pane(self.name)
             if pane is None:  # closed by someone else (the console, the user's terminal)
@@ -194,7 +225,9 @@ class Runner:
                 + launcher.effort_args(task.cli, task.effort)
                 + launcher.allowed_tools_args(task.cli, task.allowed_tools),
             )
-            pid = self._start(task.id, task.cli or "", argv, workdir)
+            # A template without the prompt (opencode resuming) has it typed into the TUI once it is ready.
+            typed = None if launcher.PROMPT in template else (task.prompt, launcher.READY_MARK.get(task.cli or "", ""))
+            pid = self._start(task.id, task.cli or "", argv, workdir, typed)
         except (OSError, InvalidOperationError, tmux.TerminalError) as exc:
             raise LaunchError(str(exc)) from exc
         return Launch(
@@ -203,13 +236,13 @@ class Runner:
             session_external_id=session_id if launcher.SESSION_ID in template else None,
         )
 
-    def _start(self, run_id: int, cli: str, argv: list[str], workdir: str) -> int:
+    def _start(self, run_id: int, cli: str, argv: list[str], workdir: str, typed: tuple[str, str] | None = None) -> int:
         """Start the run's CLI in its tmux session; its pid."""
         started = now()
         pid = tmux.start(
             tmux.run_session_name(run_id), argv, cwd=workdir, env=launcher.run_env(cli, run_id), keep_dead=True
         )
-        self._processes[run_id] = _Terminal(run_id, pid, self.probe, self.poll_s, started)
+        self._processes[run_id] = _Terminal(run_id, pid, self.probe, self.poll_s, started, typed)
         return pid
 
     def watch(self, run_id: int, project_dir: str, launch: Launch) -> None:

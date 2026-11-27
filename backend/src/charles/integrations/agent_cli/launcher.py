@@ -24,13 +24,18 @@ RUN_TEMPLATES: dict[str, list[str]] = {
 }
 # Continuation of an existing CLI session (same id, same folder): a run that acts on the user's answer to a
 # proposal. CLIs without one start a new session that gets the proposal as context. pi continues the session with
-# that id in the same folder. codex takes no id at start: Charles learns its run's session from the run's terminal
-# (see ``LiveSession.run_id``), then resumes it by that id. opencode could too (``-s <id>``), not wired yet.
+# that id in the same folder. codex and opencode take no id at start: Charles learns their run's session from the
+# run's terminal (see ``LiveSession.run_id``), then resumes it by that id. opencode ignores ``--prompt`` when it
+# resumes a session (checked on 1.18), so a template without ``PROMPT`` has the prompt typed into the TUI once it
+# shows ``READY_MARK`` (see ``tasks.service.runner``).
 RESUME_TEMPLATES: dict[str, list[str]] = {
     "claude": ["claude", "--permission-mode", "auto", "--resume", SESSION_ID, "--", PROMPT],
     "pi": ["pi", "--session-id", SESSION_ID, "--", PROMPT],
     "codex": ["codex", "resume", "--approve-for-me", SESSION_ID, "--", PROMPT],
+    "opencode": ["opencode", f"--session={SESSION_ID}"],
 }
+# What a CLI's TUI shows once it takes input, for a prompt typed into it (opencode's footer hint).
+READY_MARK: dict[str, str] = {"opencode": "ctrl+p"}
 # Tells the agent which run it is, so ``charles propose`` can link a proposal to the session to resume.
 RUN_ENV = "CHARLES_RUN_ID"
 # Variables a CLI's runs get on top of ``RUN_ENV``. claude moves a Bash call that runs over two minutes to the

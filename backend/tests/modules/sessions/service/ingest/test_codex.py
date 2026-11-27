@@ -189,6 +189,23 @@ def test_the_newest_file_of_a_session_wins(settings):
     assert codex.rollouts(settings.codex_dir) == {SID: old}
 
 
+def test_a_question_waits_for_its_answer():
+    delta, state = SessionDelta(), {}
+    call = {"type": "function_call", "name": "request_user_input", "arguments": "{}", "call_id": "c1"}
+    other = {"type": "function_call_output", "call_id": "c9", "output": "x"}
+    answer = {"type": "function_call_output", "call_id": "c1", "output": "Production core"}
+    for ts, item in (("2026-11-27T10:50:09Z", call), ("2026-11-27T10:50:10Z", other)):
+        codex.fold_line(line("response_item", ts, item).encode(), delta, state)
+    assert (delta.status, state["asking"]) == ("waiting", "c1")
+    no_id = {"type": "function_call", "name": "request_user_input", "arguments": "{}"}
+    codex.fold_line(line("response_item", "2026-11-27T10:50:11Z", no_id).encode(), delta, state)
+    assert state["asking"] == "c1"  # a call without an id is not one to wait on
+    codex.fold_line(line("response_item", "2026-11-27T10:51:00Z", answer).encode(), delta, state)
+    assert (delta.status, "asking" in state) == ("running", False)
+    codex.fold_line(line("response_item", "2026-11-27T10:51:01Z", {"type": "message"}).encode(), delta, state)
+    assert delta.status == "running"  # no question: other items are not read
+
+
 def test_noise_is_ignored():
     delta, state = SessionDelta(), {}
     for raw in [

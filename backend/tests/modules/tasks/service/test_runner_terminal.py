@@ -159,6 +159,42 @@ def test_a_resumed_run_resumes_its_session_in_the_terminal(database, repo, termi
     assert argv[:5] == ["claude", "--permission-mode", "auto", "--resume", "sess-1"]
 
 
+def test_a_resumed_opencode_run_has_its_prompt_typed_once_the_tui_is_ready(database, repo, terminal, monkeypatch):
+    screens, typed = iter(["", "loading", "Build  ctrl+p commands"]), []
+    monkeypatch.setattr(runner_module.tmux, "screen", lambda _name: next(screens))
+    monkeypatch.setattr(runner_module.tmux, "send_text", lambda name, text: typed.append((name, text)))
+    tid = add(database, repo, cli="opencode", resume_external_id="ses_1", prompt="go on")
+    runner(database, Probe([Turn("idle", 5), Turn("running", 5), Turn("idle", 6)])).step()
+    assert wait_done(database, tid).status == "done"
+    assert terminal.started[0][1] == ["opencode", "--session=ses_1"]
+    assert typed == [(f"charles-run-{tid}", "go on")]
+
+
+@pytest.mark.parametrize("broken", ["screen", "send_text"])
+def test_a_terminal_gone_before_its_prompt_is_typed(database, repo, terminal, monkeypatch, broken):
+    def gone(*_a):
+        raise tmux.TerminalError("no such session")
+
+    monkeypatch.setattr(runner_module.tmux, "screen", lambda _name: "ctrl+p")
+    monkeypatch.setattr(runner_module.tmux, "send_text", lambda *_a: None)
+    monkeypatch.setattr(runner_module.tmux, broken, gone)
+    tid = add(database, repo, cli="opencode", resume_external_id="ses_1")
+    terminal_done = Probe([None, Turn("running", 1), Turn("idle", 2), Turn("idle", 2)])
+    runner(database, terminal_done).step()
+    assert wait_done(database, tid).status == "done"
+
+
+def test_a_tui_never_ready_is_typed_into_anyway(database, repo, terminal, monkeypatch):
+    typed = []
+    monkeypatch.setattr(runner_module, "READY_S", 0.01)
+    monkeypatch.setattr(runner_module.tmux, "screen", lambda _name: "")
+    monkeypatch.setattr(runner_module.tmux, "send_text", lambda name, text: typed.append(text))
+    tid = add(database, repo, cli="opencode", resume_external_id="ses_1", prompt="go on")
+    runner(database, Probe([Turn("running", 1), Turn("idle", 2)])).step()
+    assert wait_done(database, tid).status == "done"
+    assert typed == ["go on"]
+
+
 def test_a_cli_that_exits_by_itself(database, repo, terminal):
     tid = add(database, repo)
     probe = Probe([Turn("running", 1)], answer="Crashed halfway.")

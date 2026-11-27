@@ -10,6 +10,7 @@ from charles.core.exceptions import DomainValidationError
 from charles.core.exceptions import InvalidOperationError
 from charles.core.exceptions import NotFoundError
 from charles.database.orm.tables.proposal import proposal_table
+from charles.integrations.agent_cli import launcher
 from charles.integrations.agent_cli import rules as cli_rules
 from charles.integrations.git import worktree
 from charles.integrations.gitlab.adapter import parse_thread
@@ -151,8 +152,9 @@ class TestAnswer:
         with pytest.raises(NotFoundError):
             answer(database, 999, text="ok")
 
-    def test_new_session_with_context_when_it_cannot_resume(self, database, repo):
-        pid, tid, workdir = proposed_by_run(database, repo, cli_name="opencode")  # no headless resume
+    def test_new_session_with_context_when_it_cannot_resume(self, database, repo, monkeypatch):
+        monkeypatch.delitem(launcher.RESUME_TEMPLATES, "opencode")  # a CLI that cannot resume a session
+        pid, tid, workdir = proposed_by_run(database, repo, cli_name="opencode")
         run_id = answer(database, pid, text="go with 1")
         with database.session() as db:
             run = db.get(Task, run_id)
