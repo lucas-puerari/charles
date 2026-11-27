@@ -18,6 +18,7 @@ from charles.modules.sessions.service.ingest.claude_code import parse_line
 from tests.conftest import add_session
 from tests.conftest import fake_detector
 from tests.conftest import fake_factory
+from tests.utils.transcripts import archived
 from tests.utils.transcripts import assistant
 from tests.utils.transcripts import noise
 from tests.utils.transcripts import prompt
@@ -275,6 +276,22 @@ class TestScan:
         claude_code.scan(database, settings.claude_dir, bootstrap(database))
         with database.session() as db:
             assert db.scalar(select(AgentSession)).requests == 2
+
+    def test_the_transcript_is_archived_byte_for_byte(self, database, settings):
+        path = settings.claude_dir / "projects" / "p" / "s.jsonl"
+        write_lines(path, [assistant("m1", T1)])
+        with path.open("ab") as fh:  # a raw carriage return inside a line, and a line still being written
+            fh.write(b'{"type": "user", "note": "a\rb"}\n{"type": "assist')
+        claude_code.scan(database, settings.claude_dir, bootstrap(database))
+        whole = path.read_bytes()
+        assert archived(database, "claude", "s") == whole[: whole.rindex(b"\n") + 1]
+        with path.open("ab") as fh:
+            fh.write(b'ant"}\n')
+        claude_code.scan(database, settings.claude_dir, bootstrap(database))
+        assert archived(database, "claude", "s") == path.read_bytes()
+        write_lines(path, [assistant("x1", T2)])  # rewritten shorter: the archive starts over
+        claude_code.scan(database, settings.claude_dir, bootstrap(database))
+        assert archived(database, "claude", "s") == path.read_bytes()
 
     def test_large_file_is_read_in_chunks(self, database, settings, monkeypatch):
         monkeypatch.setattr(claude_code, "CHUNK_BYTES", 600)

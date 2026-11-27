@@ -11,6 +11,7 @@ from charles.core.module.domain.commands import Command
 from charles.modules.sessions.domain.model import LiveSession
 from charles.modules.sessions.domain.model import SessionDelta
 from charles.modules.sessions.domain.model import SessionTotals
+from charles.modules.sessions.domain.model import TranscriptChunk
 
 
 @dataclass(frozen=True)
@@ -20,6 +21,7 @@ class ApplySessionDelta(Command):
     ``restart``: the source shrank and is read again from the start, so the session's usage is reset first.
     ``live_owns_status``: while the session's process is known, the transcript's status is ignored.
     ``state``: the reader's new cursor state, or ``None`` to keep it.
+    ``chunk``: the bytes just read, archived with the session (after the old ones are dropped on a ``restart``).
     """
 
     cli: str
@@ -33,6 +35,7 @@ class ApplySessionDelta(Command):
     state: dict[str, Any] | None = field(default=None, repr=False)
     restart: bool = False
     live_owns_status: bool = False
+    chunk: TranscriptChunk | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)

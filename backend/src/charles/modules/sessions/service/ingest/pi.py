@@ -22,6 +22,7 @@ from charles.database.engine import Database
 from charles.modules.sessions import views
 from charles.modules.sessions.domain.commands import ApplySessionDelta
 from charles.modules.sessions.domain.model import SessionDelta
+from charles.modules.sessions.service import archive
 from charles.modules.sessions.service.ingest.claude_code import file_fingerprint
 from charles.modules.sessions.service.ingest.claude_code import read_complete_lines
 from charles.modules.sessions.service.ingest.claude_code import rewritten
@@ -140,10 +141,11 @@ def ingest_file(database: Database, path: Path, bus: MessageBus) -> bool:
     if restart:
         log.info("pi transcript shrank or was rewritten, re-reading from start: %s", path)
         offset = 0
-    lines, new_offset = read_complete_lines(path, offset, CHUNK_BYTES)
+    raw, new_offset = read_complete_lines(path, offset, CHUNK_BYTES)
+    lines = raw.splitlines()
     delta = SessionDelta(source_path=str(path))
-    for raw in lines:
-        fold_line(raw, delta)
+    for line in lines:
+        fold_line(line, delta)
     bus.handle(
         ApplySessionDelta(
             cli=CLI,
@@ -156,6 +158,7 @@ def ingest_file(database: Database, path: Path, bus: MessageBus) -> bool:
             mtime=stat.st_mtime,
             state={"fingerprint": file_fingerprint(path, new_offset)},
             restart=restart,
+            chunk=archive.pack(raw, offset),
         )
     )
     return new_offset < stat.st_size and bool(lines)

@@ -12,6 +12,7 @@ from charles.modules.sessions.domain.model import AgentSession
 from charles.modules.sessions.domain.model import SessionDelta
 from charles.modules.sessions.service.ingest import codex
 from charles.modules.sessions.service.ingest import processes
+from tests.utils.transcripts import archived
 from tests.utils.transcripts import noise
 
 CWD = "/work/proj"
@@ -133,6 +134,17 @@ def test_a_compressed_or_archived_rollout_carries_on(database, settings):
     row = session(database)
     assert (row.requests, row.tokens_in, row.status, row.source_path) == (2, 90, "idle", str(archived))
     assert codex.scan(database, settings.codex_dir, bootstrap(database)) == 0
+
+
+def test_the_rollout_is_archived_byte_for_byte_also_once_compressed(database, settings):
+    path = rollout(settings.codex_dir, BASE[:5])
+    codex.scan(database, settings.codex_dir, bootstrap(database))
+    assert archived(database, "codex", SID) == path.read_bytes()
+    full = rollout(settings.codex_dir, BASE)
+    expected = full.read_bytes()
+    compress(full, settings.codex_dir / "archived_sessions" / f"{full.name}.zst")
+    codex.scan(database, settings.codex_dir, bootstrap(database))
+    assert archived(database, "codex", SID) == expected
 
 
 def test_a_rollout_that_shrank_is_read_again(database, settings):
@@ -267,9 +279,9 @@ def test_meta_and_compressed_reads(tmp_path):
 def test_reading_from_past_the_end(tmp_path):
     path = rollout(tmp_path, BASE[:1])
     packed = compress(rollout(tmp_path, BASE[:1], sid=OTHER), tmp_path / "x" / f"rollout-a-{OTHER}.jsonl.zst")
-    assert codex._read_from(path, 10**6)[0] == []
-    assert codex._read_from(packed, 10**6)[0] == []
-    assert codex._complete_lines(b"no line break", 0) == ([], 0)
+    assert codex._read_from(path, 10**6)[0] == b""
+    assert codex._read_from(packed, 10**6)[0] == b""
+    assert codex._complete_lines(b"no line break", 0) == (b"", 0)
 
 
 def fake_codex_ps(argv: list[str]) -> str:

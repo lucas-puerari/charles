@@ -34,6 +34,7 @@ from charles.integrations.agent_cli.context import lookup
 from charles.modules.sessions import views
 from charles.modules.sessions.domain.commands import ApplySessionDelta
 from charles.modules.sessions.domain.model import SessionDelta
+from charles.modules.sessions.service import archive
 from charles.modules.sessions.service.ingest.claude_code import FINGERPRINT_BYTES
 from charles.modules.sessions.service.ingest.claude_code import file_fingerprint
 from charles.modules.sessions.service.ingest.claude_code import fingerprint
@@ -231,23 +232,23 @@ def fold_line(
         _tokens(delta, ts, payload.get("info"), state, prices or {})
 
 
-def _complete_lines(data: bytes, offset: int) -> tuple[list[bytes], int]:
-    """The whole lines of ``data`` after ``offset`` (a line still being written waits), and the new offset."""
+def _complete_lines(data: bytes, offset: int) -> tuple[bytes, int]:
+    """The whole lines of ``data`` after ``offset``, as they are (a line being written waits), and the new offset."""
     end = data.rfind(b"\n", offset) + 1
     if end <= offset:
-        return [], offset
-    return data[offset:end].splitlines(), end
+        return b"", offset
+    return data[offset:end], end
 
 
-def _read_from(path: Path, offset: int) -> tuple[list[bytes], int, int]:
-    """New whole lines from ``offset`` of the uncompressed rollout, the new offset and the rollout's length."""
+def _read_from(path: Path, offset: int) -> tuple[bytes, int, int]:
+    """New whole lines from ``offset`` of the uncompressed rollout, as they are, the new offset and its length."""
     if path.suffix == ".zst":
         data = read_bytes(path)
-        lines, end = _complete_lines(data, offset) if offset <= len(data) else ([], offset)
-        return lines, end, len(data)
+        raw, end = _complete_lines(data, offset) if offset <= len(data) else (b"", offset)
+        return raw, end, len(data)
     size = path.stat().st_size
     if offset > size:
-        return [], offset, size
+        return b"", offset, size
     with path.open("rb") as fh:
         fh.seek(offset)
         data = fh.read(CHUNK_BYTES)
@@ -257,7 +258,7 @@ def _read_from(path: Path, offset: int) -> tuple[list[bytes], int, int]:
             fh.seek(offset)
             data = fh.read()
         end = data.rfind(b"\n") + 1
-    return data[:end].splitlines(), offset + end, size
+    return data[:end], offset + end, size
 
 
 def _fingerprint(path: Path, offset: int) -> str:
@@ -284,16 +285,17 @@ def ingest_file(  # ruff: ignore[too-many-arguments]
     with database.session() as db:
         cur = views.get_cursor(db, SOURCE, sid)
     offset, state = cur.offset, dict(cur.state or {})
-    lines, new_offset, length = _read_from(path, offset)
+    raw, new_offset, length = _read_from(path, offset)
     known = state.get("fingerprint")
     restart = length < offset or (offset > 0 and known is not None and known != _fingerprint(path, offset))
     if restart:
         log.info("codex rollout shrank or was rewritten, re-reading from start: %s", path)
-        state = {}
-        lines, new_offset, length = _read_from(path, 0)
+        state, offset = {}, 0
+        raw, new_offset, length = _read_from(path, 0)
+    lines = raw.splitlines()
     delta = SessionDelta(source_path=str(path), title=(titles or {}).get(sid))
-    for raw in lines:
-        fold_line(raw, delta, state, prices)
+    for line in lines:
+        fold_line(line, delta, state, prices)
     state["fingerprint"] = _fingerprint(path, new_offset)
     bus.handle(
         ApplySessionDelta(
@@ -307,6 +309,7 @@ def ingest_file(  # ruff: ignore[too-many-arguments]
             mtime=stat.st_mtime,
             state=state,
             restart=restart,
+            chunk=archive.pack(raw, offset),
         )
     )
     return new_offset < length and bool(lines)

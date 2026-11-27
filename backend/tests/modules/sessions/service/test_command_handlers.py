@@ -12,6 +12,7 @@ from charles.modules.sessions.domain.model import IngestCursor
 from charles.modules.sessions.domain.model import LiveSession
 from charles.modules.sessions.domain.model import SessionDelta
 from charles.modules.sessions.domain.model import SessionTotals
+from charles.modules.sessions.domain.model import TranscriptChunk
 from charles.modules.sessions.domain.model import Usage
 from charles.modules.sessions.service.handlers.command_handlers import apply_session_delta
 from charles.modules.sessions.service.handlers.command_handlers import apply_session_totals
@@ -28,6 +29,7 @@ class InMemorySessions:
         self.sessions = {(s.cli, s.external_id): s for s in sessions}
         self.usage: dict[tuple[str, date], Usage] = {}
         self.cursors: dict[tuple[str, str], IngestCursor] = {}
+        self.transcripts: dict[str, list[TranscriptChunk]] = {}
 
     def get_or_create(self, cli: str, external_id: str) -> AgentSession:
         session = self.sessions.setdefault((cli, external_id), AgentSession(cli=cli, external_id=external_id))
@@ -44,6 +46,12 @@ class InMemorySessions:
 
     def clear_usage(self, session: AgentSession) -> None:
         self.usage = {k: v for k, v in self.usage.items() if k[0] != session.external_id}
+
+    def add_transcript(self, session: AgentSession, chunks: list[TranscriptChunk], version: int | None = None) -> None:
+        self.transcripts.setdefault(session.external_id, []).extend(chunks)
+
+    def clear_transcript(self, session: AgentSession) -> None:
+        self.transcripts.pop(session.external_id, None)
 
     def cursor(self, source: str, key: str) -> IngestCursor:
         return self.cursors.setdefault((source, key), IngestCursor(source=source, key=key))
@@ -75,6 +83,24 @@ def test_apply_session_delta_books_usage_and_moves_the_cursor():
     assert session.requests == 1  # reset, then the re-read chunk
     assert repo.usage == {("s1", DAY): Usage(requests=1)}
     assert (cursor.offset, cursor.state) == (4, {"recent_ids": ["m1"]})  # no new state: kept
+
+
+def test_apply_session_delta_archives_its_chunk_and_drops_the_old_ones_on_a_restart():
+    uow = FakeUnitOfWork(InMemorySessions())
+    first, second = TranscriptChunk(0, 10, 10, b"a"), TranscriptChunk(10, 12, 2, b"b")
+    apply_session_delta(_chunk(_delta(1), chunk=first), uow)
+    apply_session_delta(_chunk(_delta(1), chunk=second), uow)
+    apply_session_delta(_chunk(_delta(0)), uow)  # nothing new read
+    assert uow.repository.transcripts == {"s1": [first, second]}
+    again = TranscriptChunk(0, 4, 4, b"c")
+    apply_session_delta(_chunk(_delta(1), restart=True, chunk=again), uow)
+    assert uow.repository.transcripts == {"s1": [again]}
+
+
+def test_a_chunk_stays_out_of_the_command_repr():
+    command = _chunk(_delta(1), chunk=TranscriptChunk(0, 6, 6, b"secret"))
+    assert "secret" not in repr(command)
+    assert "secret" not in repr(command.chunk)
 
 
 def test_apply_session_delta_leaves_a_live_status_alone():

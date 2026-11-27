@@ -1,17 +1,23 @@
-"""Sessions repository: the ``AgentSession`` aggregate, its usage per day and the ingest cursors."""
+"""Sessions repository: the ``AgentSession`` aggregate, its usage per day, the ingest cursors and its transcript."""
 
 from datetime import date
 
 from sqlalchemy import delete
+from sqlalchemy import func
 from sqlalchemy import select
+from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session
 
+from charles.core.clock import now
 from charles.core.repository import AbstractRepository
 from charles.database.orm.tables.session import agent_session_table
+from charles.database.orm.tables.session import session_transcript_chunk_table
+from charles.database.orm.tables.session import session_transcript_table
 from charles.database.orm.tables.session import session_usage_daily_table
 from charles.modules.sessions.domain.model import AgentSession
 from charles.modules.sessions.domain.model import IngestCursor
 from charles.modules.sessions.domain.model import SessionUsageDaily
+from charles.modules.sessions.domain.model import TranscriptChunk
 from charles.modules.sessions.domain.model import Usage
 
 
@@ -67,6 +73,52 @@ class SessionRepository(AbstractRepository[AgentSession]):
         """Delete the session's usage per day (the aggregate resets its own counters)."""
         table = session_usage_daily_table
         self.session.execute(delete(table).where(table.c.session_id == entity.id))
+
+    def add_transcript(self, entity: AgentSession, chunks: list[TranscriptChunk], version: int | None = None) -> None:
+        """Archive ``chunks`` of the session's transcript; the archive then reaches ``version`` (default: their end).
+
+        The archive's version only moves forward: chunks a backfill adds before the ones already kept leave it.
+        """
+        assert entity.id is not None  # ruff: ignore[assert] - loaded or flushed by get_or_create
+        session_id = entity.id
+        if not chunks:
+            return
+        self.session.execute(
+            insert(session_transcript_chunk_table),
+            [
+                {
+                    "session_id": session_id,
+                    "start_offset": c.start,
+                    "end_offset": c.end,
+                    "raw_bytes": c.raw_bytes,
+                    "data": c.data,
+                }
+                for c in chunks
+            ],
+        )
+        table = session_transcript_table
+        reach = max(c.end for c in chunks) if version is None else version
+        raw, stored = sum(c.raw_bytes for c in chunks), sum(len(c.data) for c in chunks)
+        upsert = insert(table).values(
+            session_id=session_id, version=reach, raw_bytes=raw, stored_bytes=stored, updated_at=now()
+        )
+        self.session.execute(
+            upsert.on_conflict_do_update(
+                index_elements=[table.c.session_id],
+                set_={
+                    "version": func.max(table.c.version, upsert.excluded.version),
+                    "raw_bytes": table.c.raw_bytes + upsert.excluded.raw_bytes,
+                    "stored_bytes": table.c.stored_bytes + upsert.excluded.stored_bytes,
+                    "updated_at": upsert.excluded.updated_at,
+                },
+            )
+        )
+
+    def clear_transcript(self, entity: AgentSession) -> None:
+        """Drop the session's archived transcript (its source is read again from the start, or replaced)."""
+        chunks, header = session_transcript_chunk_table, session_transcript_table
+        self.session.execute(delete(chunks).where(chunks.c.session_id == entity.id))
+        self.session.execute(delete(header).where(header.c.session_id == entity.id))
 
     def cursor(self, source: str, key: str) -> IngestCursor:
         """The cursor of ``(source, key)``, created at the start if missing."""

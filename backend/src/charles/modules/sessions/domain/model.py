@@ -1,7 +1,7 @@
-"""Sessions domain: the ``AgentSession`` aggregate, its usage per day and the ingest cursors.
+"""Sessions domain: the ``AgentSession`` aggregate, its usage per day, the ingest cursors and the transcript chunks.
 
-Only metadata, counters and pointers are kept: never message bodies from agent transcripts, which can
-contain secrets (the console reads them on demand, see ``charles.modules.sessions.service.ingest.conversation``).
+The aggregate keeps metadata, counters and pointers. Its conversation is archived beside it as its CLI wrote it,
+compressed (:class:`TranscriptChunk`, see ``charles.modules.sessions.service.archive``).
 """
 
 from dataclasses import dataclass
@@ -89,6 +89,19 @@ class SessionDelta:
         """Keep the most recent status."""
         if self.status_at is None or ts >= self.status_at:
             self.status, self.status_at = status, ts
+
+
+@dataclass(frozen=True)
+class TranscriptChunk:
+    """Bytes ``start`` to ``end`` of a session's source as its CLI wrote them (``raw_bytes`` long), compressed.
+
+    ``data`` stays out of ``repr``: a transcript can hold secrets, and the bus logs a failing command.
+    """
+
+    start: int
+    end: int
+    raw_bytes: int
+    data: bytes = field(repr=False)
 
 
 @dataclass(frozen=True)

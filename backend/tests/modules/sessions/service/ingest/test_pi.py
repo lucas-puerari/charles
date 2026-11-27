@@ -11,6 +11,7 @@ from charles.modules.sessions.domain.model import SessionUsageDaily
 from charles.modules.sessions.service.ingest import pi
 from charles.modules.sessions.service.ingest import processes
 from tests.conftest import fake_ps
+from tests.utils.transcripts import archived
 from tests.utils.transcripts import noise
 
 CWD = "/work/proj"
@@ -174,3 +175,9 @@ def test_a_transcript_rewritten_longer_is_read_again(database, settings):
     os.utime(path, (1, 1))
     pi.scan(database, settings.pi_dir, bootstrap(database))
     assert session(database).requests == 1  # the lines read before are gone, not counted twice
+
+
+def test_the_transcript_is_archived_byte_for_byte(database, settings):
+    path = transcript(settings.pi_dir, BASE)
+    pi.scan(database, settings.pi_dir, bootstrap(database))
+    assert archived(database, "pi", SID) == path.read_bytes()

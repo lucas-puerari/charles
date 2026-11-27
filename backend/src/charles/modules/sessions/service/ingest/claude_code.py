@@ -24,6 +24,7 @@ from charles.integrations.agent_cli.context import lookup
 from charles.modules.sessions import views
 from charles.modules.sessions.domain.commands import ApplySessionDelta
 from charles.modules.sessions.domain.model import SessionDelta
+from charles.modules.sessions.service import archive
 
 log = logging.getLogger(__name__)
 
@@ -195,8 +196,8 @@ def rewritten(path: Path, offset: int, state: Mapping[str, Any]) -> bool:
     return offset > 0 and known is not None and known != file_fingerprint(path, offset)
 
 
-def read_complete_lines(path: Path, offset: int, limit: int) -> tuple[list[bytes], int]:
-    """Read up to ``limit`` bytes from ``offset``; return whole lines and the new offset.
+def read_complete_lines(path: Path, offset: int, limit: int) -> tuple[bytes, int]:
+    """Read up to ``limit`` bytes from ``offset``; return the whole lines, as they are in the file, and the new offset.
 
     A trailing partial line (still being written) is left for the next pass. A
     single line longer than ``limit`` doubles the read size so it cannot stall.
@@ -207,9 +208,9 @@ def read_complete_lines(path: Path, offset: int, limit: int) -> tuple[list[bytes
             data = fh.read(limit)
             end = data.rfind(b"\n")
             if end >= 0:
-                return data[: end + 1].splitlines(), offset + end + 1
+                return data[: end + 1], offset + end + 1
             if len(data) < limit:
-                return [], offset
+                return b"", offset
             limit *= 2
 
 
@@ -230,7 +231,8 @@ def ingest_file(database: Database, path: Path, bus: MessageBus, prices: Mapping
     if restart:
         log.info("transcript shrank or was rewritten, re-reading from start: %s", path)
         offset, state = 0, {}
-    lines, new_offset = read_complete_lines(path, offset, CHUNK_BYTES)
+    raw, new_offset = read_complete_lines(path, offset, CHUNK_BYTES)
+    lines = raw.splitlines()
     recent: deque[str] = deque(state.get("recent_ids", []), maxlen=RECENT_IDS)
     records = [r for r in map(parse_line, lines) if r is not None]
     delta = SessionDelta(source_path=str(path))
@@ -250,6 +252,7 @@ def ingest_file(database: Database, path: Path, bus: MessageBus, prices: Mapping
             state=state,
             restart=restart,
             live_owns_status=True,  # hooks own live status; transcripts only add usage and history
+            chunk=archive.pack(raw, offset),
         )
     )
     return new_offset < stat.st_size and bool(lines)

@@ -1,7 +1,9 @@
-"""Sessions tables: agent sessions, their usage per local day and the ingest cursors, mapped imperatively.
+"""Sessions tables: agent sessions, their usage per local day, the ingest cursors and the archived transcripts.
 
-Only metadata, counters and pointers are stored: never message bodies from agent transcripts, which can
-contain secrets (the console reads them on demand, see ``charles.modules.sessions.service.ingest.conversation``).
+``agent_session`` keeps metadata, counters and pointers. A session's conversation is kept as its CLI wrote it,
+compressed, in ``session_transcript_chunk`` (``charles.modules.sessions.service.archive``): the CLIs delete their own
+files after a while (Claude Code after 30 days), and a transcript can hold secrets, so the database stays private
+(``~/.charles`` is ``0700``).
 """
 
 from sqlalchemy import JSON
@@ -12,6 +14,7 @@ from sqlalchemy import DateTime
 from sqlalchemy import Float
 from sqlalchemy import ForeignKey
 from sqlalchemy import Integer
+from sqlalchemy import LargeBinary
 from sqlalchemy import String
 from sqlalchemy import Table
 from sqlalchemy import UniqueConstraint
@@ -73,4 +76,25 @@ ingest_cursor_table = Table(
     Column("size", Integer, nullable=False, default=0),
     Column("mtime", Float, nullable=False, default=0.0),
     Column("state", JSON, nullable=False, default=dict),
+)
+
+session_transcript_table = Table(
+    "session_transcript",
+    metadata,
+    Column("session_id", Integer, ForeignKey("agent_session.id", ondelete="CASCADE"), primary_key=True),
+    # How far the archive reaches: a byte offset of the source file, or the source's last update (opencode, in ms).
+    Column("version", Integer, nullable=False, default=0),
+    Column("raw_bytes", Integer, nullable=False, default=0),
+    Column("stored_bytes", Integer, nullable=False, default=0),
+    Column("updated_at", DateTime(timezone=True), nullable=False),
+)
+
+session_transcript_chunk_table = Table(
+    "session_transcript_chunk",
+    metadata,
+    Column("session_id", Integer, ForeignKey("agent_session.id", ondelete="CASCADE"), primary_key=True),
+    Column("start_offset", Integer, primary_key=True),
+    Column("end_offset", Integer, nullable=False),
+    Column("raw_bytes", Integer, nullable=False),
+    Column("data", LargeBinary, nullable=False),
 )

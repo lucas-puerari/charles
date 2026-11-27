@@ -1,4 +1,4 @@
-"""Sessions read side: the sessions list, one session, the ingest cursors and the usage insights."""
+"""Sessions read side: the sessions list, one session, the ingest cursors, the archived transcripts and the insights."""
 
 from collections.abc import Callable
 from collections.abc import Iterable
@@ -20,6 +20,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from charles.database.orm.tables.session import agent_session_table
+from charles.database.orm.tables.session import session_transcript_chunk_table
+from charles.database.orm.tables.session import session_transcript_table
 from charles.database.orm.tables.session import session_usage_daily_table
 from charles.database.orm.tables.task import task_table
 from charles.modules.sessions.domain.model import SHOWN_ORIGINS
@@ -29,6 +31,8 @@ from charles.modules.sessions.domain.model import Source
 from charles.modules.sessions.domain.model import Trigger
 
 S = agent_session_table.c
+T = session_transcript_table.c
+C = session_transcript_chunk_table.c
 D = session_usage_daily_table.c
 TOP = 10
 UNKNOWN_PROJECT = "(unknown)"
@@ -224,6 +228,25 @@ def inbox_sessions(session: Session) -> list[SessionListing]:
 def get_cursor(session: Session, source: str, key: str) -> IngestCursor:
     """How far ``(source, key)`` has been read; a cursor at the start (not stored) when never read."""
     return session.get(IngestCursor, (source, key)) or IngestCursor(source=source, key=key)
+
+
+@dataclass(frozen=True)
+class ArchivedTranscript:
+    """What the archive holds of a session: how far it reaches, its size raw and stored, and its chunks in order."""
+
+    version: int
+    raw_bytes: int
+    stored_bytes: int
+    chunks: list[bytes]
+
+
+def transcript(session: Session, session_id: int) -> ArchivedTranscript | None:
+    """The session's archived transcript, compressed chunk by chunk; ``None`` when nothing is archived."""
+    header = session.execute(select(T.version, T.raw_bytes, T.stored_bytes).where(T.session_id == session_id)).first()
+    if header is None:
+        return None
+    chunks = session.scalars(select(C.data).where(C.session_id == session_id).order_by(C.start_offset))
+    return ArchivedTranscript(header.version, header.raw_bytes, header.stored_bytes, list(chunks))
 
 
 # --------------------------------------------------------------------------------------------- insights

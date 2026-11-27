@@ -10,6 +10,7 @@ from sqlalchemy import select
 from charles.modules.sessions import views
 from charles.modules.sessions.domain.model import AgentSession
 from charles.modules.sessions.domain.model import SessionUsageDaily
+from charles.modules.sessions.domain.model import TranscriptChunk
 from charles.modules.sessions.domain.model import Usage
 from charles.modules.sessions.service.unit_of_work import SessionsUnitOfWork
 from tests.conftest import add_session
@@ -112,3 +113,29 @@ def test_insights_group_run_worktrees_under_their_repo(database):
     assert [(r.key, r.sessions, r.cost) for r in report.by_project] == [("/repo", 2, 3.0)]
     assert [r.key for r in report.by_model] == ["m", "(unknown)"]
     assert report.previous.requests == 4
+
+
+def test_a_transcript_is_archived_chunk_by_chunk_and_cleared(database):
+    uow = SessionsUnitOfWork(database.session_factory)
+    with uow:
+        repo = uow.repository
+        session = repo.get_or_create("claude", "s1")
+        repo.add_transcript(session, [])  # nothing read: nothing kept
+        repo.add_transcript(session, [TranscriptChunk(10, 30, 20, b"later")])
+        repo.add_transcript(session, [TranscriptChunk(0, 10, 10, b"first")])  # a backfill: the reach stays
+        uow.commit()
+    with database.session() as db:
+        kept = views.transcript(db, session.id)
+        assert kept == views.ArchivedTranscript(version=30, raw_bytes=30, stored_bytes=10, chunks=[b"first", b"later"])
+        assert views.transcript(db, 999) is None
+    with uow:
+        uow.repository.add_transcript(uow.repository.get_by_id(session.id), [], version=5)
+        uow.repository.add_transcript(uow.repository.get_by_id(session.id), [TranscriptChunk(30, 31, 1, b"x")], 99)
+        uow.commit()
+    with database.session() as db:
+        assert views.transcript(db, session.id).version == 99
+    with uow:
+        uow.repository.clear_transcript(uow.repository.get_by_id(session.id))
+        uow.commit()
+    with database.session() as db:
+        assert views.transcript(db, session.id) is None

@@ -31,7 +31,10 @@ def _apply(
 
 @command_handler(ApplySessionDelta)
 def apply_session_delta(cmd: ApplySessionDelta, sessions_uow: SessionsUnitOfWork) -> None:
-    """Merge a transcript chunk into its session (after a reset when the source restarted) and move its cursor."""
+    """Merge a transcript chunk into its session and archive its bytes (after a reset when the source restarted).
+
+    Then move the source's cursor past it, in the same transaction: the archive and the cursor never disagree.
+    """
     with sessions_uow:
         repository = sessions_uow.repository
         cursor = repository.cursor(cmd.source, cmd.key)
@@ -39,6 +42,9 @@ def apply_session_delta(cmd: ApplySessionDelta, sessions_uow: SessionsUnitOfWork
         if cmd.restart:
             session.reset_usage()
             repository.clear_usage(session)
+            repository.clear_transcript(session)
+        if cmd.chunk is not None:
+            repository.add_transcript(session, [cmd.chunk])
         _apply(repository, session, cmd.delta, live_owns_status=cmd.live_owns_status)
         cursor.advance(offset=cmd.offset, size=cmd.size, mtime=cmd.mtime, state=cmd.state)
         sessions_uow.commit()
