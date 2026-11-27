@@ -1,6 +1,8 @@
 // Reusable building blocks of the console. Pages compose these instead of raw MUI layouts,
 // so lists, dialogs and cards look and behave the same everywhere.
 
+export * from "./BarList";
+export * from "./ColumnChart";
 export * from "./ConfirmDelete";
 export * from "./ConfirmDialog";
 export * from "./CopyButton";
@@ -22,5 +24,6 @@ export * from "./SearchableList";
 export * from "./Section";
 export * from "./SettingsCard";
 export * from "./SidePanel";
+export * from "./StatTile";
 export * from "./Tiles";
 export * from "./Toaster";

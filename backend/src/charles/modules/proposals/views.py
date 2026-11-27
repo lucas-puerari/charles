@@ -1,10 +1,16 @@
-"""Proposals read side: the proposals and the inbox items they belong to."""
+"""Proposals read side: the proposals, the inbox items they belong to, and how decisions went over a period."""
+
+from dataclasses import dataclass
+from datetime import datetime
+from statistics import median
 
 from sqlalchemy import func
+from sqlalchemy import or_
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from charles.core.exceptions import NotFoundError
+from charles.core.time import aware
 from charles.database.orm.tables.inbox import attention_item_table
 from charles.database.orm.tables.proposal import proposal_table
 from charles.modules.proposals.domain.model import ACTIVE
@@ -40,3 +46,34 @@ def anchors(session: Session, refs: set[str]) -> dict[str, tuple[str, str]]:
     ref = func.json_extract(items.payload, "$.ref")
     rows = session.execute(select(ref, items.source, items.kind).where(ref.in_(refs)).order_by(items.updated_at))
     return {r: (source, kind) for r, source, kind in rows}
+
+
+# --------------------------------------------------------------------------------------------- insights
+
+
+@dataclass(frozen=True)
+class DecisionInsights:
+    """Decisions agents asked for since a moment, how many were resolved, how long that took, and the open ones now."""
+
+    asked: int
+    resolved: int
+    open: int
+    median_resolve_seconds: float | None
+
+
+def decision_insights(session: Session, since: datetime) -> DecisionInsights:
+    """How the decisions agents asked for went since ``since``."""
+    c = proposal_table.c
+    rows = session.execute(
+        select(c.status, c.created_at, c.resolved_at).where(
+            or_(c.status.in_(ACTIVE), c.created_at >= since, c.resolved_at >= since)
+        )
+    ).all()
+    resolved = [r for r in rows if r.resolved_at is not None and aware(r.resolved_at) >= since]
+    spans = [(aware(r.resolved_at) - aware(r.created_at)).total_seconds() for r in resolved]
+    return DecisionInsights(
+        asked=sum(aware(r.created_at) >= since for r in rows),
+        resolved=len(resolved),
+        open=sum(r.status in ACTIVE for r in rows),
+        median_resolve_seconds=median(spans) if spans else None,
+    )

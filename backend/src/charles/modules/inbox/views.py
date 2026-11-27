@@ -1,6 +1,9 @@
-"""Inbox read side."""
+"""Inbox read side: the items, and how they came and went over a period."""
 
+from collections import defaultdict
+from dataclasses import dataclass
 from datetime import datetime
+from statistics import median
 
 from sqlalchemy import func
 from sqlalchemy import or_
@@ -8,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from charles.core.exceptions import NotFoundError
+from charles.core.time import aware
 from charles.database.orm.tables.inbox import attention_item_table
 from charles.database.orm.tables.inbox import attention_item_table as t
 from charles.modules.inbox.domain.model import DONE
@@ -62,3 +66,60 @@ def open_item_for(session: Session, ref: str) -> AttentionItem | None:
         .limit(1)
     )
     return session.scalar(query)
+
+
+# --------------------------------------------------------------------------------------------- insights
+
+
+@dataclass(frozen=True)
+class KindFlow:
+    """Items of one kind: arrived and resolved in the period, and not done now."""
+
+    kind: str
+    arrived: int
+    resolved: int
+    open: int
+
+
+@dataclass(frozen=True)
+class InboxInsights:
+    """Items that arrived and were resolved since a moment, how long the resolved ones stayed, and the backlog now.
+
+    ``median_open_seconds`` runs from when Charles first saw an item to when it left the inbox (the source resolved
+    it, or you marked it done), not to when you acted on it.
+    """
+
+    arrived: int
+    resolved: int
+    open: int
+    median_open_seconds: float | None
+    by_kind: list[KindFlow]
+
+
+def inbox_insights(session: Session, since: datetime) -> InboxInsights:
+    """How the inbox moved since ``since``."""
+    c = t.c
+    rows = session.execute(
+        select(c.kind, c.state, c.first_seen_at, c.resolved_at).where(
+            or_(c.state != DONE, c.first_seen_at >= since, c.resolved_at >= since)
+        )
+    ).all()
+    flows: dict[str, list[int]] = defaultdict(lambda: [0, 0, 0])
+    spans: list[float] = []
+    for r in rows:
+        counts = flows[r.kind]
+        counts[0] += aware(r.first_seen_at) >= since
+        resolved = r.resolved_at is not None and aware(r.resolved_at) >= since
+        counts[1] += resolved
+        counts[2] += r.state != DONE
+        if resolved:
+            spans.append((aware(r.resolved_at) - aware(r.first_seen_at)).total_seconds())
+    by_kind = [KindFlow(kind=k, arrived=v[0], resolved=v[1], open=v[2]) for k, v in flows.items()]
+    by_kind.sort(key=lambda f: (-(f.arrived + f.open), f.kind))
+    return InboxInsights(
+        arrived=sum(f.arrived for f in by_kind),
+        resolved=sum(f.resolved for f in by_kind),
+        open=sum(f.open for f in by_kind),
+        median_open_seconds=median(spans) if spans else None,
+        by_kind=by_kind,
+    )

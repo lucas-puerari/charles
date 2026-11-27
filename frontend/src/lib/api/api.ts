@@ -245,6 +245,124 @@ export interface ItemKindOut {
   session_label: string;
 }
 
+/** Usage summed over a grouping ``key`` (a project, CLI, model, or the whole period). Cost is API-equivalent. */
+export interface UsageRow {
+  key: string;
+  sessions: number;
+  requests: number;
+  turns: number;
+  tokens_in: number;
+  tokens_out: number;
+  cache_read: number;
+  cache_write: number;
+  cost: number;
+}
+
+/** Usage on one local day (``day`` is its ISO date). */
+export interface DailyUsage extends UsageRow {
+  day: string;
+}
+
+/** A session ranked by context re-read (cache read) in the period; ``share`` of the period's total. */
+export interface TopSessionOut {
+  id: number;
+  cli: string;
+  title: string | null;
+  project_dir: string | null;
+  turns: number;
+  requests: number;
+  cache_read: number;
+  share: number;
+}
+
+/** Runs created on one local day, by how they ended. */
+export interface RunDayOut {
+  day: string;
+  done: number;
+  failed: number;
+}
+
+/** Runs of one agent ("No agent" for runs started without one); cost of their sessions, each once. */
+export interface RunGroupOut {
+  key: string;
+  runs: number;
+  failed: number;
+  cost: number;
+  median_seconds: number | null;
+}
+
+/** Runs made with one version of a prompt. */
+export interface PromptVersionRunsOut {
+  prompt: string;
+  version: number;
+  runs: number;
+  failed: number;
+}
+
+export interface FailedRunOut {
+  id: number;
+  title: string;
+  agent: string | null;
+  finished_at: string | null;
+  result: string | null;
+}
+
+export interface RunInsightsOut {
+  runs: number;
+  done: number;
+  failed: number;
+  /** Queued or running now. */
+  active: number;
+  scheduled: number;
+  cost: number;
+  median_seconds: number | null;
+  median_wait_seconds: number | null;
+  daily: RunDayOut[];
+  by_agent: RunGroupOut[];
+  by_prompt: PromptVersionRunsOut[];
+  recent_failures: FailedRunOut[];
+}
+
+/** Inbox items of one kind: arrived and resolved in the period, not done now. */
+export interface KindFlowOut {
+  kind: string;
+  arrived: number;
+  resolved: number;
+  open: number;
+}
+
+export interface InboxInsightsOut {
+  arrived: number;
+  resolved: number;
+  open: number;
+  /** From when Charles first saw an item to when it left the inbox, not to when you acted on it. */
+  median_open_seconds: number | null;
+  by_kind: KindFlowOut[];
+}
+
+export interface DecisionInsightsOut {
+  asked: number;
+  resolved: number;
+  open: number;
+  median_resolve_seconds: number | null;
+}
+
+/** ``GET /api/insights``: the last ``days`` local days, and the ``days`` before as ``previous``. */
+export interface InsightsOut {
+  days: number;
+  totals: UsageRow;
+  previous: UsageRow;
+  online: number;
+  daily: DailyUsage[];
+  by_project: UsageRow[];
+  by_cli: UsageRow[];
+  by_model: UsageRow[];
+  top_sessions: TopSessionOut[];
+  runs: RunInsightsOut;
+  inbox: InboxInsightsOut;
+  decisions: DecisionInsightsOut;
+}
+
 /** A line of a proposal's chat: what the user answered, or the final message of the agent's session. */
 export interface ProposalMessage {
   /** "charles": Charles closed it (its item left the inbox). */
@@ -540,6 +658,7 @@ export const api = {
   notionPages: (q: string) => getJson<{ id: string; title: string; url: string }[]>(`/api/providers/notion/pages?q=${encodeURIComponent(q)}`),
   itemStatuses: (id: number) => getJson<string[]>(`/api/inbox/${id}/statuses`),
   itemKinds: () => getJson<ItemKindOut[]>("/api/providers/item-kinds"),
+  insights: (days: number) => getJson<InsightsOut>(`/api/insights?days=${days}`),
   notionSource: (id: string) => getJson<NotionProperty[]>(`/api/providers/notion/sources/${id}`),
   startRun: (body: RunIn) => requestJson<RunOut>("POST", "/api/runs", body),
   runClis: () => getJson<string[]>("/api/runs/clis"),

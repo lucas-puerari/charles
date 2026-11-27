@@ -1,6 +1,7 @@
-"""Insights schemas: usage per day, project, CLI and session over a period."""
+"""Insights schemas: usage per day, project, CLI, model and session, runs, inbox and decisions over a period."""
 
 from datetime import date
+from datetime import datetime
 
 from pydantic import BaseModel
 from pydantic import ConfigDict
@@ -43,15 +44,118 @@ class TopSession(BaseModel):
     share: float
 
 
+class RunDay(BaseModel):
+    """Runs created on one local day, by how they ended."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    day: date
+    done: int
+    failed: int
+
+
+class RunGroup(BaseModel):
+    """Runs of one agent."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    key: str
+    runs: int
+    failed: int
+    cost: float
+    median_seconds: float | None
+
+
+class PromptVersionRuns(BaseModel):
+    """Runs made with one version of a prompt."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    prompt: str
+    version: int
+    runs: int
+    failed: int
+
+
+class FailedRun(BaseModel):
+    """A failed run and its reason."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    title: str
+    agent: str | None
+    finished_at: datetime | None
+    result: str | None
+
+
+class RunInsights(BaseModel):
+    """How the runs created in the period went."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    runs: int
+    done: int
+    failed: int
+    active: int
+    scheduled: int
+    cost: float
+    median_seconds: float | None
+    median_wait_seconds: float | None
+    daily: list[RunDay]
+    by_agent: list[RunGroup]
+    by_prompt: list[PromptVersionRuns]
+    recent_failures: list[FailedRun]
+
+
+class KindFlow(BaseModel):
+    """Inbox items of one kind: arrived and resolved in the period, open now."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    kind: str
+    arrived: int
+    resolved: int
+    open: int
+
+
+class InboxInsights(BaseModel):
+    """How the inbox moved in the period."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    arrived: int
+    resolved: int
+    open: int
+    median_open_seconds: float | None
+    by_kind: list[KindFlow]
+
+
+class DecisionInsights(BaseModel):
+    """Decisions agents asked for in the period."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    asked: int
+    resolved: int
+    open: int
+    median_resolve_seconds: float | None
+
+
 class Insights(BaseModel):
-    """Usage overview for a period."""
+    """Overview of a period: agent usage, runs, the inbox and decisions."""
 
     model_config = ConfigDict(from_attributes=True)
 
     days: int
     totals: UsageRow
+    previous: UsageRow
     online: int
     daily: list[DailyUsage]
     by_project: list[UsageRow]
     by_cli: list[UsageRow]
+    by_model: list[UsageRow]
     top_sessions: list[TopSession]
+    runs: RunInsights
+    inbox: InboxInsights
+    decisions: DecisionInsights

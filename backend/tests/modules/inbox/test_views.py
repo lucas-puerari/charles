@@ -1,7 +1,13 @@
 """Inbox views on SQLite."""
 
-from sqlalchemy import event
+from datetime import UTC
+from datetime import datetime
+from datetime import timedelta
 
+from sqlalchemy import event
+from sqlalchemy import update
+
+from charles.database.orm.tables.inbox import attention_item_table as t
 from charles.modules.inbox import views
 from tests.utils.proposals import item_row
 
@@ -35,3 +41,35 @@ def test_open_item_for_a_ref_reads_one_row(database):
     [query] = [s for s in statements if "attention_item" in s]
     assert "json_extract" in query  # filtered in SQL, not by loading every open item
     assert "LIMIT" in query
+
+
+def test_inbox_insights(database):
+
+    since = datetime(2026, 11, 1, tzinfo=UTC)
+    old = item_row(database, fingerprint="old", state="done")  # arrived and left before the period
+    late = item_row(database, fingerprint="late", state="done")  # arrived before, resolved in the period
+    new = item_row(database, fingerprint="new", kind="checks_failed")  # arrived in the period, still open
+    backlog = item_row(database, fingerprint="backlog", kind="checks_failed", state="snoozed")  # open from before
+    with database.session() as db:
+        stamps = {
+            old: (since - timedelta(days=5), since - timedelta(days=4)),
+            late: (since - timedelta(hours=1), since + timedelta(hours=2)),
+            new: (since + timedelta(days=1), None),
+            backlog: (since - timedelta(days=9), None),
+        }
+        for item_id, (seen, resolved) in stamps.items():
+            db.execute(update(t).where(t.c.id == item_id).values(first_seen_at=seen, resolved_at=resolved))
+    with database.session() as db:
+        report = views.inbox_insights(db, since)
+    assert (report.arrived, report.resolved, report.open) == (1, 1, 2)
+    assert report.median_open_seconds == 3 * 3600
+    assert [(f.kind, f.arrived, f.resolved, f.open) for f in report.by_kind] == [
+        ("checks_failed", 1, 0, 2),
+        ("changes_requested", 0, 1, 0),
+    ]
+
+
+def test_inbox_insights_with_nothing_resolved(database):
+    with database.session() as db:
+        report = views.inbox_insights(db, datetime(2026, 11, 1, tzinfo=UTC))
+    assert (report.arrived, report.median_open_seconds, report.by_kind) == (0, None, [])

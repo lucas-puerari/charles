@@ -1,5 +1,6 @@
 """Sessions read side: the sessions list, one session, the ingest cursors and the usage insights."""
 
+from collections.abc import Callable
 from collections.abc import Iterable
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -29,13 +30,19 @@ from charles.modules.sessions.domain.model import Trigger
 S = agent_session_table.c
 D = session_usage_daily_table.c
 TOP = 10
+UNKNOWN_PROJECT = "(unknown)"
+UNKNOWN_MODEL = "(unknown)"
+# Where Charles puts a run's worktree inside its repository.
+WORKTREES_MARK = "/.charles/worktrees/"
 INBOX_STATUSES = ("waiting", "idle", "running")
 
 # A session is internal when Charles started it: its origin says so or a task run is linked to it.
 # Internal runs are automatic when a schedule started them; external ones when their CLI ran headless
 # (the same rules as ``AgentSession.classify``, in SQL for the filters).
 _TASK = task_table.c
-_HAS_TASK = exists().where(_TASK.session_id == S.id)
+# Not correlated: SQLite reads the runs' session ids once, where an EXISTS per session re-reads every run (and its
+# prompt) for each one.
+_HAS_TASK = S.id.in_(select(_TASK.session_id).where(_TASK.session_id.is_not(None)))
 _SCHEDULED = exists().where(_TASK.session_id == S.id, _TASK.schedule_id.is_not(None))
 _INTERNAL = or_(S.origin == "charles", _HAS_TASK)
 _AUTOMATIC = or_(_SCHEDULED, and_(not_(_INTERNAL), S.headless.is_(True)))
@@ -110,10 +117,12 @@ class InsightsReport:
 
     days: int
     totals: UsageTotals
+    previous: UsageTotals
     online: int
     daily: list[DayTotals]
     by_project: list[UsageTotals]
     by_cli: list[UsageTotals]
+    by_model: list[UsageTotals]
     top_sessions: list[TopSession]
 
 
@@ -244,18 +253,35 @@ def _totals(key: str, r: Any) -> UsageTotals:  # ruff: ignore[any-type]
     return UsageTotals(key=key, **_counts(r))
 
 
+def _repo_of(project_dir: str | None) -> str:
+    """The repository a session worked in: a run's worktree (``<repo>/.charles/worktrees/run-N``) counts as its repo."""
+    return project_dir.split(WORKTREES_MARK, 1)[0] if project_dir else UNKNOWN_PROJECT
+
+
+def _merged(rows: Sequence[Any], key: Callable[[Any], str]) -> list[UsageTotals]:
+    """Rows summed per ``key`` (sessions are distinct per row, so they add up), most expensive first, top ``TOP``."""
+    merged: dict[str, dict[str, Any]] = {}
+    for r in rows:
+        counts = _counts(r)
+        into = merged.setdefault(key(r), dict.fromkeys(counts, 0))
+        for field, value in counts.items():
+            into[field] += value
+    ranked = sorted(merged.items(), key=lambda kv: (-kv[1]["cost"], -kv[1]["requests"], kv[0]))
+    return [UsageTotals(key=k, **{**v, "cost": float(v["cost"])}) for k, v in ranked[:TOP]]
+
+
 def insights(session: Session, days: int) -> InsightsReport:
-    """Usage over the last ``days`` days (local dates, today included)."""
+    """Usage over the last ``days`` days (local dates, today included), and the ``days`` before for comparison."""
     since = date.today() - timedelta(days=days - 1)  # ruff: ignore[call-date-today]
     daily_table = session_usage_daily_table
-    joined = select(*_sums()).select_from(daily_table).join(agent_session_table, S.id == D.session_id)
-    joined = joined.where(D.day >= since, _VISIBLE)
+    base = select(*_sums()).select_from(daily_table).join(agent_session_table, S.id == D.session_id).where(_VISIBLE)
+    joined = base.where(D.day >= since)
     totals = session.execute(joined).one()
+    previous = session.execute(base.where(D.day >= since - timedelta(days=days), D.day < since)).one()
     daily = session.execute(joined.add_columns(D.day).group_by(D.day).order_by(D.day)).all()
-    by_project = session.execute(
-        joined.add_columns(S.project_dir).group_by(S.project_dir).order_by(func.sum(D.cache_read).desc()).limit(TOP)
-    ).all()
+    by_project = session.execute(joined.add_columns(S.project_dir).group_by(S.project_dir)).all()
     by_cli = session.execute(joined.add_columns(S.cli).group_by(S.cli)).all()
+    by_model = session.execute(joined.add_columns(S.model).group_by(S.model)).all()
     top = session.execute(
         select(
             S.id,
@@ -278,10 +304,12 @@ def insights(session: Session, days: int) -> InsightsReport:
     return InsightsReport(
         days=days,
         totals=_totals("total", totals),
+        previous=_totals("previous", previous),
         online=online,
         daily=[DayTotals(key=r.day.isoformat(), day=r.day, **_counts(r)) for r in daily],
-        by_project=[_totals(r.project_dir or "(unknown)", r) for r in by_project],
-        by_cli=[_totals(r.cli, r) for r in by_cli],
+        by_project=_merged(by_project, lambda r: _repo_of(r.project_dir)),
+        by_cli=_merged(by_cli, lambda r: r.cli),
+        by_model=_merged(by_model, lambda r: r.model or UNKNOWN_MODEL),
         top_sessions=[
             TopSession(
                 id=r.id,

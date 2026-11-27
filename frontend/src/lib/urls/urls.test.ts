@@ -1,4 +1,4 @@
-import { sessionsUrl } from "@/lib/urls";
+import { analyticsUrl, sessionsUrl } from "@/lib/urls";
 
 describe("sessionsUrl", () => {
   it("opens the conversation of a session", () => {
@@ -9,5 +9,12 @@ describe("sessionsUrl", () => {
     expect(sessionsUrl(null)).toBe("/sessions");
     // Ids start at 1: 0 means none.
     expect(sessionsUrl(0)).toBe("/sessions");
+  });
+});
+
+describe("analyticsUrl", () => {
+  it("names the period unless it is the default", () => {
+    expect(analyticsUrl(7)).toBe("/analytics?days=7");
+    expect(analyticsUrl(30)).toBe("/analytics");
   });
 });

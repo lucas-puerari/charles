@@ -26,7 +26,7 @@ locally for one user, and the platform does the authentication.
 frontend/src/
 ├── app/                     # routes: page.tsx (+ page.test.tsx), layout.tsx with Providers and Shell
 │   ├── page.tsx             # Home: sessions strip, "Your call", inbox
-│   ├── sessions/ agents/ prompts/ schedule/ settings/
+│   ├── sessions/ analytics/ agents/ prompts/ schedule/ settings/
 ├── components/<Name>/       # feature components, one folder each
 │   ├── <Name>.tsx
 │   ├── <Name>.test.tsx
@@ -36,7 +36,7 @@ frontend/src/
 │   ├── api/                 # the API client and every wire type
 │   ├── items/ inbox/        # how inbox items are labeled, grouped and filtered
 │   ├── query/               # client-side search, filters, sorting, pagination (used by DataTable)
-│   ├── format/ schedule/ urls/ theme/ devProxy/
+│   ├── format/ insights/ schedule/ urls/ theme/ devProxy/
 ├── test-utils/              # fixtures and helpers shared by tests (render, fetch mocks, factories)
 └── proxy.ts                 # dev-only request guard (see above)
 ```
@@ -49,7 +49,7 @@ Rules:
     cycles.
 - **`ui-kit`** holds what knows nothing about Charles' domain: `DataTable`, `SidePanel`, `FormDialog`, `FormPanel`,
   `ConfirmDialog`, `ConfirmDelete`, `SettingsCard`, `Section`, `Tiles`, `MarkdownView`, `Toaster` and
-  similar.
+  similar, and the chart pieces (`StatTile`, `ColumnChart`, `BarList`): plain HTML, ink marks, color only for a state.
   - Pages compose these instead of raw MUI layouts, so lists, dialogs and cards look and behave the same everywhere.
   - A building block may take callbacks and render props. It never imports `@/lib/api` types, except
     `ConfirmDelete`, which runs a mutation and invalidates query keys it is given.

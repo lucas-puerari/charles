@@ -3,6 +3,7 @@
 from datetime import UTC
 from datetime import date
 from datetime import datetime
+from datetime import timedelta
 
 from sqlalchemy import select
 
@@ -86,3 +87,17 @@ def test_insights_name_the_unknown_project(database):
     assert report.online == 1
     assert [r.key for r in report.by_project] == ["(unknown)"]
     assert report.top_sessions[0].share == 0.0
+
+
+def test_insights_group_run_worktrees_under_their_repo(database):
+    run = add_session(database, external_id="r", project_dir="/repo/.charles/worktrees/run-7", model="m", cost=2.0)
+    own = add_session(database, external_id="o", project_dir="/repo", cost=1.0)
+    with database.session() as session:
+        for sid, cost in ((run, 2.0), (own, 1.0)):
+            session.add(SessionUsageDaily(session_id=sid, day=DAY, usage=Usage(requests=1, cost=cost)))
+        session.add(SessionUsageDaily(session_id=own, day=DAY - timedelta(days=7), usage=Usage(requests=4)))
+    with database.session() as session:
+        report = views.insights(session, 7)
+    assert [(r.key, r.sessions, r.cost) for r in report.by_project] == [("/repo", 2, 3.0)]
+    assert [r.key for r in report.by_model] == ["m", "(unknown)"]
+    assert report.previous.requests == 4

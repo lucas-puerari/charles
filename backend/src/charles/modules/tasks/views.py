@@ -1,4 +1,12 @@
-"""Tasks read side: runs."""
+"""Tasks read side: runs, and how runs went over a period."""
+
+from collections import defaultdict
+from collections.abc import Iterable
+from dataclasses import dataclass
+from datetime import date
+from datetime import datetime
+from statistics import median
+from typing import Any
 
 from sqlalchemy import case
 from sqlalchemy import func
@@ -6,6 +14,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from charles.core.exceptions import NotFoundError
+from charles.core.time import aware
+from charles.database.orm.tables.agent import agent_table
+from charles.database.orm.tables.prompt import prompt_table
+from charles.database.orm.tables.session import agent_session_table
 from charles.database.orm.tables.task import task_table
 from charles.modules.tasks.domain.model import Task
 
@@ -61,3 +73,166 @@ def busy_schedules(session: Session) -> frozenset[int]:
 def find_run(session: Session, run_id: int) -> Task | None:
     """The run, if it still exists."""
     return session.get(Task, run_id)
+
+
+# --------------------------------------------------------------------------------------------- insights
+
+TOP = 10
+RECENT_FAILURES = 5
+NO_AGENT = "No agent"
+ACTIVE_STATUSES = ("queued", "running")
+
+
+@dataclass(frozen=True)
+class RunDay:
+    """Runs created on one local day, by how they ended (active ones are in neither)."""
+
+    day: date
+    done: int
+    failed: int
+
+
+@dataclass(frozen=True)
+class RunGroup:
+    """Runs of one agent: how many, how many failed, their sessions' cost (to date) and median duration."""
+
+    key: str
+    runs: int
+    failed: int
+    cost: float
+    median_seconds: float | None
+
+
+@dataclass(frozen=True)
+class PromptVersionRuns:
+    """Runs made with one version of a prompt, and how many failed."""
+
+    prompt: str
+    version: int
+    runs: int
+    failed: int
+
+
+@dataclass(frozen=True)
+class FailedRun:
+    """A run that failed, with its reason."""
+
+    id: int
+    title: str
+    agent: str | None
+    finished_at: datetime | None
+    result: str | None
+
+
+@dataclass(frozen=True)
+class RunInsights:
+    """Runs created since a moment: outcomes, durations (claimed to finished), cost, per day, agent and prompt."""
+
+    runs: int
+    done: int
+    failed: int
+    active: int
+    scheduled: int
+    cost: float
+    median_seconds: float | None
+    median_wait_seconds: float | None
+    daily: list[RunDay]
+    by_agent: list[RunGroup]
+    by_prompt: list[PromptVersionRuns]
+    recent_failures: list[FailedRun]
+
+
+def _seconds(start: datetime | None, end: datetime | None) -> float | None:
+    return None if start is None or end is None else (end - start).total_seconds()
+
+
+def _median(values: Iterable[float | None]) -> float | None:
+    present = [v for v in values if v is not None]
+    return median(present) if present else None
+
+
+def _cost(rows: Iterable[Any]) -> float:
+    """The cost of the runs' sessions, each once: runs resumed after a proposal share their session."""
+    return float(sum({r.session_id: r.cost or 0.0 for r in rows if r.session_id is not None}.values()))
+
+
+def _daily(rows: Iterable[Any]) -> list[RunDay]:
+    days: dict[date, list[int]] = defaultdict(lambda: [0, 0])
+    for r in rows:
+        counts = days[aware(r.created_at).astimezone().date()]  # local days, as the usage per day
+        if r.status in {"done", "failed"}:
+            counts[r.status == "failed"] += 1
+    return [RunDay(day=d, done=c[0], failed=c[1]) for d, c in sorted(days.items())]
+
+
+def _by_agent(rows: Iterable[Any]) -> list[RunGroup]:
+    groups: dict[str, list[Any]] = defaultdict(list)
+    for r in rows:
+        groups[r.agent or NO_AGENT].append(r)
+    out = [
+        RunGroup(
+            key=key,
+            runs=len(runs),
+            failed=sum(r.status == "failed" for r in runs),
+            cost=_cost(runs),
+            median_seconds=_median(_seconds(r.claimed_at, r.finished_at) for r in runs),
+        )
+        for key, runs in groups.items()
+    ]
+    return sorted(out, key=lambda g: (-g.runs, g.key))[:TOP]
+
+
+def _by_prompt(rows: Iterable[Any]) -> list[PromptVersionRuns]:
+    versions: dict[tuple[str, int], list[int]] = defaultdict(lambda: [0, 0])
+    for r in rows:
+        if r.prompt is not None and r.prompt_version is not None:
+            counts = versions[r.prompt, r.prompt_version]
+            counts[0] += 1
+            counts[1] += r.status == "failed"
+    ranked = sorted(versions.items(), key=lambda kv: (kv[0][0], -kv[0][1]))
+    return [PromptVersionRuns(prompt=p, version=v, runs=c[0], failed=c[1]) for (p, v), c in ranked][:TOP]
+
+
+def run_insights(session: Session, since: datetime) -> RunInsights:
+    """How the runs created since ``since`` went."""
+    t, a, p, s = task_table.c, agent_table.c, prompt_table.c, agent_session_table.c
+    rows = session.execute(
+        select(
+            t.id,
+            t.title,
+            t.status,
+            t.schedule_id,
+            t.session_id,
+            t.prompt_version,
+            t.result,
+            t.created_at,
+            t.claimed_at,
+            t.finished_at,
+            a.name.label("agent"),
+            p.name.label("prompt"),
+            s.cost.label("cost"),
+        )
+        .outerjoin(agent_table, a.id == t.agent_id)
+        .outerjoin(prompt_table, p.id == t.prompt_id)
+        .outerjoin(agent_session_table, s.id == t.session_id)
+        .where(t.created_at >= since)
+        .order_by(t.id)
+    ).all()
+    failures = [r for r in rows if r.status == "failed"][-RECENT_FAILURES:]
+    return RunInsights(
+        runs=len(rows),
+        done=sum(r.status == "done" for r in rows),
+        failed=sum(r.status == "failed" for r in rows),
+        active=sum(r.status in ACTIVE_STATUSES for r in rows),
+        scheduled=sum(r.schedule_id is not None for r in rows),
+        cost=_cost(rows),
+        median_seconds=_median(_seconds(r.claimed_at, r.finished_at) for r in rows),
+        median_wait_seconds=_median(_seconds(r.created_at, r.claimed_at) for r in rows),
+        daily=_daily(rows),
+        by_agent=_by_agent(rows),
+        by_prompt=_by_prompt(rows),
+        recent_failures=[
+            FailedRun(id=r.id, title=r.title, agent=r.agent, finished_at=aware(r.finished_at), result=r.result)
+            for r in reversed(failures)
+        ],
+    )
