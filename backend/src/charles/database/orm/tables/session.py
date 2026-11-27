@@ -46,6 +46,7 @@ agent_session_table = Table(
     Column("online", Boolean, nullable=False, default=False, index=True),
     Column("headless", Boolean, nullable=False, default=False, server_default=false()),
     Column("terminal", String(128)),
+    Column("context_tokens", Integer, nullable=False, default=0, server_default="0"),
     UniqueConstraint("cli", "external_id", name="uq_agent_session_cli_external"),
 )
 

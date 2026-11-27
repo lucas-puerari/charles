@@ -18,6 +18,8 @@ export const session = (over: Partial<SessionOut> = {}): SessionOut => ({
   tokens_out: 2,
   cache_read: 1_500_000,
   cache_write: 3,
+  context_tokens: 0,
+  context_window: null,
   cost: 0,
   resume_command: "cd /w && pi --session abc",
   controllable: false,

@@ -30,6 +30,10 @@ export interface SessionOut {
   cache_read: number;
   cache_write: number;
   cost: number;
+  /** Tokens the last request sent: how full the context is now (0 until a request is seen). */
+  context_tokens: number;
+  /** How many tokens the model's context holds, from the CLIs' model catalogs; null when unknown. */
+  context_window: number | null;
   resume_command: string | null;
   /** ``online`` while the session's CLI process runs. */
   activity: "online" | "offline";

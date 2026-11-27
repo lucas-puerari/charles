@@ -79,6 +79,7 @@ def test_reads_usage_model_turns_and_status(database, settings):
         2,
     )
     assert round(row.cost, 4) == 0.03
+    assert row.context_tokens == 100 + 5 + 1  # the last request: input, cache read, cache write
     assert row.source_path == str(path)
     assert "secret" not in json.dumps({c.name: str(getattr(row, c.name)) for c in agent_session_table.columns})
 
@@ -89,6 +90,7 @@ def test_reads_usage_model_turns_and_status(database, settings):
     assert pi.scan(database, settings.pi_dir, bootstrap(database)) == 1
     row = session(database)
     assert (row.turns, row.requests, row.status) == (2, 3, "error")
+    assert row.context_tokens == 0 + 5 + 1
 
 
 def test_ignores_noise_and_rereads_a_shrunk_transcript(database, settings):

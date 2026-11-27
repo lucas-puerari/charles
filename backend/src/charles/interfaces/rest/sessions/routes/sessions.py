@@ -19,6 +19,7 @@ from charles.app.settings import AGENT_CLIS
 from charles.app.settings import Settings
 from charles.core.exceptions import InvalidOperationError
 from charles.core.exceptions import NotFoundError
+from charles.integrations.agent_cli import context
 from charles.integrations.agent_cli.keys import screen_options
 from charles.integrations.git import changes as git_changes
 from charles.integrations.tmux import client as tmux
@@ -47,14 +48,21 @@ def _readable(cli: str, enabled: frozenset[str]) -> bool:
     return cli in enabled or cli not in AGENT_CLIS
 
 
-def _out(listing: views.SessionListing, settings: Settings, enabled: frozenset[str]) -> SessionOut:
+def _windows(settings: Settings) -> dict[str, int]:
+    """Context windows of the models the CLIs' catalogs on this machine know."""
+    return context.windows([settings.opencode_models, settings.pi_dir / "models-store.json"])
+
+
+def _out(
+    listing: views.SessionListing, settings: Settings, enabled: frozenset[str], windows: dict[str, int]
+) -> SessionOut:
     """A session in its wire shape; an untitled one also gets its first prompt to be named by (enabled CLIs only)."""
     row = listing.session
     readable = not row.title and _readable(row.cli, enabled)
     prompt = (
         conversation.first_prompt(row.cli, row.source_path, row.external_id, settings.opencode_db) if readable else None
     )
-    return to_out(listing, first_prompt=prompt)
+    return to_out(listing, first_prompt=prompt, context_window=context.context_window(row.model, windows))
 
 
 @router.get("")
@@ -63,7 +71,8 @@ def list_sessions(database: DatabaseDep, settings: SettingsDep, f: Annotated[Ses
     filters, enabled = views.SessionFilters(**f.model_dump()), enabled_clis(database)
     with database.session() as session:
         listings, total = views.list_sessions(session, filters)
-        return SessionPage(items=[_out(listing, settings, enabled) for listing in listings], total=total)
+        windows = _windows(settings)
+        return SessionPage(items=[_out(listing, settings, enabled, windows) for listing in listings], total=total)
 
 
 @router.get("/{session_id}")
@@ -73,7 +82,7 @@ def get_session(session_id: int, database: DatabaseDep, settings: SettingsDep) -
         listing = views.get_session(session, session_id)
         if listing is None:
             raise NotFoundError("Session not found")
-        return _out(listing, settings, enabled_clis(database))
+        return _out(listing, settings, enabled_clis(database), _windows(settings))
 
 
 @router.get("/{session_id}/conversation")

@@ -27,6 +27,8 @@ const SESSION: SessionOut = {
   tokens_out: 2,
   cache_read: 0,
   cache_write: 0,
+  context_tokens: 0,
+  context_window: null,
   cost: 0,
   resume_command: null,
   controllable: false,
@@ -515,6 +517,18 @@ describe("Conversation", () => {
     expect(screen.getByText("claude --resume abc")).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Search the conversation" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
+  });
+
+  it("shows how full the context is in the header and in the details, with or without a known window", async () => {
+    mockPages([{ items: [], total: 0, available: true, reason: null }]);
+    const { unmount } = render(inApp(<ConversationDrawer session={{ ...SESSION, context_tokens: 50_000, context_window: 200_000 }} onClose={() => {}} />));
+    expect(screen.getByText("25% context")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Details" }));
+    expect(screen.getByText("50,000 of 200,000")).toBeInTheDocument();
+    unmount();
+    render(inApp(<ConversationDrawer session={{ ...SESSION, context_tokens: 1_234 }} onClose={() => {}} />));
+    fireEvent.click(screen.getByRole("tab", { name: "Details" }));
+    expect(screen.getByText("1,234")).toBeInTheDocument();
   });
 
   it("says when the transcript cannot be read, or is empty", async () => {

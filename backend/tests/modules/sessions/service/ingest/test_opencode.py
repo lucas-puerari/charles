@@ -17,11 +17,13 @@ CREATE TABLE session (
 )
 """
 DAY_MS = 1_794_000_000_000
+MESSAGES = "CREATE TABLE IF NOT EXISTS message (id TEXT, session_id TEXT, time_created INTEGER, time_updated INTEGER, data TEXT)"
 
 
 def make_db(path, rows):
     conn = sqlite3.connect(path)
     conn.execute(SCHEMA)
+    conn.execute(MESSAGES)
     conn.executemany("INSERT INTO session VALUES (?,?,?,?,?,?,?,?,?,?,?)", rows)
     conn.commit()
     conn.close()
@@ -89,6 +91,31 @@ def test_ingest_and_incremental_delta(database, tmp_path):
         assert sum(d.cache_read for d in daily) == 300
 
 
+def test_the_context_is_the_last_answer_that_sent_tokens(database, tmp_path):
+    path = tmp_path / "oc.db"
+    make_db(
+        path,
+        [
+            ("s1", "/w", "t", None, DAY_MS, DAY_MS + 1, 0, 1, 1, 1, 1),
+            ("s2", "/w", "t", None, DAY_MS, DAY_MS + 2, 0, 0, 0, 0, 0),
+        ],
+    )
+    answer = '{"role": "assistant", "tokens": {"input": %d, "cache": {"read": 40, "write": 2}}}'
+    add_messages(
+        path,
+        [
+            ("m1", "s1", DAY_MS, DAY_MS, answer % 10),
+            ("m2", "s1", DAY_MS + 1, DAY_MS + 1, answer % 7),
+            ("m3", "s1", DAY_MS + 2, DAY_MS + 2, answer % 0),  # still answering: no tokens yet
+            ("m4", "s1", DAY_MS + 3, DAY_MS + 3, '{"role": "user"}'),
+        ],
+    )
+    opencode.scan(database, path, bootstrap(database))
+    with database.session() as db:
+        rows = {r.external_id: r.context_tokens for r in db.scalars(select(AgentSession)).all()}
+    assert rows == {"s1": 7 + 40 + 2, "s2": 0}
+
+
 def test_plugin_status_is_kept(database, tmp_path):
     from tests.conftest import add_session
 
@@ -105,9 +132,6 @@ def test_batches(database, tmp_path, monkeypatch):
     path = tmp_path / "oc.db"
     make_db(path, [(f"s{i}", "/w", "t", None, DAY_MS, DAY_MS + i, 0, 1, 1, 1, 1) for i in range(1, 6)])
     assert opencode.scan(database, path, bootstrap(database)) == 5
-
-
-MESSAGES = "CREATE TABLE message (id TEXT, session_id TEXT, time_created INTEGER, time_updated INTEGER, data TEXT)"
 
 
 def add_messages(path, rows):
@@ -174,6 +198,10 @@ def test_live_scan_survives_an_unreadable_db(database, tmp_path):
     path.write_text("not a database")
     assert opencode.scan_live(path, bootstrap(database), {51: "/work/proj"}) == 0
     make_db(tmp_path / "no-messages.db", [("s", "/work/proj", "t", None, DAY_MS, DAY_MS, 0, 1, 1, 1, 1)])
+    conn = sqlite3.connect(tmp_path / "no-messages.db")
+    conn.execute("DROP TABLE message")
+    conn.commit()
+    conn.close()
     assert (
         opencode.scan_live(tmp_path / "no-messages.db", bootstrap(database), {51: "/work/proj"}) == 0
     )  # no message table

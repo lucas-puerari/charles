@@ -116,6 +116,7 @@ def fold_line(raw: bytes, delta: SessionDelta) -> None:
             u.tokens_out += int(usage.get("output") or 0)
             u.cache_read += int(usage.get("cacheRead") or 0)
             u.cache_write += int(usage.get("cacheWrite") or 0)
+            delta.context_tokens = sum(int(usage.get(k) or 0) for k in ("input", "cacheRead", "cacheWrite"))
             cost = usage.get("cost")
             if isinstance(cost, dict) and isinstance(cost.get("total"), int | float):
                 u.cost += float(cost["total"])

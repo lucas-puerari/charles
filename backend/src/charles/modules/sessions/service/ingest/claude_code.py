@@ -45,6 +45,8 @@ class Record:
     stop_reason: str | None = None
     title: str | None = None
     headless: bool = False
+    # A subagent's request (in the same transcript): it does not fill the main conversation's context.
+    sidechain: bool = False
 
 
 def _ts(value: object) -> datetime | None:
@@ -99,6 +101,7 @@ def parse_line(raw: bytes) -> Record | None:
             usage=usage if isinstance(usage, dict) else None,
             stop_reason=message.get("stop_reason"),
             headless=headless,
+            sidechain=bool(obj.get("isSidechain")),
         )
     if kind == "user":
         sidechain = obj.get("isSidechain") or obj.get("isMeta")
@@ -132,6 +135,11 @@ def fold(records: list[Record], delta: SessionDelta, recent_ids: deque[str]) -> 
                 delta.model = rec.model
             if rec.stop_reason:
                 delta.set_status("running" if rec.stop_reason in _RUNNING_STOPS else "idle", rec.ts)
+            if rec.usage is not None and not rec.sidechain:
+                delta.context_tokens = sum(
+                    int(rec.usage.get(k) or 0)
+                    for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
+                )
             if rec.usage is None or (rec.message_id and rec.message_id in recent_ids):
                 continue
             if rec.message_id:

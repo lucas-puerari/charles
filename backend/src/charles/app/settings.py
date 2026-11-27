@@ -33,6 +33,8 @@ class Settings(BaseSettings):
 
     claude_dir: Path = Path.home() / ".claude"
     opencode_db: Path = Path.home() / ".local" / "share" / "opencode" / "opencode.db"
+    # The model catalog opencode caches (models.dev): each model's context window.
+    opencode_models: Path = Path.home() / ".cache" / "opencode" / "models.json"
     pi_dir: Path = Path.home() / ".pi" / "agent"
 
     live_interval_s: float = 2.0

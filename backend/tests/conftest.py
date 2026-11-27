@@ -90,6 +90,7 @@ def settings(tmp_path: Path) -> Settings:
         home=tmp_path / "home",
         claude_dir=tmp_path / "claude",
         opencode_db=tmp_path / "opencode.db",
+        opencode_models=tmp_path / "opencode-models.json",
         pi_dir=tmp_path / "pi",
         port=free_port(),
     )

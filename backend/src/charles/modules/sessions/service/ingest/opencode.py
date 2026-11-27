@@ -35,7 +35,14 @@ BATCH = 500
 
 _QUERY = """
 SELECT id, directory, title, model, time_created, time_updated, cost,
-       tokens_input, tokens_output, tokens_cache_read, tokens_cache_write
+       tokens_input, tokens_output, tokens_cache_read, tokens_cache_write,
+       (SELECT coalesce(json_extract(m.data, '$.tokens.input'), 0)
+             + coalesce(json_extract(m.data, '$.tokens.cache.read'), 0)
+             + coalesce(json_extract(m.data, '$.tokens.cache.write'), 0)
+        FROM message m
+        WHERE m.session_id = session.id AND json_extract(m.data, '$.role') = 'assistant'
+          AND json_extract(m.data, '$.tokens.input') > 0
+        ORDER BY m.time_created DESC LIMIT 1) AS context_tokens
 FROM session
 WHERE time_updated > ?
 ORDER BY time_updated
@@ -84,6 +91,7 @@ def _totals(row: sqlite3.Row) -> SessionTotals:
         cache_read=row["tokens_cache_read"] or 0,
         cache_write=row["tokens_cache_write"] or 0,
         cost=row["cost"] or 0.0,
+        context_tokens=row["context_tokens"],
     )
 
 

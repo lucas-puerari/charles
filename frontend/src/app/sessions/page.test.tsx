@@ -32,6 +32,8 @@ const SESSION: SessionOut = {
   tokens_out: 1,
   cache_read: 0,
   cache_write: 0,
+  context_tokens: 0,
+  context_window: null,
   cost: 0,
   resume_command: null,
   controllable: false,

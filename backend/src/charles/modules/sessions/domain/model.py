@@ -68,6 +68,8 @@ class SessionDelta:
     status_at: datetime | None = None
     source_path: str | None = None
     headless: bool = False
+    # Tokens the last request sent (input, cache read and cache write): how full its context is now.
+    context_tokens: int | None = None
     daily: dict[date, Usage] = field(default_factory=dict)
 
     def usage_for(self, day: date) -> Usage:
@@ -102,6 +104,7 @@ class SessionTotals:
     cache_read: int = 0
     cache_write: int = 0
     cost: float = 0.0
+    context_tokens: int | None = None
 
 
 @dataclass(frozen=True)
@@ -217,6 +220,7 @@ class AgentSession(BaseAggregateRoot):
         online: bool = False,
         headless: bool = False,
         terminal: str | None = None,
+        context_tokens: int = 0,
     ) -> None:
         """A session as stored; a new one starts idle, offline, with zero usage."""
         super().__init__()
@@ -244,6 +248,7 @@ class AgentSession(BaseAggregateRoot):
         self.online = online
         self.headless = headless
         self.terminal = terminal
+        self.context_tokens = context_tokens
 
     # ------------------------------------------------------------------------------------------ reads
 
@@ -306,6 +311,8 @@ class AgentSession(BaseAggregateRoot):
             self.source_path = delta.source_path
         if delta.headless:  # sticky: a later chunk without the marker never clears it
             self.headless = True
+        if delta.context_tokens is not None:  # a source is read in order: its last request is the latest
+            self.context_tokens = delta.context_tokens
         started = aware(self.started_at)
         if delta.started_at and (started is None or delta.started_at < started):
             self.started_at = delta.started_at
@@ -345,6 +352,7 @@ class AgentSession(BaseAggregateRoot):
             model=totals.model,
             started_at=totals.started_at,
             last_event_at=totals.updated_at,
+            context_tokens=totals.context_tokens,
         )
         delta.set_status("idle", totals.updated_at)
         delta.daily[totals.updated_at.astimezone().date()] = increase

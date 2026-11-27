@@ -120,6 +120,16 @@ class TestFold:
         assert usage.cache_read == 200
         assert delta.status == "idle"
         assert delta.project_dir == "/work/proj"
+        assert delta.context_tokens == 1 + 100 + 5  # the last request: input, cache read, cache write
+
+    def test_a_subagent_request_does_not_fill_the_context(self):
+        side = assistant("m2", T3, cache_read=9000) | {"isSidechain": True}
+        recs = [parse_line(line(r)) for r in (assistant("m1", T2, cache_read=50), side)]
+        delta = SessionDelta()
+        claude_code.fold(recs, delta, deque(maxlen=10))
+        assert recs[1].sidechain
+        assert delta.context_tokens == 1 + 50 + 5
+        assert delta.daily[next(iter(delta.daily))].requests == 2  # its usage still counts
 
     def test_records_without_timestamp_or_usage(self):
         no_ts = Record("request", ts=None, cwd="/a")

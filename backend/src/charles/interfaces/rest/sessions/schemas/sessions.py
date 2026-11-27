@@ -32,6 +32,10 @@ class SessionOut(BaseModel):
     cache_read: int
     cache_write: int
     cost: float
+    # Tokens the last request sent: how full the context is now (0 until a request is seen).
+    context_tokens: int
+    # How many tokens the model's context holds, from the CLIs' model catalogs; null when unknown.
+    context_window: int | None = None
     resume_command: str | None
     activity: Literal["online", "active", "offline"]
     # Runs in Charles' terminal: the console can answer it and end it. Otherwise the console only reads it.
@@ -43,11 +47,16 @@ class SessionOut(BaseModel):
     first_prompt: str | None = None
 
 
-_FROM_LISTING = {"trigger", "source", "schedule_id", "first_prompt"}
+_FROM_LISTING = {"trigger", "source", "schedule_id", "first_prompt", "context_window"}
 
 
-def to_out(listing: SessionListing, *, first_prompt: str | None = None) -> SessionOut:
-    """A session as listed (with its trigger, source and schedule) in its wire shape."""
+def to_out(
+    listing: SessionListing, *, first_prompt: str | None = None, context_window: int | None = None
+) -> SessionOut:
+    """A session as listed (with its trigger, source and schedule) in its wire shape.
+
+    ``context_window`` is dropped when the context already holds more: the catalog is wrong for this setup.
+    """
     row = listing.session
     fields = {name: getattr(row, name) for name in SessionOut.model_fields if name not in _FROM_LISTING}
     return SessionOut.model_validate(
@@ -57,6 +66,7 @@ def to_out(listing: SessionListing, *, first_prompt: str | None = None) -> Sessi
             "source": listing.source,
             "schedule_id": listing.schedule_id,
             "first_prompt": first_prompt,
+            "context_window": context_window if context_window and context_window >= row.context_tokens else None,
         }
     )
 

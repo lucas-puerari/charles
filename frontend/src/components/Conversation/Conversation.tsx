@@ -47,6 +47,7 @@ import { diffStat } from "@/lib/diff";
 import { matchesSearch } from "@/lib/query";
 import { todosOf } from "@/lib/todos";
 import { fileChangeOf, type FileChange } from "@/lib/toolCalls";
+import { ContextGauge } from "@/components/ContextGauge";
 import { SessionChanges } from "@/components/SessionChanges";
 import { TaskChecklist } from "@/components/TaskChecklist";
 import {
@@ -816,6 +817,12 @@ function SessionFacts({ session }: { session: SessionOut }) {
             { label: "Tokens out", value: formatFull(session.tokens_out) },
             { label: "Cache read", value: formatFull(session.cache_read) },
             { label: "Cache write", value: formatFull(session.cache_write) },
+            {
+              label: "Context",
+              value: session.context_window
+                ? `${formatFull(session.context_tokens)} of ${formatFull(session.context_window)}`
+                : formatFull(session.context_tokens),
+            },
             { label: "Cost", value: formatCost(session.cost) },
           ]}
         />
@@ -1028,6 +1035,7 @@ export function ConversationDrawer({
               .filter(Boolean)
               .join(" · ")}
           />
+          <ContextGauge session={session} />
           <Typography
             variant="caption"
             color="text.secondary"

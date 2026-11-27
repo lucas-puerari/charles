@@ -230,3 +230,23 @@ class TestChanges:
         assert (body["available"], body["base"], body["files"]) == (False, None, [])
         assert "not in a git repository" in body["reason"]
         assert client.get("/api/sessions/999/changes").status_code == 404
+
+
+class TestContext:
+    """How full a session's context is, against its model's window from the CLIs' catalogs."""
+
+    def test_tokens_and_window(self, client, database, settings):
+        import json
+
+        settings.opencode_models.write_text(
+            json.dumps({"anthropic": {"models": {"claude-opus-5-5": {"limit": {"context": 200_000}}}}})
+        )
+        add_session(database, cli="claude", model="claude-opus-5-5", context_tokens=50_000)
+        add_session(database, external_id="s2", cli="claude", model="claude-opus-5-5", context_tokens=250_000)
+        add_session(database, external_id="s3", model="unknown", context_tokens=10)
+        by_id = {
+            s["external_id"]: (s["context_tokens"], s["context_window"])
+            for s in client.get("/api/sessions").json()["items"]
+        }
+        # Over the window: the catalog is wrong for this setup, so no window rather than a wrong one.
+        assert by_id == {"s1": (50_000, 200_000), "s2": (250_000, None), "s3": (10, None)}
