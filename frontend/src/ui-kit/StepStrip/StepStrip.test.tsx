@@ -19,6 +19,8 @@ describe("StepStrip", () => {
     const cells = Array.from(strip.children);
     expect(cells.map((c) => c.getAttribute("data-tone"))).toEqual(["marker", "faint", "alert"]);
     expect(cells.map((c) => c.getAttribute("title"))).toEqual(["1. Prompt", "2. Read", "3. Failed: glab api: exit N"]);
+    // Height tells the kinds apart without color: a read is short, a prompt and a failure full height.
+    expect(cells.map((c) => getComputedStyle(c).height)).toEqual(["14px", "5px", "14px"]);
   });
 });
 
