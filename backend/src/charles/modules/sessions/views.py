@@ -161,6 +161,15 @@ def _listings(session: Session, rows: Sequence[AgentSession]) -> list[SessionLis
     return listings
 
 
+def _in_repo(repo: str) -> ColumnElement[bool]:
+    """Sessions that worked in ``repo``: in the folder itself or in one of Charles' run worktrees inside it.
+
+    Exact, not a substring: ``/x/charles`` must not match ``/x/charles-web``. ``repo`` may end with a slash.
+    """
+    repo = repo.rstrip("/") or "/"
+    return or_(S.project_dir == repo, S.project_dir.startswith(repo + WORKTREES_MARK, autoescape=True))
+
+
 def _is(condition: ColumnElement[bool], *, want: bool) -> ColumnElement[bool]:
     return condition if want else not_(condition)
 
@@ -175,7 +184,7 @@ def list_sessions(session: Session, filters: SessionFilters) -> tuple[list[Sessi
     if filters.status:
         query = query.where(S.status == filters.status)
     if filters.project:
-        query = query.where(S.project_dir.contains(filters.project))
+        query = query.where(_in_repo(filters.project))
     if filters.trigger:
         query = query.where(_is(_AUTOMATIC, want=filters.trigger == "automatic"))
     if filters.source:

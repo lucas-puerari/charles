@@ -19,13 +19,23 @@ class TestSessions:
         assert s["last_event_at"].endswith(("Z", "+00:00"))
         assert client.get(f"/api/sessions/{s['id']}").json()["cli"] == "pi"
 
+    def test_the_project_filter_is_a_repo_with_its_run_worktrees(self, client, database):
+        add_session(database, external_id="a", project_dir="/x/charles")
+        add_session(database, external_id="b", project_dir="/x/charles/.charles/worktrees/run-7")
+        add_session(database, external_id="c", project_dir="/x/charles-web")
+        add_session(database, external_id="d", project_dir="/x/charles/backend")
+        add_session(database, external_id="e", project_dir="/x/charles_/.charles/worktrees/run-1")
+        ids = [s["external_id"] for s in client.get("/api/sessions?project=/x/charles").json()["items"]]
+        assert sorted(ids) == ["a", "b"]
+        assert client.get("/api/sessions?project=/x/charles/").json()["total"] == 2
+
     def test_filters_and_not_found(self, client, database):
         add_session(database, online=True)
         add_session(database, external_id="s2", cli="opencode", status="waiting", project_dir="/w/other")
         assert client.get("/api/sessions?online=true").json()["total"] == 1
         assert client.get("/api/sessions?cli=opencode").json()["total"] == 1
         assert client.get("/api/sessions?status=waiting").json()["total"] == 1
-        assert client.get("/api/sessions?project=other").json()["total"] == 1
+        assert client.get("/api/sessions?project=/w/other").json()["total"] == 1
         r = client.get("/api/sessions/999")
         assert r.status_code == 404
         assert r.json()["code"] == "NOT_FOUND"

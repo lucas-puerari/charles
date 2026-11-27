@@ -84,7 +84,7 @@ class SessionFilter(BaseModel):
     online: bool | None = None
     cli: str | None = None
     status: str | None = None
-    project: str | None = None
+    project: str | None = None  # a repository's path: its sessions and those of Charles' run worktrees in it
     trigger: Trigger | None = None
     source: Source | None = None
     limit: int = Field(default=50, ge=1, le=200)
