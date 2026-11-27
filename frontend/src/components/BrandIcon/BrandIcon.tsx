@@ -2,6 +2,7 @@ import Box from "@mui/material/Box";
 
 const BRANDS: Record<string, { image: string; label: string }> = {
   claude: { image: "claude", label: "Claude" },
+  codex: { image: "codex", label: "Codex" },
   github: { image: "github", label: "GitHub" },
   gitlab: { image: "gitlab", label: "GitLab" },
   notion: { image: "notion", label: "Notion" },

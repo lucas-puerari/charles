@@ -9,11 +9,12 @@ import { Code, Requirement, SettingsCard, readiness } from "@/ui-kit";
 import { BrandIcon } from "@/components/BrandIcon";
 import { api, type AgentCliStatus } from "@/lib/api";
 
-const NAMES: Record<string, string> = { claude: "Claude Code", opencode: "opencode", pi: "pi" };
+const NAMES: Record<string, string> = { claude: "Claude Code", codex: "Codex", opencode: "opencode", pi: "pi" };
 
 /** Official guides to install and sign in to each CLI. */
 const DOCS: Record<string, string> = {
   claude: "https://code.claude.com/docs/en/setup",
+  codex: "https://learn.chatgpt.com/docs/developer-commands?surface=cli",
   opencode: "https://opencode.ai/docs",
   pi: "https://github.com/badlogic/pi-mono/tree/main/packages/coding-agent",
 };

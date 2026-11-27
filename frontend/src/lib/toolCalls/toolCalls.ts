@@ -26,22 +26,29 @@ export function str(fields: Fields, ...keys: string[]): string | null {
  * What a call does to a file, when it edits or writes one:
  * - ``edit``: the replaced text as a line diff, one part per replacement (pi and MultiEdit send several);
  * - ``write``: the whole new content (the call does not carry what the file held before);
- * - ``patch``: a patch's own lines (opencode's ``apply_patch``).
+ * - ``patch``: a patch's own lines (opencode's and codex's ``apply_patch``).
  */
 export type FileChange =
   | { kind: "edit"; path: string | null; lines: DiffLine[] }
   | { kind: "write"; path: string | null; content: string }
   | { kind: "patch"; path: null; lines: DiffLine[] };
 
+/** How a patch in codex's own format starts (codex sends ``apply_patch`` the patch as it is, not as JSON). */
+const PATCH_START = "*** Begin Patch";
+
 /**
  * The file change of a tool call, or null for any other call.
  * Claude: ``Edit {file_path, old_string, new_string}``, ``MultiEdit {file_path, edits}``, ``Write {file_path, content}``;
  * opencode: ``edit {filePath, oldString, newString}``, ``write {filePath, content}``, ``apply_patch {patchText}``;
- * pi: ``edit {path, edits: [{oldText, newText}]}``, ``write {path, content}``.
+ * pi: ``edit {path, edits: [{oldText, newText}]}``, ``write {path, content}``;
+ * codex: ``apply_patch`` with the patch itself as input (``{input}`` in older versions).
  */
 export function fileChangeOf(entry: Pick<ConversationEntry, "tool" | "text">): FileChange | null {
   const tool = entry.tool?.toLowerCase();
   if (!tool) return null;
+  if (tool === "apply_patch" && entry.text.startsWith(PATCH_START)) {
+    return { kind: "patch", path: null, lines: patchLines(entry.text) };
+  }
   const input = inputOf(entry.text);
   if (!input) return null;
   const path = str(input, "file_path", "filePath", "path");
@@ -50,7 +57,7 @@ export function fileChangeOf(entry: Pick<ConversationEntry, "tool" | "text">): F
     return content === null ? null : { kind: "write", path, content };
   }
   if (tool === "apply_patch" || tool === "patch") {
-    const patch = str(input, "patchText", "patch");
+    const patch = str(input, "patchText", "patch", "input");
     return patch === null ? null : { kind: "patch", path: null, lines: patchLines(patch) };
   }
   if (tool !== "edit" && tool !== "multiedit") return null;

@@ -9,7 +9,7 @@ import { wrap } from "@/test-utils/render";
 const STATUS: AgentCliStatus[] = [
   { cli: "claude", enabled: true, installed: true, configured: true, path: "/usr/local/bin/claude" },
   { cli: "pi", enabled: true, installed: false, configured: false, path: null },
-  { cli: "codex", enabled: true, installed: true, configured: false, path: "/bin/codex" },
+  { cli: "gemini", enabled: true, installed: true, configured: false, path: "/bin/gemini" },
 ];
 
 describe("AgentCliCards", () => {
@@ -26,10 +26,10 @@ describe("AgentCliCards", () => {
     expect(screen.getByText(/on the server PATH/)).toHaveTextContent("pi not installed: put it on the server PATH");
     expect(screen.getAllByText(/No credentials found: sign in with/).map((e) => e.textContent)).toEqual([
       "No credentials found: sign in with pi or set an API key",
-      "No credentials found: sign in with codex or set an API key",
+      "No credentials found: sign in with gemini or set an API key",
     ]);
     // A CLI without a display name keeps its command as title.
-    expect(screen.getAllByText("codex").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("gemini").length).toBeGreaterThan(0);
   });
 
   it("links each known CLI to its setup guide", async () => {
@@ -37,7 +37,7 @@ describe("AgentCliCards", () => {
     wrap(<AgentCliCards />);
     await screen.findByText("Claude Code");
     const links = screen.getAllByRole("link", { name: "Setup guide" });
-    // codex has no known guide, so only claude and pi get one.
+    // gemini has no known guide, so only claude and pi get one.
     expect(links.map((l) => l.getAttribute("href"))).toEqual([
       "https://code.claude.com/docs/en/setup",
       "https://github.com/badlogic/pi-mono/tree/main/packages/coding-agent",

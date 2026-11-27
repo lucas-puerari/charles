@@ -24,6 +24,18 @@ describe("todos", () => {
     ]);
   });
 
+  it("takes codex's plan, a whole list each time", () => {
+    const todos = todosOf([
+      call("update_plan", { plan: [{ step: "Old", status: "completed" }] }),
+      call("update_plan", { explanation: "x", plan: [{ step: "Read", status: "completed" }, { step: "Fix", status: "in_progress" }] }),
+      call("update_plan", { plan: "not a list" }),
+    ]);
+    expect(todos).toEqual([
+      { id: "0", text: "Read", status: "completed" },
+      { id: "1", text: "Fix", status: "in_progress" },
+    ]);
+  });
+
   it("follows Claude's TaskCreate answers and TaskUpdate calls", () => {
     const todos = todosOf([
       call("TaskUpdate", { taskId: "1", status: "completed" }),

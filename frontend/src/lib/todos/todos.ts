@@ -18,7 +18,8 @@ const CREATED = /^Task #(\S+) created successfully: (.*)$/m;
 
 /**
  * The agent's task list as it stands after ``entries``, or null when the agent never kept one.
- * A whole list (Claude's older ``TodoWrite``, opencode's ``todowrite``) replaces the one before it; Claude's
+ * A whole list (Claude's older ``TodoWrite``, opencode's ``todowrite``, codex's ``update_plan``) replaces the one
+ * before it; Claude's
  * ``TaskCreate`` adds a task (its id is only in the answer) and ``TaskUpdate`` changes or deletes one.
  */
 export function todosOf(entries: Pick<ConversationEntry, "kind" | "tool" | "text">[]): Todo[] | null {
@@ -33,10 +34,11 @@ export function todosOf(entries: Pick<ConversationEntry, "kind" | "tool" | "text
     if (e.kind !== "tool_call") continue;
     const input = inputOf(e.text);
     if (!input) continue;
-    if (tool === "todowrite" && Array.isArray(input.todos)) {
-      todos = input.todos.flatMap((t, i): Todo[] => {
+    const list = tool === "update_plan" ? input.plan : tool === "todowrite" ? input.todos : undefined;
+    if (Array.isArray(list)) {
+      todos = list.flatMap((t, i): Todo[] => {
         const fields = t && typeof t === "object" ? (t as Fields) : {};
-        const text = str(fields, "content", "subject");
+        const text = str(fields, "content", "subject", "step");
         return text === null ? [] : [{ id: String(i), text, status: statusOf(fields.status) }];
       });
     } else if (tool === "taskupdate" && todos) {

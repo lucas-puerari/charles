@@ -27,8 +27,8 @@ export function TerminalSettings() {
       description={
         <>
           Charles needs it: every session it starts runs in a terminal you can answer from the console (pick an
-          option, send a message, end it). Start your own with <Code>charles run claude</Code> (or <Code>pi</Code>,
-          {" "}<Code>opencode</Code>).
+          option, send a message, end it). Start your own with <Code>charles run claude</Code> (or <Code>codex</Code>,
+          {" "}<Code>pi</Code>, <Code>opencode</Code>).
         </>
       }
       footerStart={

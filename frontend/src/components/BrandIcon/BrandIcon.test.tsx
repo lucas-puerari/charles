@@ -25,11 +25,13 @@ describe("BrandIcon", () => {
         <BrandIcon kind="claude" />
         <BrandIcon kind="opencode" size={24} />
         <BrandIcon kind="pi" />
+        <BrandIcon kind="codex" />
       </>,
     );
     expect(screen.getByRole("img", { name: "Claude" })).toHaveAttribute("src", "/brands/claude.svg");
     expect(screen.getByRole("img", { name: "opencode" })).toHaveAttribute("src", "/brands/opencode.svg");
     expect(screen.getByRole("img", { name: "pi" })).toHaveAttribute("src", "/brands/pi.svg");
+    expect(screen.getByRole("img", { name: "Codex" })).toHaveAttribute("src", "/brands/codex.svg");
   });
 
   it("shows nothing for an unknown brand, or none", () => {

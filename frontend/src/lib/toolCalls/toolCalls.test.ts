@@ -40,6 +40,24 @@ describe("toolCalls", () => {
     expect(fileChangeOf(call("patch", {}))).toBeNull();
   });
 
+  it("reads codex's apply_patch, its patch as it is or under input", () => {
+    const patch = "*** Begin Patch\n*** Update File: a.py\n@@\n-x\n+y\n*** End Patch";
+    expect(fileChangeOf(call("apply_patch", patch))).toEqual({
+      kind: "patch",
+      path: null,
+      lines: [
+        { kind: "hunk", text: "*** Begin Patch" },
+        { kind: "hunk", text: "*** Update File: a.py" },
+        { kind: "hunk", text: "@@" },
+        { kind: "del", text: "x" },
+        { kind: "add", text: "y" },
+        { kind: "hunk", text: "*** End Patch" },
+      ],
+    });
+    expect(fileChangeOf(call("apply_patch", { input: "+a" }))).toEqual({ kind: "patch", path: null, lines: [{ kind: "add", text: "a" }] });
+    expect(fileChangeOf(call("exec", patch))).toBeNull();
+  });
+
   it("reads nothing from other tools, unnamed calls or a truncated input", () => {
     expect(fileChangeOf(call("Read", { file_path: "/a" }))).toBeNull();
     expect(fileChangeOf(call(null, { file_path: "/a", content: "x" }))).toBeNull();

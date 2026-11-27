@@ -27,6 +27,7 @@ it("shows User, App, System, CLIs and separate provider tabs, keeping drafts whe
       { cli: "claude", enabled: true, installed: true, configured: true, path: "/bin/claude" },
       { cli: "opencode", enabled: true, installed: true, configured: false, path: "/bin/opencode" },
       { cli: "pi", enabled: true, installed: false, configured: false, path: null },
+      { cli: "codex", enabled: true, installed: true, configured: true, path: "/bin/codex" },
     ] : requestUrl(input) === "/api/providers" ? categories : [],
   )));
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -46,10 +47,11 @@ it("shows User, App, System, CLIs and separate provider tabs, keeping drafts whe
   fireEvent.click(screen.getByRole("tab", { name: "CLIs" }));
   const cliPanel = screen.getByRole("tabpanel", { name: "CLIs" });
   const cards = await within(cliPanel).findAllByRole("article");
-  expect(cards.map((card) => card.getAttribute("aria-label"))).toEqual(["Claude Code", "opencode", "pi"]);
+  expect(cards.map((card) => card.getAttribute("aria-label"))).toEqual(["Claude Code", "opencode", "pi", "Codex"]);
   expect(within(cards[0]!).getByRole("img", { name: "Claude" })).toBeInTheDocument();
   expect(within(cards[1]!).getByRole("img", { name: "opencode" })).toBeInTheDocument();
   expect(within(cards[2]!).getByRole("img", { name: "pi" })).toBeInTheDocument();
+  expect(within(cards[3]!).getByRole("img", { name: "Codex" })).toBeInTheDocument();
   expect(within(cards[0]!).getByText("Ready")).toBeInTheDocument();
   expect(within(cards[1]!).getByText("Needs setup")).toBeInTheDocument();
   fireEvent.click(within(cards[1]!).getByRole("button", { name: "Check again" }));
