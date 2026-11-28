@@ -188,7 +188,6 @@ export function ProjectsTable({
       empty={empty}
       label="Projects"
       onRowClick={onOpen}
-      pageSize={25}
     />
   );
 }
