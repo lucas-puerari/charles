@@ -190,6 +190,12 @@ export const theme = createTheme({
         inputMultiline: ({ ownerState }) => ({ padding: ownerState.size === "small" ? "8.5px 14px" : "16.5px 14px" }),
       },
     },
+    // On is a state, so a switch that is on takes the success green, not the ink. Kept quiet: a green
+    // thumb on a faint green track (MUI's default track is twice as strong). Disabled keeps MUI's own fade.
+    MuiSwitch: {
+      defaultProps: { color: "success" },
+      styleOverrides: { switchBase: { "&.Mui-checked:not(.Mui-disabled) + .MuiSwitch-track": { opacity: 0.28 } } },
+    },
     MuiAlert: { styleOverrides: { root: { borderRadius: 4 } } },
     MuiListSubheader: { styleOverrides: { root: ({ theme }) => ({ ...label, color: theme.vars.palette.text.secondary }) } },
   },

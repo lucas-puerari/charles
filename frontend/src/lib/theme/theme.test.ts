@@ -105,4 +105,11 @@ describe("theme", () => {
     expect(styleOf("MuiTableCell", "head")).toMatchObject({ ...label, color: text.secondary, backgroundColor: action.hover });
     expect(styleOf("MuiListSubheader", "root")).toMatchObject({ ...label, color: text.secondary });
   });
+
+  it("colors a switch that is on with the success green, on a faint track", () => {
+    expect(theme.components?.MuiSwitch?.defaultProps).toEqual({ color: "success" });
+    expect(theme.components?.MuiSwitch?.styleOverrides?.switchBase).toEqual({
+      "&.Mui-checked:not(.Mui-disabled) + .MuiSwitch-track": { opacity: 0.28 },
+    });
+  });
 });
