@@ -99,16 +99,8 @@ export function ProjectsTable({
       header: "Type",
       nowrap: true,
       sortValue: (p) => KIND_LABEL[kindOf(p)],
-      // Filled for a worktree, outlined otherwise, colored for a checkout: the label says which, the rest only
-      // helps scanning.
-      render: (p) => (
-        <Chip
-          size="small"
-          label={KIND_LABEL[kindOf(p)]}
-          variant={p.kind === "worktree" ? "filled" : "outlined"}
-          color={p.kind === "main" || p.kind === "worktree" ? "primary" : "default"}
-        />
-      ),
+      // Every type looks the same: the label says which.
+      render: (p) => <Chip size="small" variant="outlined" label={KIND_LABEL[kindOf(p)]} />,
     },
     {
       key: "branch",
