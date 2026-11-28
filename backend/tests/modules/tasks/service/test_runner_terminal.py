@@ -202,7 +202,7 @@ def test_a_tui_never_ready_is_typed_into_anyway(database, repo, terminal, monkey
 def test_a_cli_asking_to_trust_its_folder_fails_the_run(database, repo, terminal):
     terminal.shown = " Quick safety check\n > No, exit\n   Yes, I trust this folder\n Enter to confirm"
     tid = add(database, repo)
-    runner(database, Probe([None])).step()
+    runner(database, Probe([Turn("running", 0, started=False)])).step()  # recorded by Charles, never started
     done = wait_done(database, tid)
     assert (done.status, done.exit_code) == ("failed", 1)
     assert done.result.startswith("Claude Code asks whether to trust the run's folder.")
@@ -231,6 +231,13 @@ def test_a_terminal_unreadable_while_its_session_is_unknown(database, repo, term
     probe.on_end = lambda: terminal.panes.pop(f"charles-run-{tid}", None)
     runner(database, probe).step()
     assert wait_done(database, tid).result.startswith(CLOSED)
+
+
+def test_a_started_session_is_not_checked_for_a_blocking_screen(database, repo, terminal):
+    terminal.shown = "Yes, I trust this folder"  # in the agent's own output, say
+    tid = add(database, repo)
+    runner(database, Probe([Turn("running", 1), Turn("idle", 2)])).step()
+    assert wait_done(database, tid).status == "done"
 
 
 def test_a_cli_that_exits_by_itself(database, repo, terminal):

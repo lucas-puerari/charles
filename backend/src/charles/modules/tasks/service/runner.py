@@ -58,10 +58,15 @@ NEVER_STARTED = "The CLI did not start its session in {} minutes. Its terminal s
 
 @dataclass(frozen=True)
 class Turn:
-    """What the sessions module knows of a run's session now: its status and how many model requests it made."""
+    """What the sessions module knows of a run's session now: its status and how many model requests it made.
+
+    ``started``: its CLI wrote anything yet. Charles records a run's session as it starts it, so a session can be
+    known before its CLI does anything (stuck on a dialog, say).
+    """
 
     status: str
     requests: int
+    started: bool = True
 
 
 class SessionProbe(Protocol):
@@ -148,7 +153,7 @@ class _Terminal:
                 tmux.close(self.name)
                 return pane.exit_status or 0, answer
             turn = self.probe.turn(self.run_id, self.pid)
-            if turn is None and (why := self._stuck(started)) is not None:
+            if (turn is None or not turn.started) and (why := self._stuck(started)) is not None:
                 tmux.close(self.name)
                 return 1, why
             if turn is not None:

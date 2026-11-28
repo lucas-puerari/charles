@@ -122,10 +122,17 @@ class RunSessionProbe:
         self.database, self.opencode_db = database, opencode_db
 
     def turn(self, run_id: int, pid: int) -> Turn | None:
-        """The session's status and request count, or ``None`` while it is not known yet."""
+        """The session's status and request count, or ``None`` while it is not known yet.
+
+        Started once its CLI wrote a transcript or made a request; opencode keeps no transcript, and its session is
+        known only once its process is seen.
+        """
         with self.database.session() as session:
             row = session_views.run_session(session, run_id, pid)
-            return None if row is None else Turn(status=row.status, requests=row.requests)
+            if row is None:
+                return None
+            started = row.source_path is not None or row.requests > 0 or row.cli not in conversation.TRANSCRIPT_CLIS
+            return Turn(status=row.status, requests=row.requests, started=started)
 
     def last_answer(self, run_id: int, pid: int, since: datetime) -> str | None:
         """The agent's last answer since ``since``, read now from its CLI's files; ``None``: none, or unreadable.

@@ -37,6 +37,18 @@ def test_turn_by_link_then_by_pid(database, settings):
     assert by_pid
 
 
+def test_a_session_charles_recorded_has_not_started_until_its_cli_writes(database, settings):
+    probe = RunSessionProbe(database, settings.opencode_db)
+    recorded = add_session(database, cli="claude", external_id="r", status="running")  # no transcript, no request
+    assert probe.turn(add_run(database, recorded), 1) == Turn("running", 0, started=False)
+    written = add_session(database, cli="claude", external_id="w", source_path="/w.jsonl")
+    assert probe.turn(add_run(database, written), 1).started
+    asked = add_session(database, cli="pi", external_id="q", requests=1)
+    assert probe.turn(add_run(database, asked), 1).started
+    seen = add_session(database, cli="opencode", external_id="o")  # opencode keeps no transcript
+    assert probe.turn(add_run(database, seen), 1).started
+
+
 def test_last_answer(database, settings, monkeypatch):
     session = add_session(database, cli="claude", external_id="a", source_path="/t.jsonl")
     run = add_run(database, session)
