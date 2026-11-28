@@ -49,27 +49,21 @@ function Count({ n }: { n: number }): ReactNode {
 }
 
 /**
- * Projects of one kind as a table, in the order given (most recently active first). ``onOpen`` opens a project's
- * sessions; ``days`` is the period of the cost. ``folders``: the rows are folders that are no checkout (a workspace
- * folder, a moved one), so the table says which instead of a branch.
+ * Projects as a table, in the order given (most recently active first, each main checkout followed by its worktrees). ``onOpen`` opens a
+ * project's sessions; ``days`` is the period of the cost.
  */
 export function ProjectsTable({
   projects,
   days,
-  items,
   now,
   onOpen,
   empty,
-  folders = false,
 }: {
   projects: ProjectOut[];
   days: number;
-  /** What the rows are, plural and lowercase ("worktrees"): the table's name and its empty row. */
-  items: string;
   now?: Date;
   onOpen?: (p: ProjectOut) => void;
   empty?: ReactNode;
-  folders?: boolean;
 }) {
   // The names more than one project has: those rows say where they are.
   const shared = useMemo(() => {
@@ -79,26 +73,6 @@ export function ProjectsTable({
     return twice;
   }, [projects]);
 
-  const kindColumn: Column<ProjectOut> = {
-    key: "kind",
-    header: "Type",
-    nowrap: true,
-    sortValue: (p) => KIND_LABEL[kindOf(p)],
-    render: (p) => <Chip size="small" variant="outlined" label={KIND_LABEL[kindOf(p)]} />,
-  };
-  const branchColumn: Column<ProjectOut> = {
-    key: "branch",
-    header: "Branch",
-    hideBelow: "sm",
-    nowrap: true,
-    sortValue: (p) => p.branch,
-    render: (p) =>
-      p.branch ?? (
-        <Typography variant="body2" component="span" color="text.secondary">
-          -
-        </Typography>
-      ),
-  };
   const columns: Column<ProjectOut>[] = [
     {
       key: "name",
@@ -120,7 +94,35 @@ export function ProjectsTable({
         );
       },
     },
-    folders ? kindColumn : branchColumn,
+    {
+      key: "kind",
+      header: "Type",
+      nowrap: true,
+      sortValue: (p) => KIND_LABEL[kindOf(p)],
+      // Filled for a worktree, outlined otherwise, colored for a checkout: the label says which, the rest only
+      // helps scanning.
+      render: (p) => (
+        <Chip
+          size="small"
+          label={KIND_LABEL[kindOf(p)]}
+          variant={p.kind === "worktree" ? "filled" : "outlined"}
+          color={p.kind === "main" || p.kind === "worktree" ? "primary" : "default"}
+        />
+      ),
+    },
+    {
+      key: "branch",
+      header: "Branch",
+      hideBelow: "sm",
+      nowrap: true,
+      sortValue: (p) => p.branch,
+      render: (p) =>
+        p.branch ?? (
+          <Typography variant="body2" component="span" color="text.secondary">
+            -
+          </Typography>
+        ),
+    },
     {
       key: "running",
       header: "Running",
@@ -160,15 +162,19 @@ export function ProjectsTable({
       render: (p) => formatCost(p.cost),
     },
   ];
-  // The Type filter, among folders of more than one type only.
-  const filters = useMemo<FilterDef<ProjectOut>[]>(() => {
-    const options = (["workspace", "none"] as const)
-      .filter((k) => projects.some((p) => kindOf(p) === k))
-      .map((k) => ({ value: k, label: KIND_LABEL[k] }));
-    return folders && options.length > 1
-      ? [{ key: "kind", label: "Type", options, match: (p, v) => kindOf(p) === v }]
-      : [];
-  }, [projects, folders]);
+  const filters = useMemo<FilterDef<ProjectOut>[]>(
+    () => [
+      {
+        key: "kind",
+        label: "Type",
+        options: (["main", "worktree", "workspace", "none"] as const)
+          .filter((k) => projects.some((p) => kindOf(p) === k))
+          .map((k) => ({ value: k, label: KIND_LABEL[k] })),
+        match: (p, v) => kindOf(p) === v,
+      },
+    ],
+    [projects],
+  );
 
   return (
     <DataTable
@@ -176,11 +182,11 @@ export function ProjectsTable({
       columns={columns}
       rowKey={(p) => p.path}
       searchText={(p) => `${p.name} ${p.path} ${p.branch ?? ""} ${p.remote ?? ""}`}
-      searchPlaceholder={folders ? "Search name, path" : "Search name, path, branch"}
+      searchPlaceholder="Search name, path, branch"
       filters={filters}
-      items={items}
+      items="projects"
       empty={empty}
-      label={items.charAt(0).toUpperCase() + items.slice(1)}
+      label="Projects"
       onRowClick={onOpen}
       pageSize={25}
     />

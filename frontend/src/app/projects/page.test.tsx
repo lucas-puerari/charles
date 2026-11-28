@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 
 import type { ProjectOut } from "@/lib/api";
 import { mockFetch } from "@/test-utils/fetch";
@@ -37,27 +37,11 @@ afterEach(() => {
 });
 
 describe("Projects page", () => {
-  it("puts repositories, worktrees and other folders in a table each, and opens a project's sessions", async () => {
-    const feat: ProjectOut = { ...APP, path: "/w/app-feat", name: "app-feat", kind: "worktree", main: "/w/app" };
-    const root: ProjectOut = { ...APP, path: "/w", name: "w", kind: "workspace" };
-    const gone: ProjectOut = { ...APP, path: "/old", name: "old", kind: null };
-    mockFetch((url) => (url === "/api/projects?days=30" ? [root, APP, feat, gone] : []));
-    wrap();
-    const table = async (name: string) => within(await screen.findByRole("table", { name })).getAllByRole("row").length - 1;
-    expect(await table("Repositories")).toBe(1);
-    expect(await table("Worktrees")).toBe(1);
-    expect(await table("Folders")).toBe(2);
-    expect(screen.getByRole("heading", { name: "Other folders" })).toBeInTheDocument();
-    fireEvent.click(screen.getByText("app"));
-    expect(push).toHaveBeenCalledWith("/sessions?project=%2Fw%2Fapp");
-  });
-
-  it("leaves out the worktrees and other folders when there are none", async () => {
+  it("opens a project's sessions", async () => {
     mockFetch((url) => (url === "/api/projects?days=30" ? [APP] : []));
     wrap();
-    expect(await screen.findByRole("table", { name: "Repositories" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Worktrees" })).toBeNull();
-    expect(screen.queryByRole("heading", { name: "Other folders" })).toBeNull();
+    fireEvent.click(await screen.findByText("app"));
+    expect(push).toHaveBeenCalledWith("/sessions?project=%2Fw%2Fapp");
   });
 
   it("points to the workspace folders when there are no projects", async () => {
