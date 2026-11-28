@@ -34,7 +34,7 @@ const FEAT = project({
   last_activity: null,
   cost: 0,
 });
-const GONE = project({ path: "/old/tool", name: "tool", kind: null, remote: null, branch: null, in_workspace: false });
+const GONE = project({ path: "/old/tool", name: "tool", kind: "missing", remote: null, branch: null, in_workspace: false });
 const ROOT = project({ path: "/w", name: "w", kind: "workspace", remote: null, branch: null, sessions: 9 });
 
 const rows = () =>
@@ -49,7 +49,7 @@ describe("ProjectsTable", () => {
     expect(rows()).toEqual([
       ["app", "Main", "main", "1", "1", "3", "2h ago", "$2.50"],
       ["app-featof app", "Worktree", "feat/login", "0", "0", "1", "-", "-"],
-      ["tooloutside the workspace", "Not a checkout", "-", "1", "1", "3", "2h ago", "$2.50"],
+      ["tooloutside the workspace", "Missing", "-", "1", "1", "3", "2h ago", "$2.50"],
     ]);
     expect(screen.getByRole("columnheader", { name: /Cost \(30d\)/ })).toBeInTheDocument();
     expect(screen.getByText("app-feat")).toHaveAttribute("title", "/w/app-feat");
@@ -60,7 +60,7 @@ describe("ProjectsTable", () => {
     const first = () => rows().map((r) => r[0]?.split(/of |outside/)[0]);
     const cases: [string, string[]][] = [
       ["Project", ["app", "app-feat", "tool"]],
-      ["Type", ["app", "tool", "app-feat"]], // Main, Not a checkout, Worktree
+      ["Type", ["app", "tool", "app-feat"]], // Main, Missing, Worktree
       ["Branch", ["app-feat", "app", "tool"]], // feat/login, main, none last
       ["Running", ["app-feat", "app", "tool"]],
       ["Needs you", ["app-feat", "app", "tool"]],
@@ -103,9 +103,13 @@ describe("ProjectsTable", () => {
     expect(screen.getByText("x/app")).toBeInTheDocument();
   });
 
-  it("names a workspace folder's own sessions", () => {
-    render(<ProjectsTable projects={[ROOT]} days={30} />);
-    expect(rows()[0]?.slice(0, 3)).toEqual(["w", "Workspace", "-"]);
+  it("names a workspace folder and a folder that is no checkout", () => {
+    const notes = project({ path: "/w/notes", name: "notes", kind: "folder", remote: null, branch: null });
+    render(<ProjectsTable projects={[ROOT, notes]} days={30} />);
+    expect(rows().map((r) => r.slice(0, 3))).toEqual([
+      ["w", "Workspace", "-"],
+      ["notes", "Folder", "-"],
+    ]);
   });
 
   it("describes a worktree whose main checkout is unknown", () => {

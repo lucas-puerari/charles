@@ -59,7 +59,7 @@ def test_projects_are_main_checkouts_followed_by_their_worktrees_most_active_fir
     assert [(p["name"], p["kind"], p["in_workspace"]) for p in out] == [
         ("app", "main", True),
         ("app-feat", "worktree", True),
-        ("gone", None, False),
+        ("gone", "missing", False),
         ("zeta", "main", True),
     ]
     app_row, feat, gone_row, zeta = out
@@ -104,6 +104,6 @@ def test_a_workspace_folder_sessions_ran_in_is_a_project_of_its_own_kind(client,
     out = client.get("/api/projects").json()
     assert [(p["name"], p["kind"], p["in_workspace"]) for p in out] == [
         ("work", "workspace", True),
-        ("notes", None, True),  # a plain folder in the workspace: no checkout, but not outside it
+        ("notes", "folder", True),  # a plain folder in the workspace: no checkout, but not outside it
         ("app", "main", True),
     ]

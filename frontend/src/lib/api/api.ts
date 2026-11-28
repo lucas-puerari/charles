@@ -620,10 +620,10 @@ export interface ProjectOut {
   path: string;
   name: string;
   /**
-   * ``workspace``: a workspace folder itself (agents' runs work across its repositories there). null: the folder is
-   * no git checkout now (moved, deleted, or a folder inside a repository).
+   * A repository's ``main`` checkout or a ``worktree`` of it; a ``workspace`` folder itself (agents' runs work across
+   * its repositories there); else a ``folder`` that is no git checkout, or ``missing`` once it is gone.
    */
-  kind: "main" | "worktree" | "workspace" | null;
+  kind: "main" | "worktree" | "workspace" | "folder" | "missing";
   /** A worktree's main checkout, when known. */
   main: string | null;
   remote: string | null;

@@ -19,7 +19,7 @@ from charles.modules.sessions import views as session_views
 from charles.modules.sessions.views import RepoActivity
 from charles.modules.workspace import views as workspace_views
 
-Kind = Literal["main", "worktree", "workspace"]
+Kind = Literal["main", "worktree", "workspace", "folder", "missing"]
 
 
 @dataclass(frozen=True)
@@ -27,8 +27,8 @@ class Project:
     """A checkout and its sessions.
 
     ``path``: as the sessions recorded it when they did (what the sessions filter matches), else as found on disk.
-    ``kind``: ``workspace`` for a workspace folder itself; ``None`` when the folder is no git checkout now (moved,
-    deleted, or a folder inside a repository).
+    ``kind``: a repository's ``main`` checkout or a ``worktree`` of it; a ``workspace`` folder itself; else a
+    ``folder`` that is no git checkout, or ``missing`` once it is gone (an old run's worktree, a moved repository).
     ``in_workspace``: the folder lies in a workspace folder (or is one).
     ``main``: a worktree's main checkout, when known.
     ``cost``: in the last ``days`` days, as Analytics' cost per project.
@@ -36,7 +36,7 @@ class Project:
 
     path: str
     name: str
-    kind: Kind | None
+    kind: Kind
     main: str | None
     remote: str | None
     branch: str | None
@@ -58,10 +58,12 @@ def _inside(path: str, folders: list[str]) -> bool:
     return any(real.is_relative_to(_same(f)) for f in folders)
 
 
-def _kind(path: str, repo: Repo | None, folders: list[str]) -> Kind | None:
+def _kind(path: str, repo: Repo | None, folders: list[str]) -> Kind:
     if repo is not None:
         return "worktree" if repo.worktree else "main"
-    return "workspace" if any(_same(path) == _same(f) for f in folders) else None
+    if any(_same(path) == _same(f) for f in folders):
+        return "workspace"
+    return "folder" if Path(path).is_dir() else "missing"
 
 
 def _project(path: str, repo: Repo | None, *, folders: list[str], activity: RepoActivity | None) -> Project:

@@ -8,13 +8,13 @@ from pydantic import ConfigDict
 
 
 class ProjectOut(BaseModel):
-    """A checkout (or a workspace folder) and its sessions; ``kind`` is null when the folder is no git checkout now."""
+    """A checkout, a workspace folder or another folder sessions ran in (``folder``, or ``missing`` once gone)."""
 
     model_config = ConfigDict(from_attributes=True)
 
     path: str
     name: str
-    kind: Literal["main", "worktree", "workspace"] | None
+    kind: Literal["main", "worktree", "workspace", "folder", "missing"]
     main: str | None
     remote: str | None
     branch: str | None

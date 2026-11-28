@@ -11,15 +11,15 @@ import type { ProjectOut } from "@/lib/api";
 import { formatCost, relativeTime, shortPath } from "@/lib/format";
 import type { FilterDef } from "@/lib/query";
 
-/** What a project is: a repository's main checkout, a git worktree of it, a workspace folder, or no checkout now. */
-const KIND_LABEL: Record<"main" | "worktree" | "workspace" | "none", string> = {
+/** What a project is: a repository's main checkout, a git worktree of it, a workspace folder, another folder, or one now gone. */
+const KIND_LABEL: Record<ProjectOut["kind"], string> = {
   main: "Main",
   worktree: "Worktree",
   workspace: "Workspace",
-  none: "Not a checkout",
+  folder: "Folder",
+  missing: "Missing",
 };
-
-const kindOf = (p: ProjectOut) => p.kind ?? "none";
+const KINDS = Object.keys(KIND_LABEL) as ProjectOut["kind"][];
 
 function baseName(path: string): string {
   return path.slice(path.lastIndexOf("/") + 1) || path;
@@ -83,7 +83,7 @@ export function ProjectsTable({
         return (
           <Stack sx={{ minWidth: 0 }}>
             <Typography variant="body2" fontWeight={600} title={p.path} noWrap>
-              <LocalPath path={p.kind ? p.path : null}>{p.name}</LocalPath>
+              <LocalPath path={p.kind === "missing" ? null : p.path}>{p.name}</LocalPath>
             </Typography>
             {detail && (
               <Typography variant="caption" color="text.secondary" noWrap>
@@ -98,9 +98,9 @@ export function ProjectsTable({
       key: "kind",
       header: "Type",
       nowrap: true,
-      sortValue: (p) => KIND_LABEL[kindOf(p)],
+      sortValue: (p) => KIND_LABEL[p.kind],
       // Every type looks the same: the label says which.
-      render: (p) => <Chip size="small" variant="outlined" label={KIND_LABEL[kindOf(p)]} />,
+      render: (p) => <Chip size="small" variant="outlined" label={KIND_LABEL[p.kind]} />,
     },
     {
       key: "branch",
@@ -159,10 +159,8 @@ export function ProjectsTable({
       {
         key: "kind",
         label: "Type",
-        options: (["main", "worktree", "workspace", "none"] as const)
-          .filter((k) => projects.some((p) => kindOf(p) === k))
-          .map((k) => ({ value: k, label: KIND_LABEL[k] })),
-        match: (p, v) => kindOf(p) === v,
+        options: KINDS.filter((k) => projects.some((p) => p.kind === k)).map((k) => ({ value: k, label: KIND_LABEL[k] })),
+        match: (p, v) => p.kind === v,
       },
     ],
     [projects],
