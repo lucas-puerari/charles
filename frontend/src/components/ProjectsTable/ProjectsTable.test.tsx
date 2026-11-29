@@ -46,6 +46,10 @@ const rows = () =>
 describe("ProjectsTable", () => {
   it("says whether each project is a main checkout or a worktree, and whose, in the order given", () => {
     render(<ProjectsTable projects={[APP, FEAT, GONE]} days={30} now={NOW} />);
+    // Main checkouts first; the rest is a filter away.
+    expect(rows().map((r) => r[0])).toEqual(["app"]);
+    expect(screen.getByRole("combobox", { name: /Type/ })).toHaveTextContent("Main");
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
     expect(rows()).toEqual([
       ["app", "Main", "main", "1", "1", "3", "2h ago", "$2.50"],
       ["app-featof app", "Worktree", "feat/login", "0", "0", "1", "-", "-"],
@@ -57,6 +61,7 @@ describe("ProjectsTable", () => {
 
   it("sorts by every column", () => {
     render(<ProjectsTable projects={[APP, FEAT, GONE]} days={30} />);
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
     const first = () => rows().map((r) => r[0]?.split(/of |outside/)[0]);
     const cases: [string, string[]][] = [
       ["Project", ["app", "app-feat", "tool"]],

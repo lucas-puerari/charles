@@ -174,6 +174,8 @@ export function ProjectsTable({
       searchText={(p) => `${p.name} ${p.path} ${p.branch ?? ""} ${p.remote ?? ""}`}
       searchPlaceholder="Search name, path, branch"
       filters={filters}
+      // Main checkouts first: worktrees and other folders are a filter away. With none, every project shows.
+      initialFilters={projects.some((p) => p.kind === "main") ? { kind: "main" } : undefined}
       items="projects"
       empty={empty}
       label="Projects"
