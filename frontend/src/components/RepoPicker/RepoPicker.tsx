@@ -10,6 +10,7 @@ import { useQuery } from "@tanstack/react-query";
 import NextLink from "next/link";
 
 import { api } from "@/lib/api";
+import { ENTRY_POINT_URL } from "@/lib/setup";
 
 /** A repository of the workspace; asks for workspace folders first when there are none. */
 export function RepoPicker({
@@ -30,8 +31,8 @@ export function RepoPicker({
       <Alert
         severity="warning"
         action={
-          <Button component={NextLink} href="/preferences" size="small" onClick={onLeave}>
-            Preferences
+          <Button component={NextLink} href={ENTRY_POINT_URL} size="small" onClick={onLeave}>
+            Set up
           </Button>
         }
       >

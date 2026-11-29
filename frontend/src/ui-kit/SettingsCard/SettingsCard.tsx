@@ -2,18 +2,24 @@
 
 import CheckCircle from "@mui/icons-material/CheckCircle";
 import ErrorOutline from "@mui/icons-material/ErrorOutline";
+import ExpandLess from "@mui/icons-material/ExpandLess";
+import ExpandMore from "@mui/icons-material/ExpandMore";
+import OpenInNewOutlined from "@mui/icons-material/OpenInNewOutlined";
+import Refresh from "@mui/icons-material/Refresh";
 import Avatar from "@mui/material/Avatar";
 import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
 import Card from "@mui/material/Card";
 import CardActions from "@mui/material/CardActions";
 import CardContent from "@mui/material/CardContent";
 import Chip from "@mui/material/Chip";
 import Divider from "@mui/material/Divider";
+import IconButton from "@mui/material/IconButton";
 import Stack from "@mui/material/Stack";
 import Switch from "@mui/material/Switch";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
-import type { ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 export type Tone = "success" | "warning" | "default";
 
@@ -23,6 +29,17 @@ export interface CardStatus { label: string; tone: Tone }
 export function readiness(ready: boolean): CardStatus {
   return ready ? { label: "Ready", tone: "success" } : { label: "Needs setup", tone: "warning" };
 }
+
+/** A card switched off, or with nothing chosen: a choice, not a problem, so it is grey. */
+export const OFF: CardStatus = { label: "Off", tone: "default" };
+
+/** The chip of a setting's state: Ready, Needs setup or Off, the only three words a card's chip says. */
+export function stateStatus(state: "ready" | "missing" | "off"): CardStatus {
+  return state === "off" ? OFF : readiness(state === "ready");
+}
+
+/** The card a link pointed to (``?card=``): it is scrolled into view and outlined. */
+export const FocusedCardContext = createContext<string | null>(null);
 
 /** The on/off control of a card, shown in the header next to the status it changes. */
 export interface CardToggle {
@@ -56,8 +73,20 @@ function HeaderSwitch({ checked, onChange, label, disabled = false, hint }: Card
   );
 }
 
-/** One line of a checklist: a green check when met, an orange mark with what to do when not. */
-export function Requirement({ ok, children }: { ok: boolean; children: ReactNode }) {
+/**
+ * One line of a checklist: a green check when met, an orange mark with what to do when not.
+ * `detail` (a path, say) shows on hover, so a met line stays short.
+ */
+export function Requirement({ ok, children, detail }: { ok: boolean; children: ReactNode; detail?: ReactNode }) {
+  const text = detail ? (
+    <Tooltip title={detail}>
+      <Box component="span" tabIndex={0} sx={{ borderBottom: 1, borderBottomStyle: "dotted", borderColor: "text.disabled", cursor: "help" }}>
+        {children}
+      </Box>
+    </Tooltip>
+  ) : (
+    children
+  );
   return (
     <Stack direction="row" spacing={1} alignItems="flex-start">
       {ok ? (
@@ -66,7 +95,7 @@ export function Requirement({ ok, children }: { ok: boolean; children: ReactNode
         <ErrorOutline fontSize="small" color="warning" aria-label="missing" />
       )}
       <Typography variant="body2" component="div" sx={{ minWidth: 0, flex: 1 }}>
-        {children}
+        {text}
       </Typography>
     </Stack>
   );
@@ -81,18 +110,63 @@ export function Code({ children }: { children: ReactNode }) {
   );
 }
 
-/** A titled group of fields inside a card. */
-export function CardSection({ title, children }: { title: string; children: ReactNode }) {
+/**
+ * A titled group of fields inside a card. With a `summary` from the start, the fields are folded behind it (what
+ * they are set to, in one line) until you open them: set once, they need no room. Without one they show.
+ */
+export function CardSection({ title, children, summary }: { title: string; children: ReactNode; summary?: ReactNode }) {
+  // Folded only if already set when the card mounts: fields being filled in never vanish mid-way.
+  const [open, setOpen] = useState(summary === undefined);
+  const folded = summary !== undefined && !open;
   return (
-    <Box component="section" sx={{ mt: 2.5 }}>
-      <Typography variant="overline" color="text.secondary" component="h4" sx={{ display: "block", lineHeight: 2 }}>
-        {title}
-      </Typography>
-      {/* mt leaves room for the floating label of a first field. */}
-      <Stack spacing={1.5} sx={{ mt: 1.25 }}>
-        {children}
+    <Box component="section" aria-label={title} sx={{ mt: 2.5 }}>
+      <Stack direction="row" alignItems="center" sx={{ minHeight: 24 }}>
+        <Typography variant="overline" color="text.secondary" component="h4" sx={{ display: "block", lineHeight: 2, flex: 1 }}>
+          {title}
+        </Typography>
+        {summary !== undefined && (
+          <Button
+            size="small"
+            onClick={() => setOpen(!open)}
+            aria-expanded={open}
+            endIcon={open ? <ExpandLess /> : <ExpandMore />}
+            sx={{ py: 0, minHeight: 24, color: "text.secondary" }}
+          >
+            {open ? "Done" : "Change"}
+          </Button>
+        )}
       </Stack>
+      {folded ? (
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+          {summary}
+        </Typography>
+      ) : (
+        // mt leaves room for the floating label of a first field.
+        <Stack spacing={1.5} sx={{ mt: 1.25 }}>
+          {children}
+        </Stack>
+      )}
     </Box>
+  );
+}
+
+/** Check a card's requirements again: a plain button while one is unmet, a quiet icon otherwise. */
+function CheckAgain({ onCheck, checking, quiet }: { onCheck: () => void; checking: boolean; quiet: boolean }) {
+  if (!quiet) {
+    return (
+      <Button size="small" onClick={onCheck} loading={checking}>
+        Check again
+      </Button>
+    );
+  }
+  return (
+    <Tooltip title="Check again">
+      <span>
+        <IconButton size="small" aria-label="Check again" onClick={onCheck} disabled={checking}>
+          <Refresh fontSize="small" />
+        </IconButton>
+      </span>
+    </Tooltip>
   );
 }
 
@@ -103,7 +177,10 @@ export function CardSection({ title, children }: { title: string; children: Reac
  * - a short description;
  * - the checklist of what is needed, when the card has requirements (its status is then `readiness`);
  * - fields, always inside titled `CardSection`s, saved as soon as they change: no Save buttons;
- * - a footer, only when there is something to do: context on the left, actions on the right.
+ * - a footer, only when there is something to do: the setup guide and context on the left, actions on the right,
+ *   "Check again" last (a quiet icon unless something needs setup).
+ *
+ * `id` lets a link open the page on this card (``?card=``): it is then scrolled to and outlined.
  */
 export function SettingsCard({
   icon,
@@ -117,6 +194,10 @@ export function SettingsCard({
   footerStart,
   footerEnd,
   label,
+  id,
+  guide,
+  onCheck,
+  checking = false,
 }: {
   icon: ReactNode;
   title: string;
@@ -131,10 +212,37 @@ export function SettingsCard({
   children?: ReactNode;
   footerStart?: ReactNode;
   footerEnd?: ReactNode;
+  id?: string;
+  /** The official install or sign-in guide, linked as "Setup guide" at the footer's left. */
+  guide?: string;
+  /** Reads the requirements again: "Check again" at the footer's right. */
+  onCheck?: () => void;
+  checking?: boolean;
 }) {
   const filled = status !== undefined && status.tone !== "default";
+  const focusedId = useContext(FocusedCardContext);
+  const focused = focusedId !== null && focusedId === id;
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (focused) ref.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [focused]);
+  const hasFooter = [footerStart, footerEnd, guide, onCheck].some(Boolean);
   return (
-    <Card variant="outlined" component="article" aria-label={label ?? title} sx={{ display: "flex", flexDirection: "column", height: "100%" }}>
+    <Card
+      ref={ref}
+      id={id}
+      variant="outlined"
+      component="article"
+      aria-label={label ?? title}
+      aria-current={focused ? "true" : undefined}
+      sx={{
+        display: "flex",
+        flexDirection: "column",
+        height: "100%",
+        scrollMarginTop: 16,
+        ...(focused && { borderColor: "primary.main", boxShadow: (t) => `0 0 0 1px ${t.palette.primary.main}` }),
+      }}
+    >
       <CardContent sx={{ flex: 1 }}>
         <Stack direction="row" spacing={1.5} alignItems="center" sx={{ mb: 1.5 }}>
           <Avatar variant="rounded" sx={{ bgcolor: "action.hover", color: "text.primary", width: 40, height: 40 }}>
@@ -165,13 +273,27 @@ export function SettingsCard({
         )}
         {children}
       </CardContent>
-      {[footerStart, footerEnd].some(Boolean) && (
+      {hasFooter && (
         <>
           <Divider />
           <CardActions sx={{ px: 2, minHeight: 52, justifyContent: "space-between", flexWrap: "wrap", gap: 1 }}>
-            <Box>{footerStart}</Box>
+            <Stack direction="row" spacing={1.5} alignItems="center">
+              {guide && (
+                <Button
+                  size="small"
+                  href={guide}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  endIcon={<OpenInNewOutlined sx={{ fontSize: 14 }} />}
+                >
+                  Setup guide
+                </Button>
+              )}
+              {footerStart}
+            </Stack>
             <Stack direction="row" spacing={1} alignItems="center">
               {footerEnd}
+              {onCheck && <CheckAgain onCheck={onCheck} checking={checking} quiet={status?.tone !== "warning"} />}
             </Stack>
           </CardActions>
         </>

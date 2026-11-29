@@ -10,6 +10,7 @@ import { useRouter } from "next/navigation";
 import { ProjectsTable } from "@/components/ProjectsTable";
 import { api } from "@/lib/api";
 import { sessionsUrl } from "@/lib/urls";
+import { ENTRY_POINT_URL } from "@/lib/setup";
 
 // The cost column covers Analytics' default period, so the two pages show the same figure.
 const DAYS = 30;
@@ -32,10 +33,10 @@ export default function ProjectsPage() {
           empty={
             <>
               No projects yet. Add the folders holding your repositories in{" "}
-              <Link component={NextLink} href="/preferences">
-                Preferences
+              <Link component={NextLink} href={ENTRY_POINT_URL}>
+                Integrations, Entry point
               </Link>
-              , Workspace.
+              .
             </>
           }
         />

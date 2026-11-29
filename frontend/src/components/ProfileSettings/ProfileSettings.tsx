@@ -7,7 +7,8 @@ import TextField from "@mui/material/TextField";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { CardSection, SettingsCard, readiness } from "@/ui-kit";
+import { profileState } from "@/lib/setup";
+import { CardSection, SettingsCard, stateStatus } from "@/ui-kit";
 import { api, type Profile } from "@/lib/api";
 
 /** The languages offered first; any other name can still be typed. */
@@ -63,10 +64,11 @@ function ProfileForm({ saved }: { saved: Profile }) {
 
   return (
     <SettingsCard
+      id="profile"
       icon={<PersonOutline />}
       title="You"
       subtitle="how agents address you"
-      status={readiness(saved.name !== "" && saved.language !== "")}
+      status={stateStatus(profileState(saved))}
       description="When you answer a proposal, the agent working on it calls you by this name and writes the reply it leaves in Charles in this language."
     >
       <CardSection title="Profile">

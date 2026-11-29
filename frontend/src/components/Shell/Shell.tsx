@@ -35,6 +35,8 @@ import { ProviderStatus } from "@/components/ProviderStatus";
 import { api } from "@/lib/api";
 import { loadJson, saveJson } from "@/lib/inbox";
 import { groupByMr, isInboxItem, refOf, sectionOf } from "@/lib/items";
+import { missingOf, useSetupItems } from "@/lib/setup";
+import { AttentionCount } from "@/ui-kit";
 
 const TRIAGE = new Set(["author", "reviewer", "bots", "reply"]);
 
@@ -96,6 +98,15 @@ function useCounts() {
   return counts;
 }
 
+/** What needs setup, per setup page: shown in orange, apart from the work counters. */
+function useSetupCounts(): Record<string, number> {
+  const missing = missingOf(useSetupItems().items);
+  return {
+    "/integrations": missing.filter((i) => i.page === "integrations").length,
+    "/preferences": missing.filter((i) => i.page === "preferences").length,
+  };
+}
+
 /** Left edge of the menu icons: with a 20px icon it keeps them centered in the collapsed column, open or closed. */
 const ICON_INSET = `${(COLLAPSED_WIDTH - 20) / 2}px`;
 
@@ -116,6 +127,7 @@ function NavList({
   collapsed?: boolean;
 }) {
   const counts = useCounts();
+  const setup = useSetupCounts();
   return (
     <>
       <Toolbar disableGutters sx={{ pl: `${(COLLAPSED_WIDTH - 24) / 2}px`, gap: 1.25 }}>
@@ -157,6 +169,7 @@ function NavList({
               {group.items.map(({ href, label, icon: Icon }) => {
                 const active = isActive(pathname, href);
                 const count = counts[href] ?? 0;
+                const toSetUp = setup[href] ?? 0;
                 return (
                   // Always rendered, active only when collapsed: the item is never remounted on toggle.
                   <Tooltip key={href} title={label} placement="right" disableHoverListener={!collapsed} disableFocusListener={!collapsed}>
@@ -180,9 +193,9 @@ function NavList({
                       <ListItemIcon sx={{ minWidth: 36, color: "inherit" }}>
                         {/* Collapsed, the counter moves to the icon's corner. */}
                         <Badge
-                          badgeContent={count}
+                          badgeContent={count || toSetUp}
                           max={99}
-                          invisible={!collapsed || count === 0}
+                          invisible={!collapsed || count + toSetUp === 0}
                           sx={{
                             "& .MuiBadge-badge": {
                               fontVariantNumeric: "tabular-nums",
@@ -190,8 +203,8 @@ function NavList({
                               height: 16,
                               minWidth: 16,
                               px: 0.5,
-                              bgcolor: "text.primary",
-                              color: "background.default",
+                              bgcolor: toSetUp ? "warning.main" : "text.primary",
+                              color: toSetUp ? "warning.contrastText" : "background.default",
                             },
                           }}
                         >
@@ -203,6 +216,11 @@ function NavList({
                         sx={{ my: 0, ...fade(collapsed) }}
                         slotProps={{ primary: { variant: "body2", fontWeight: active ? 600 : 400 } }}
                       />
+                      {toSetUp > 0 && (
+                        <Box component="span" aria-hidden={collapsed} sx={{ ml: "auto", display: "inline-flex", ...fade(collapsed) }}>
+                          <AttentionCount count={toSetUp} />
+                        </Box>
+                      )}
                       {count > 0 && (
                         <Badge
                           badgeContent={count}

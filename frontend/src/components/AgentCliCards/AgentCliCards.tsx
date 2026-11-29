@@ -1,15 +1,12 @@
 "use client";
 
-import OpenInNewOutlined from "@mui/icons-material/OpenInNewOutlined";
 import Alert from "@mui/material/Alert";
-import Button from "@mui/material/Button";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { Code, Requirement, SettingsCard, readiness } from "@/ui-kit";
+import { Code, Requirement, SettingsCard, stateStatus } from "@/ui-kit";
 import { BrandIcon } from "@/components/BrandIcon";
 import { api, type AgentCliStatus } from "@/lib/api";
-
-const NAMES: Record<string, string> = { claude: "Claude Code", codex: "Codex", opencode: "opencode", pi: "pi" };
+import { agentCliState, agentName } from "@/lib/setup";
 
 /** Official guides to install and sign in to each CLI. */
 const DOCS: Record<string, string> = {
@@ -48,19 +45,18 @@ export function AgentCliCards() {
   if (error) return <Alert severity="error">{error.message}</Alert>;
   return (
     <>
-      {(data ?? []).map((item) => {
-        const docs = DOCS[item.cli];
-        return (
+      {(data ?? []).map((item) => (
         <SettingsCard
           key={item.cli}
+          id={item.cli}
           icon={<BrandIcon kind={item.cli} size={24} />}
-          title={NAMES[item.cli] ?? item.cli}
+          title={agentName(item.cli)}
           subtitle={<>via <Code>{item.cli}</Code></>}
-          status={item.enabled ? readiness(item.installed && item.configured) : { label: "Off", tone: "default" }}
+          status={stateStatus(agentCliState(item))}
           toggle={{
             checked: item.enabled,
             onChange: (enabled) => toggle.mutate({ cli: item.cli, enabled }),
-            label: `Use ${NAMES[item.cli] ?? item.cli}`,
+            label: `Use ${agentName(item.cli)}`,
             disabled: toggle.isPending,
           }}
           description={
@@ -68,24 +64,13 @@ export function AgentCliCards() {
               ? "Agent CLI for running sessions in your workspace."
               : "Turned off: Charles never reads its sessions nor starts it."
           }
-          footerStart={docs && (
-            <Button
-              size="small"
-              href={docs}
-              target="_blank"
-              rel="noopener noreferrer"
-              endIcon={<OpenInNewOutlined sx={{ fontSize: 14 }} />}
-            >
-              Setup guide
-            </Button>
-          )}
-          footerEnd={<Button size="small" disabled={isFetching} onClick={() => void refetch()}>Check again</Button>}
+          guide={DOCS[item.cli]}
+          onCheck={() => void refetch()}
+          checking={isFetching}
           checks={item.enabled && (
             <>
-              <Requirement ok={item.installed}>
-                {item.installed
-                  ? <>CLI installed: <Code>{item.path}</Code></>
-                  : <><Code>{item.cli}</Code> not installed: put it on the server PATH</>}
+              <Requirement ok={item.installed} detail={item.installed ? item.path : undefined}>
+                {item.installed ? "CLI installed" : <><Code>{item.cli}</Code> not installed: put it on the server PATH</>}
               </Requirement>
               <Requirement ok={item.configured}>
                 {item.configured
@@ -95,8 +80,7 @@ export function AgentCliCards() {
             </>
           )}
         />
-        );
-      })}
+      ))}
     </>
   );
 }

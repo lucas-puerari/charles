@@ -69,14 +69,16 @@ it("renders Mono in the server markup regardless of the browser state", () => {
       <AppearanceSettings />
     </ThemeProvider>,
   );
-  expect(html).toContain("Mono · System");
+  // The palette shows in its picker, with no status chip: a theme is a choice, never "Ready" or "Off".
+  expect(html).toContain("Mono");
+  expect(html).not.toContain("MuiChip");
 });
 
 it("shows the palette already restored by the startup script", () => {
   document.documentElement.setAttribute(THEME_PRESET_ATTRIBUTE, "ember");
   renderCard();
   expect(screen.getByRole("combobox", { name: "Palette" })).toHaveTextContent("Ember");
-  expect(screen.getByRole("article", { name: "Theme" })).toHaveTextContent("Ember · System");
+  expect(screen.getByRole("button", { name: "System" })).toHaveAttribute("aria-pressed", "true");
 });
 
 it("follows the system by default", () => {

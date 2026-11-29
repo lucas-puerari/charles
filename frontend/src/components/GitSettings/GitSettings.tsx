@@ -1,13 +1,12 @@
 "use client";
 
 import AccountTreeOutlined from "@mui/icons-material/AccountTreeOutlined";
-import OpenInNewOutlined from "@mui/icons-material/OpenInNewOutlined";
 import Alert from "@mui/material/Alert";
-import Button from "@mui/material/Button";
 import { useQuery } from "@tanstack/react-query";
 
 import { api } from "@/lib/api";
-import { Code, Requirement, SettingsCard, readiness } from "@/ui-kit";
+import { gitState } from "@/lib/setup";
+import { Code, Requirement, SettingsCard, stateStatus } from "@/ui-kit";
 
 export const GIT_KEY = ["git"] as const;
 
@@ -20,10 +19,11 @@ export function GitSettings() {
   if (!data) return null;
   return (
     <SettingsCard
+      id="git"
       icon={<AccountTreeOutlined />}
       title="Git"
       subtitle={<>via <Code>git</Code></>}
-      status={readiness(data.ready)}
+      status={stateStatus(gitState(data))}
       description={
         <>
           Every session Charles starts in a git project works in its own worktree and branch
@@ -31,23 +31,14 @@ export function GitSettings() {
           to start.
         </>
       }
-      footerStart={
-        <Button
-          size="small"
-          href={GUIDE}
-          target="_blank"
-          rel="noopener noreferrer"
-          endIcon={<OpenInNewOutlined sx={{ fontSize: 14 }} />}
-        >
-          Install guide
-        </Button>
-      }
-      footerEnd={<Button size="small" disabled={isFetching} onClick={() => void refetch()}>Check again</Button>}
+      guide={GUIDE}
+      onCheck={() => void refetch()}
+      checking={isFetching}
       checks={
         <>
-          <Requirement ok={data.installed}>
+          <Requirement ok={data.installed} detail={data.installed ? data.path : undefined}>
             {data.installed
-              ? <>git installed: <Code>{data.path}</Code></>
+              ? "git installed"
               : <>git not installed: <Code>xcode-select --install</Code> or <Code>brew install git</Code></>}
           </Requirement>
           {data.installed && (

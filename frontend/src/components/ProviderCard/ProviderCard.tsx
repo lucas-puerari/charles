@@ -1,20 +1,24 @@
 "use client";
 
+import InfoOutlined from "@mui/icons-material/InfoOutlined";
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
 import FormControlLabel from "@mui/material/FormControlLabel";
+import LinearProgress from "@mui/material/LinearProgress";
 import MenuItem from "@mui/material/MenuItem";
 import Stack from "@mui/material/Stack";
 import Switch from "@mui/material/Switch";
 import TextField from "@mui/material/TextField";
+import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
-import { CardSection, Code, Requirement, SettingsCard, readiness, type CardStatus } from "@/ui-kit";
+import { CardSection, Code, Requirement, SettingsCard, stateStatus } from "@/ui-kit";
 import { api, type ProviderOut, type ProviderPatch } from "@/lib/api";
 import { relativeTime } from "@/lib/format";
 import { providerTitle } from "@/lib/items";
+import { providerState } from "@/lib/setup";
 
 import { BrandIcon } from "@/components/BrandIcon";
 import { NotionDocsSettings } from "@/components/NotionDocsSettings";
@@ -45,7 +49,7 @@ function BotAuthors({ provider, onSave }: { provider: ProviderOut; onSave: (conf
       fullWidth
       label="Dependency bots"
       placeholder="renovate, dependabot"
-      helperText="Authors whose merge or pull requests go under Opened by bots"
+      helperText="Comma separated; empty: Renovate and Dependabot. Their requests go under Opened by bots"
       defaultValue={saved}
       key={saved}
       onBlur={(e) => {
@@ -71,20 +75,63 @@ function AutoMergeBots({ provider, onSave }: { provider: ProviderOut; onSave: (c
         }
         label="Rebase and merge dependency updates on their own"
       />
-      <Typography variant="caption" color="text.secondary">
-        After each sync, as you: a rebase when one is behind, a merge once its pipeline passed. Only updates by
-        an access-token bot or exactly one of the bots above. With conflicts it asks Renovate to recreate the branch; a failed pipeline waits for you.
+      <Typography variant="caption" color="text.secondary" component="div">
+        As you, after each sync: rebase when behind, merge once the pipeline passes.{" "}
+        <Tooltip title="Only updates by an access-token bot or exactly one of the bots above. With conflicts it asks Renovate to recreate the branch; a failed pipeline waits for you.">
+          <InfoOutlined tabIndex={0} aria-label="Which updates, and what happens on conflicts" sx={{ fontSize: 14, verticalAlign: "text-bottom", cursor: "help" }} />
+        </Tooltip>
       </Typography>
     </Stack>
   );
 }
 
-/**
- * Whether the provider is set up; the switch says whether it is on. Ready when it syncs, or when it is off
- * and could be turned on; turned on without syncing means something is still missing.
- */
-export function providerStatus(p: ProviderOut, canTurnOn: boolean): CardStatus {
-  return readiness(p.active || (!p.enabled && canTurnOn));
+/** What each category's open items are, for the footer: "1 open thread", "3 open threads". */
+const OPEN_NOUN: Record<string, string> = { docs: "thread", tasks: "task" };
+
+/** "3 open threads": the provider's open items, named for its category. */
+export function openItems(p: ProviderOut): string {
+  const noun = OPEN_NOUN[p.category] ?? "item";
+  return `${p.open_items} open ${noun}${p.open_items === 1 ? "" : "s"}`;
+}
+
+/** The workspace fields in one line, shown while they are folded away: what the provider reads, and how. */
+export function workspaceSummary(p: ProviderOut): string {
+  const parts: (string | null)[] = [p.workspace];
+  if (p.category === "tasks") {
+    const statuses = Array.isArray(p.config.statuses) ? p.config.statuses.length : 0;
+    parts.push(statuses ? `${statuses} ${statuses === 1 ? "status" : "statuses"} followed` : null);
+  }
+  if (p.category === "code_host") {
+    const raw = p.config.bot_authors;
+    const bots = Array.isArray(raw) ? raw.join(", ") : typeof raw === "string" ? raw : "";
+    parts.push(`bots: ${bots || "Renovate, Dependabot"}`);
+    if (p.config.auto_merge_bots === true) parts.push("updates merge on their own");
+  }
+  return parts.filter(Boolean).join(" · ");
+}
+
+/** How much of its call budget the provider used: a bar, and the variable that sets it on hover. */
+function RateLimit({ p }: { p: ProviderOut }) {
+  const limit = p.rate_limit ? Number.parseInt(p.rate_limit, 10) : NaN;
+  const share = Number.isFinite(limit) && limit > 0 ? Math.min(100, (p.rate_used / limit) * 100) : null;
+  return (
+    <Tooltip title={<>Set with {p.rate_env}</>}>
+      <Stack spacing={0.5} tabIndex={0} aria-label={`Rate limit, set with ${p.rate_env}`}>
+        {share !== null && (
+          <LinearProgress
+            variant="determinate"
+            value={share}
+            color={share >= 80 ? "warning" : "primary"}
+            aria-label="Calls used"
+            sx={{ height: 4, borderRadius: 2 }}
+          />
+        )}
+        <Typography variant="caption" color="text.secondary">
+          {p.rate_limit ? `${p.rate_used} of ${p.rate_limit} calls used` : "No rate limit"}
+        </Typography>
+      </Stack>
+    </Tooltip>
+  );
 }
 
 export function ProviderCard({ p }: { p: ProviderOut }) {
@@ -114,6 +161,8 @@ export function ProviderCard({ p }: { p: ProviderOut }) {
   const canTurnOn = cliReady && !p.config_problem;
   const title = providerTitle(p);
   const workspace = workspaceOf(p);
+  // Set and valid, the workspace fields fold behind one line: they are set once, then rarely touched.
+  const configured = !p.config_problem && workspace !== null;
   const Settings = SETTINGS[p.kind];
   const pollChoices = POLL_CHOICES.includes(p.poll_seconds)
     ? POLL_CHOICES
@@ -121,6 +170,7 @@ export function ProviderCard({ p }: { p: ProviderOut }) {
 
   return (
     <SettingsCard
+      id={p.kind}
       icon={<BrandIcon kind={p.brand} size={22} />}
       // The section heading already names the function (Code, Tasks, Documentation): the card names the service.
       title={p.name}
@@ -130,7 +180,7 @@ export function ProviderCard({ p }: { p: ProviderOut }) {
           via <Code>{p.cli}</Code>
         </>
       }
-      status={providerStatus(p, canTurnOn)}
+      status={stateStatus(providerState(p))}
       toggle={{
         checked: p.enabled,
         onChange: (enabled) => update.mutate({ enabled }),
@@ -141,7 +191,7 @@ export function ProviderCard({ p }: { p: ProviderOut }) {
       description={p.description}
       checks={
         <>
-          <Requirement ok={st.installed}>
+          <Requirement ok={st.installed} detail={st.installed ? st.path : undefined}>
             {st.installed ? (
               <>CLI installed{st.version ? ` (${st.version})` : ""}</>
             ) : (
@@ -173,26 +223,23 @@ export function ProviderCard({ p }: { p: ProviderOut }) {
       footerStart={
         p.active && (
           <Typography variant="caption" color="text.secondary">
-            {p.open_items} open · {relativeTime(p.last_sync_at)}
+            {openItems(p)} ·{" "}
+            {p.last_sync_at ? `synced ${relativeTime(p.last_sync_at)}` : "not synced yet"}
           </Typography>
         )
       }
       footerEnd={
-        <>
-          {p.active ? (
-            <Button size="small" onClick={() => sync.mutate()} loading={sync.isPending}>
-              Sync now
-            </Button>
-          ) : (
-            <Button size="small" onClick={() => check.mutate()} loading={check.isPending}>
-              Check again
-            </Button>
-          )}
-        </>
+        p.active && (
+          <Button size="small" onClick={() => sync.mutate()} loading={sync.isPending}>
+            Sync now
+          </Button>
+        )
       }
+      onCheck={p.active ? undefined : () => check.mutate()}
+      checking={check.isPending}
     >
       {cliReady && (
-        <CardSection title="Workspace">
+        <CardSection title="Workspace" summary={configured ? workspaceSummary(p) : undefined}>
           {st.hosts.length > 0 && (
             <TextField
               select
@@ -229,10 +276,7 @@ export function ProviderCard({ p }: { p: ProviderOut }) {
             </MenuItem>
           ))}
         </TextField>
-        <Typography variant="caption" color="text.secondary">
-          Rate limit: {p.rate_limit ? `${p.rate_used} of ${p.rate_limit} calls used` : "off"} · set with{" "}
-          <Code>{p.rate_env}</Code>
-        </Typography>
+        <RateLimit p={p} />
       </CardSection>
       {p.active && p.last_error && (
         <Alert severity="warning" sx={{ mt: 2 }}>

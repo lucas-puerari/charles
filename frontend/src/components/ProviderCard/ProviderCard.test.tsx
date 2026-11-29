@@ -7,7 +7,7 @@ import {
 
 import type { ProviderOut } from "@/lib/api";
 
-import { ProviderCard, providerStatus, workspaceOf } from "@/components/ProviderCard";
+import { ProviderCard, workspaceOf, workspaceSummary } from "@/components/ProviderCard";
 import { wrap } from "@/test-utils/render";
 import { requestBody, requestUrl } from "@/test-utils/fetch";
 
@@ -69,15 +69,6 @@ function renderCard(p: ProviderOut) {
   return wrap(<ProviderCard p={p} />);
 }
 
-describe("providerStatus", () => {
-  it("says whether the provider is set up, never whether it is on", () => {
-    expect(providerStatus(provider({ active: true, enabled: true }), true).label).toBe("Ready");
-    expect(providerStatus(provider({ active: false, enabled: false }), true).label).toBe("Ready");
-    expect(providerStatus(provider({ active: false, enabled: false }), false).label).toBe("Needs setup");
-    expect(providerStatus(provider({ active: false, enabled: true }), true).label).toBe("Needs setup");
-  });
-});
-
 describe("ProviderCard", () => {
   afterEach(() => vi.restoreAllMocks());
 
@@ -88,7 +79,9 @@ describe("ProviderCard", () => {
     expect(screen.getByText("Logged in as lucas")).toBeInTheDocument();
     expect(screen.getByText("GitLab")).toBeInTheDocument();
     expect(screen.getByText(/12 of 1000\/h calls used/)).toBeInTheDocument();
-    expect(screen.getByText("CHARLES_RATE_LIMIT_GITLAB")).toBeInTheDocument();
+    // The variable that sets the limit shows on hover; the bar shows how much is used.
+    expect(screen.getByLabelText("Rate limit, set with CHARLES_RATE_LIMIT_GITLAB")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar", { name: "Calls used" })).toHaveAttribute("aria-valuenow", "1");
     fireEvent.click(screen.getByRole("switch", { name: "Activate Code · GitLab" }));
     await waitFor(() =>
       expect(calls[0]).toMatchObject({
@@ -182,7 +175,9 @@ describe("ProviderCard", () => {
         rate_limit: null,
       }),
     );
-    expect(screen.getByText(/Rate limit: off/)).toBeInTheDocument();
+    expect(screen.getByText("No rate limit")).toBeInTheDocument();
+    expect(screen.queryByRole("progressbar", { name: "Calls used" })).toBeNull();
+    expect(screen.getByText("3 open items · not synced yet")).toBeInTheDocument();
     expect(
       screen.getByRole("combobox", { name: "Check every" }),
     ).toHaveTextContent("5 min");
@@ -418,7 +413,59 @@ describe("Notion Docs card", () => {
     expect(
       screen.getByRole("button", { name: "Sync now" }),
     ).toBeInTheDocument();
+    // Set once, the workspace fields fold behind what they are set to.
+    expect(screen.getByText("Engineering")).toBeInTheDocument();
+    expect(screen.queryByDisplayValue("Engineering")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
     expect(screen.getByDisplayValue("Engineering")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.queryByDisplayValue("Engineering")).toBeNull();
+  });
+});
+
+describe("workspaceSummary", () => {
+  it("says in one line what the folded workspace fields are set to", () => {
+    expect(workspaceSummary(provider({ config: { host: "gitlab.example.com" } }))).toBe("gitlab.example.com · bots: Renovate, Dependabot");
+    expect(
+      workspaceSummary(provider({ config: { host: "gitlab.example.com", bot_authors: ["renovate"], auto_merge_bots: true } })),
+    ).toBe("gitlab.example.com · bots: renovate · updates merge on their own");
+    expect(workspaceSummary(provider({ config: { host: "h", bot_authors: "bot-a, bot-b" } }))).toBe("h · bots: bot-a, bot-b");
+    const tasks = { kind: "notion_tasks", category: "tasks", name: "Notion" };
+    expect(workspaceSummary(provider({ ...tasks, config: { source_title: "Tasks", statuses: ["Todo", "Doing"] } }))).toBe(
+      "Tasks · 2 statuses followed",
+    );
+    expect(workspaceSummary(provider({ ...tasks, config: { source_title: "Tasks", statuses: ["Todo"] } }))).toBe(
+      "Tasks · 1 status followed",
+    );
+    expect(workspaceSummary(provider({ ...tasks, config: { source_title: "Tasks" } }))).toBe("Tasks");
+  });
+});
+
+describe("Footer", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("names what is open and when it last synced, and shows a nearly used budget in orange", () => {
+    mockFetch(() => ({}));
+    const at = new Date(Date.now() - 5 * 60_000).toISOString();
+    renderCard(provider({ kind: "notion_docs", category: "docs", name: "Notion", enabled: true, active: true, open_items: 2, last_sync_at: at, rate_limit: "100/m", rate_used: 90 }));
+    expect(screen.getByText("2 open threads · synced 5m ago")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar", { name: "Calls used" })).toHaveClass("MuiLinearProgress-colorWarning");
+  });
+
+  it("counts tasks for a task provider, and items for any category it does not know", () => {
+    mockFetch(() => ({}));
+    const { unmount } = renderCard(provider({ kind: "notion_tasks", category: "tasks", name: "Notion", enabled: true, active: true, open_items: 4 }));
+    expect(screen.getByText(/^4 open tasks/)).toBeInTheDocument();
+    unmount();
+    renderCard(provider({ category: "chat", enabled: true, active: true, open_items: 1 }));
+    expect(screen.getByText(/^1 open item ·/)).toBeInTheDocument();
+  });
+
+  it("says Off for a provider switched off, whether or not it could be turned on", () => {
+    mockFetch(() => ({}));
+    renderCard(provider({ enabled: false }));
+    expect(screen.getByText("Off")).toBeInTheDocument();
+    expect(screen.queryByText("Ready")).toBeNull();
   });
 });
 
@@ -456,7 +503,7 @@ describe("Pending checks", () => {
     renderCard(active);
     fireEvent.click(screen.getByRole("button", { name: "Sync now" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Sync now" })).toBeDisabled());
-    expect(screen.getByRole("progressbar")).toBeInTheDocument();
+    expect(within(screen.getByRole("button", { name: "Sync now" })).getByRole("progressbar")).toBeInTheDocument();
     release();
     await waitFor(() => expect(screen.getByRole("button", { name: "Sync now" })).toBeEnabled());
     expect(await screen.findByText(`${active.name} synced`)).toBeInTheDocument();

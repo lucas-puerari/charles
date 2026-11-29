@@ -23,11 +23,12 @@ describe("TerminalSettings", () => {
     mockFetch(() => READY);
     wrap(<TerminalSettings />);
     expect(await screen.findByText("Ready")).toBeInTheDocument();
-    expect(screen.getByText("/opt/homebrew/bin/tmux")).toBeInTheDocument();
+    fireEvent.mouseOver(screen.getByText("tmux installed"));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("/opt/homebrew/bin/tmux");
     expect(screen.getByText("tmux 3.5a (3.2 or later needed)")).toBeInTheDocument();
     expect(screen.queryByRole("switch")).not.toBeInTheDocument();  // Charles needs it: nothing to turn off
     expect(screen.getByText("2 sessions in the terminal now")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Install guide" })).toHaveAttribute("target", "_blank");
+    expect(screen.getByRole("link", { name: "Setup guide" })).toHaveAttribute("target", "_blank");
   });
 
   it("says what is missing", async () => {

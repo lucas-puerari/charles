@@ -40,13 +40,12 @@ export function AppearanceSettings() {
   const preset = useThemePreset();
   // `mode` is undefined until the saved choice is read on mount; the default is the system's.
   const current: Mode = mode ?? "system";
-  const label = MODES.find((m) => m.value === current)?.label ?? "System";
   return (
     <SettingsCard
+      id="theme"
       icon={<PaletteSwatch preset={preset} size={22} />}
       title="Theme"
       subtitle="saved in this browser only"
-      status={{ label: `${THEME_PRESET_LABELS[preset]} · ${label}`, tone: "default" }}
       description="Choose a palette, then use its light or dark version or follow your system."
     >
       <CardSection title="Palette">

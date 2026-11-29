@@ -4,13 +4,48 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import IntegrationsPage from "./page";
 import { requestUrl } from "@/test-utils/fetch";
 
-vi.mock("@/components/ProviderCard", () => ({ ProviderCard: ({ p }: { p: { name: string } }) => <article>{p.name}</article> }));
+vi.mock("@/components/ProviderCard", () => ({
+  ProviderCard: ({ p }: { p: { name: string; kind: string } }) => <article id={p.kind}>{p.name}</article>,
+}));
+
+const nav = vi.hoisted(() => ({ search: "", replace: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/integrations",
+  useRouter: () => ({ replace: nav.replace }),
+  useSearchParams: () => new URLSearchParams(nav.search),
+}));
 
 const categories = [
-  { key: "code_host", label: "Code", providers: [{ kind: "gitlab", name: "GitLab" }] },
-  { key: "tasks", label: "Tasks", providers: [{ kind: "notion_tasks", name: "Notion tasks" }] },
-  { key: "docs", label: "Documentation", providers: [{ kind: "notion_docs", name: "Notion docs" }] },
+  { key: "code_host", label: "Code", providers: [{ kind: "gitlab", name: "GitLab", category: "code_host", enabled: true, active: false }] },
+  { key: "tasks", label: "Tasks", providers: [{ kind: "notion_tasks", name: "Notion tasks", category: "tasks", enabled: false, active: false }] },
+  { key: "docs", label: "Documentation", providers: [{ kind: "notion_docs", name: "Notion docs", category: "docs", enabled: true, active: true }] },
 ];
+
+const CLIS = [
+  { cli: "claude", enabled: true, installed: true, configured: true, path: "/bin/claude" },
+  { cli: "opencode", enabled: true, installed: true, configured: false, path: "/bin/opencode" },
+  { cli: "codex", enabled: false, installed: false, configured: false, path: null },
+];
+
+const ready = { installed: true, path: "/bin/x", version: "1", min_version: "1", supported: true, ready: true, terminals: 0 };
+
+/** Every setup endpoint answering, `over` replacing some. */
+function mockSetup(over: Record<string, unknown> = {}) {
+  const answers: Record<string, unknown> = {
+    "/api/runs/cli-status": CLIS,
+    "/api/providers": categories,
+    "/api/workspace": { folders: ["/w"], repos: [] },
+    "/api/terminal": ready,
+    "/api/git": ready,
+    "/api/editor": { selected: null, ready: false, editors: [] },
+    "/api/profile": { name: "Ada", language: "English" },
+    ...over,
+  };
+  return vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const out = answers[requestUrl(input)];
+    return out instanceof Response ? out.clone() : new Response(JSON.stringify(out ?? []));
+  });
+}
 
 const wrap = () =>
   render(
@@ -21,58 +56,91 @@ const wrap = () =>
 
 afterEach(() => {
   vi.restoreAllMocks();
+  nav.search = "";
+  nav.replace.mockClear();
 });
 
-it("shows the agent CLIs first, then a tab per provider category", async () => {
-  const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => new Response(JSON.stringify(
-    requestUrl(input) === "/api/runs/cli-status" ? [
-      { cli: "claude", enabled: true, installed: true, configured: true, path: "/bin/claude" },
-      { cli: "opencode", enabled: true, installed: true, configured: false, path: "/bin/opencode" },
-      { cli: "pi", enabled: true, installed: false, configured: false, path: null },
-      { cli: "codex", enabled: true, installed: true, configured: true, path: "/bin/codex" },
-    ] : requestUrl(input) === "/api/providers" ? categories : [],
-  )));
+it("opens on this machine, then the agent CLIs and each provider category, counting what needs setup on each tab", async () => {
+  mockSetup();
   wrap();
   expect(screen.getByRole("tablist", { name: "Integrations" })).toBeInTheDocument();
-  expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["CLIs", "Documentation", "Tasks", "Code"]);
-  expect(screen.getByRole("tab", { name: "CLIs" })).toHaveAttribute("aria-selected", "true");
-  const cliPanel = screen.getByRole("tabpanel", { name: "CLIs" });
-  const cards = await within(cliPanel).findAllByRole("article");
-  expect(cards.map((card) => card.getAttribute("aria-label"))).toEqual(["Claude Code", "opencode", "pi", "Codex"]);
-  expect(within(cards[0]!).getByRole("img", { name: "Claude" })).toBeInTheDocument();
-  expect(within(cards[0]!).getByText("Ready")).toBeInTheDocument();
-  expect(within(cards[1]!).getByText("Needs setup")).toBeInTheDocument();
-  fireEvent.click(within(cards[1]!).getByRole("button", { name: "Check again" }));
-  await waitFor(() => expect(fetchMock.mock.calls.filter(([input]) => requestUrl(input) === "/api/runs/cli-status")).toHaveLength(2));
-  for (const [tab, item] of [["Code", "GitLab"], ["Documentation", "Notion docs"], ["Tasks", "Notion tasks"]] as const) {
-    fireEvent.click(screen.getByRole("tab", { name: tab }));
-    const panel = screen.getByRole("tabpanel", { name: tab });
-    expect(await within(panel).findByRole("article")).toHaveTextContent(item);
+  await waitFor(() =>
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["System", "Agent CLIs1", "Documentation", "Tasks", "Code1"]),
+  );
+  expect(screen.getByRole("tab", { name: /System/ })).toHaveAttribute("aria-selected", "true");
+  const system = screen.getByRole("tabpanel", { name: /System/ });
+  for (const card of ["Entry point", "Terminal", "Git", "Editor"]) {
+    expect(await within(system).findByRole("article", { name: card })).toBeInTheDocument();
   }
+  // Switching tab writes it to the URL, which the page then reads.
+  fireEvent.click(screen.getByRole("tab", { name: /Code/ }));
+  expect(nav.replace).toHaveBeenCalledWith("/integrations?tab=code", { scroll: false });
+});
+
+it("lists what needs setup on top, each a link to its tab and card", async () => {
+  mockSetup();
+  wrap();
+  const summary = await screen.findByRole("alert");
+  expect(summary).toHaveTextContent("2 things need setup");
+  // Off is a choice (Codex, Notion tasks, no editor): only what is on and unmet is listed.
+  expect(within(summary).getAllByRole("link").map((l) => [l.textContent, l.getAttribute("href")])).toEqual([
+    ["opencode", "/integrations?tab=agents&card=opencode"],
+    ["Code · GitLab", "/integrations?tab=code&card=gitlab"],
+  ]);
+});
+
+it("says so when everything turned on is set up", async () => {
+  mockSetup({ "/api/runs/cli-status": [CLIS[0]], "/api/providers": [] });
+  wrap();
+  expect(await screen.findByRole("status")).toHaveTextContent("Everything turned on is set up.");
+});
+
+it("names a single thing to set up, even one on another page", async () => {
+  mockSetup({ "/api/runs/cli-status": [], "/api/providers": [], "/api/profile": { name: "", language: "English" } });
+  wrap();
+  const summary = await screen.findByRole("alert");
+  expect(summary).toHaveTextContent("1 thing needs setup");
+  expect(within(summary).getByRole("link", { name: "Set up Profile" })).toHaveAttribute("href", "/preferences?card=profile");
+});
+
+it("opens the tab and outlines the card a link points to", async () => {
+  nav.search = "tab=agents&card=opencode";
+  mockSetup();
+  wrap();
+  expect(screen.getByRole("tab", { name: /Agent CLIs/ })).toHaveAttribute("aria-selected", "true");
+  const card = await screen.findByRole("article", { name: "opencode" });
+  expect(card).toHaveAttribute("aria-current", "true");
+  expect(card.scrollIntoView).toHaveBeenCalled();
+  expect(screen.getByRole("article", { name: "Claude Code" })).not.toHaveAttribute("aria-current");
+});
+
+it("falls back to the first tab when the URL names none of them", () => {
+  nav.search = "tab=nope";
+  mockSetup();
+  wrap();
+  expect(screen.getByRole("tab", { name: /System/ })).toHaveAttribute("aria-selected", "true");
 });
 
 it("shows why providers could not be loaded on each provider tab, and no cards", async () => {
-  vi.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
-    requestUrl(input) === "/api/providers"
-      ? new Response(JSON.stringify({ detail: "Platform offline" }), { status: 503 })
-      : new Response(JSON.stringify([])),
-  );
+  nav.search = "tab=code";
+  mockSetup({
+    "/api/providers": new Response(JSON.stringify({ detail: "Platform offline" }), { status: 503 }),
+    "/api/runs/cli-status": [CLIS[0]],
+  });
   wrap();
-  fireEvent.click(screen.getByRole("tab", { name: "Code" }));
-  const panel = screen.getByRole("tabpanel", { name: "Code" });
+  const panel = screen.getByRole("tabpanel", { name: /Code/ });
   expect(await within(panel).findByRole("alert")).toHaveTextContent("Platform offline");
   expect(within(panel).queryByRole("article")).toBeNull();
+  // What could not be read is never reported as set up.
+  expect(await screen.findByRole("status")).toHaveTextContent("Could not check everything");
 });
 
 it("leaves a provider tab empty when the platform lists no such category", async () => {
-  vi.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
-    new Response(JSON.stringify(requestUrl(input) === "/api/providers" ? [categories[0]] : [])),
-  );
+  nav.search = "tab=tasks";
+  mockSetup({ "/api/providers": [categories[0]] });
   wrap();
-  fireEvent.click(screen.getByRole("tab", { name: "Code" }));
-  expect(await within(screen.getByRole("tabpanel", { name: "Code" })).findByRole("article")).toHaveTextContent("GitLab");
-  fireEvent.click(screen.getByRole("tab", { name: "Tasks" }));
-  const tasks = screen.getByRole("tabpanel", { name: "Tasks" });
+  await waitFor(() => expect(screen.getByRole("tab", { name: /Code/ })).toHaveTextContent("Code1"));
+  const tasks = screen.getByRole("tabpanel", { name: /Tasks/ });
   expect(within(tasks).queryByRole("article")).toBeNull();
   expect(within(tasks).queryByRole("alert")).toBeNull();
 });

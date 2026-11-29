@@ -47,7 +47,7 @@ describe("Projects page", () => {
   it("points to the workspace folders when there are no projects", async () => {
     mockFetch(() => []);
     wrap();
-    expect(await screen.findByRole("link", { name: "Preferences" })).toHaveAttribute("href", "/preferences");
+    expect(await screen.findByRole("link", { name: "Integrations, Entry point" })).toHaveAttribute("href", "/integrations?tab=system&card=entry-point");
   });
 
   it("says why the projects could not be loaded", async () => {

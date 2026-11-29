@@ -1,13 +1,12 @@
 "use client";
 
-import OpenInNewOutlined from "@mui/icons-material/OpenInNewOutlined";
 import TerminalOutlined from "@mui/icons-material/TerminalOutlined";
 import Alert from "@mui/material/Alert";
-import Button from "@mui/material/Button";
 import { useQuery } from "@tanstack/react-query";
 
 import { api } from "@/lib/api";
-import { Code, Requirement, SettingsCard, readiness } from "@/ui-kit";
+import { terminalState } from "@/lib/setup";
+import { Code, Requirement, SettingsCard, stateStatus } from "@/ui-kit";
 
 export const TERMINAL_KEY = ["terminal"] as const;
 
@@ -20,10 +19,11 @@ export function TerminalSettings() {
   if (!data) return null;
   return (
     <SettingsCard
+      id="terminal"
       icon={<TerminalOutlined />}
       title="Terminal"
       subtitle={<>via <Code>tmux</Code></>}
-      status={readiness(data.ready)}
+      status={stateStatus(terminalState(data))}
       description={
         <>
           Charles needs it: every session it starts runs in a terminal you can answer from the console (pick an
@@ -31,24 +31,13 @@ export function TerminalSettings() {
           {" "}<Code>pi</Code>, <Code>opencode</Code>).
         </>
       }
-      footerStart={
-        <Button
-          size="small"
-          href={GUIDE}
-          target="_blank"
-          rel="noopener noreferrer"
-          endIcon={<OpenInNewOutlined sx={{ fontSize: 14 }} />}
-        >
-          Install guide
-        </Button>
-      }
-      footerEnd={<Button size="small" disabled={isFetching} onClick={() => void refetch()}>Check again</Button>}
+      guide={GUIDE}
+      onCheck={() => void refetch()}
+      checking={isFetching}
       checks={
         <>
-          <Requirement ok={data.installed}>
-            {data.installed
-              ? <>tmux installed: <Code>{data.path}</Code></>
-              : <>tmux not installed: <Code>brew install tmux</Code></>}
+          <Requirement ok={data.installed} detail={data.installed ? data.path : undefined}>
+            {data.installed ? "tmux installed" : <>tmux not installed: <Code>brew install tmux</Code></>}
           </Requirement>
           {data.installed && (
             <Requirement ok={data.supported}>

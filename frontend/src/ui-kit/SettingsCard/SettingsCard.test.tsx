@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 
-import { SettingsCard } from "@/ui-kit";
+import { CardSection, SettingsCard } from "@/ui-kit";
 
 describe("SettingsCard", () => {
   it("lays out cards", () => {
@@ -28,5 +28,22 @@ describe("SettingsCard", () => {
     expect(locked).toBeDisabled();
     fireEvent.mouseOver(screen.getByLabelText("Log in first"));
     expect(await screen.findByText("Log in first")).toBeInTheDocument();
+  });
+
+  it("folds a section set when the card mounts, never one that gets set while you fill it in", () => {
+    const section = (summary?: string) => (
+      <CardSection title="Workspace" summary={summary}>
+        <input aria-label="Field" />
+      </CardSection>
+    );
+    const { rerender, unmount } = render(section());
+    expect(screen.queryByRole("button", { name: "Change" })).toBeNull();
+    rerender(section("Tasks"));
+    expect(screen.getByRole("textbox", { name: "Field" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Done" })).toBeInTheDocument();
+    unmount();
+    render(section("Tasks"));
+    expect(screen.queryByRole("textbox", { name: "Field" })).toBeNull();
+    expect(screen.getByText("Tasks")).toBeInTheDocument();
   });
 });

@@ -8,11 +8,44 @@ import { proposal } from "@/test-utils/proposals";
 
 const nav = vi.hoisted(() => ({ pathname: "/sessions/" }));
 vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname }));
+// The setup states have tests of their own: here only what the menu does with them.
+const setup = vi.hoisted(() => ({ items: [] as { card: string; title: string; page: string; state: string }[] }));
+vi.mock("@/lib/setup", async (original) => ({
+  ...(await original<typeof import("@/lib/setup")>()),
+  useSetupItems: () => ({ items: setup.items, loaded: true }),
+}));
 
 describe("Shell", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     nav.pathname = "/sessions/";
+    setup.items = [];
+  });
+
+  it("counts in orange what needs setup next to its page, apart from the work counters", async () => {
+    setup.items = [
+      { card: "git", title: "Git", page: "integrations", state: "missing" },
+      { card: "codex", title: "Codex", page: "integrations", state: "missing" },
+      { card: "pi", title: "pi", page: "integrations", state: "off" },
+      { card: "profile", title: "Profile", page: "preferences", state: "ready" },
+    ];
+    mockFetch(() => ({ items: [], sessions: [], total: 0 }));
+    render(
+      <Providers>
+        <Shell>
+          <p>content</p>
+        </Shell>
+      </Providers>,
+    );
+    const main = screen.getAllByRole("navigation", { name: "Main" })[0]!;
+    expect(within(main).getByRole("link", { name: /Integrations/ })).toHaveTextContent("Integrations2");
+    expect(within(main).getByLabelText(", 2 to set up")).toBeInTheDocument();
+    expect(within(main).getByRole("link", { name: /Preferences/ })).toHaveTextContent(/^Preferences$/);
+    // Collapsed, the orange count moves to the icon's corner.
+    fireEvent.click(screen.getByRole("button", { name: "Collapse menu" }));
+    await waitFor(() => expect(within(main).getAllByText("2").length).toBeGreaterThan(1));
+    // The menu remembers being collapsed: open it again for the next cases.
+    fireEvent.click(screen.getByRole("button", { name: "Expand menu" }));
   });
 
   it("shows a sidebar with the active section, its title and counts", async () => {

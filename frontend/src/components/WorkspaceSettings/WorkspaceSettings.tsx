@@ -24,7 +24,8 @@ import { useState } from "react";
 import { LocalPath } from "@/components/LocalPath";
 import { api } from "@/lib/api";
 
-import { CardSection, Code, Requirement, SettingsCard, readiness } from "@/ui-kit";
+import { entryPointState } from "@/lib/setup";
+import { CardSection, Code, Requirement, SettingsCard, stateStatus } from "@/ui-kit";
 
 /** Browse folders inside the home and pick one. */
 export function FolderPicker({
@@ -111,16 +112,17 @@ export function WorkspaceSettings() {
   });
   const folders = ws.data?.folders ?? [];
   const repos = ws.data?.repos ?? [];
-  const ready = folders.length > 0;
+  const ready = ws.data ? entryPointState(ws.data) === "ready" : false;
   const countIn = (folder: string) => repos.filter((r) => r.path.startsWith(`${folder}/`)).length;
   const error = ws.error;
 
   return (
     <SettingsCard
+      id="entry-point"
       icon={<FolderOutlined />}
       title="Entry point"
       subtitle="where sessions run"
-      status={readiness(ready)}
+      status={stateStatus(ready ? "ready" : "missing")}
       description="Charles finds the git repositories inside these folders and starts each session in a worktree of the right one. Sessions never run outside them."
       checks={
         ws.data && (

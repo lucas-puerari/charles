@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, within, waitFor } from "@testing-library/react";
 
 import type { AgentCliStatus } from "@/lib/api";
 
@@ -19,7 +19,8 @@ describe("AgentCliCards", () => {
     mockFetch(() => STATUS);
     wrap(<AgentCliCards />);
     expect(await screen.findByText("Claude Code")).toBeInTheDocument();
-    expect(screen.getByText("/usr/local/bin/claude")).toBeInTheDocument();
+    fireEvent.mouseOver(within(screen.getByRole("article", { name: "Claude Code" })).getByText("CLI installed"));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("/usr/local/bin/claude");
     expect(screen.getByText("Credentials found")).toBeInTheDocument();
     expect(screen.getAllByText("Ready")).toHaveLength(1);
     expect(screen.getAllByText("Needs setup")).toHaveLength(2);

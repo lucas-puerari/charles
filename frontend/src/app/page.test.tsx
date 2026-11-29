@@ -105,7 +105,7 @@ describe("Home page", () => {
     renderHome({ providers: [{ key: "tasks", label: "Tasks", providers: [provider({ active: false })] }] });
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Turn on a provider (GitLab, Notion)");
-    expect(within(alert).getByRole("link", { name: "Integrations" })).toHaveAttribute("href", "/integrations");
+    expect(within(alert).getByRole("link", { name: "Integrations" })).toHaveAttribute("href", "/integrations?tab=code");
   });
 
   it("shows why the inbox could not be loaded, and no work table or provider hint while providers fail too", async () => {

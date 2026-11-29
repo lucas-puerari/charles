@@ -20,7 +20,8 @@ describe("EditorSettings", () => {
     const calls = mockFetch((_url, init) => (init?.method === "PUT" ? status("vscode", true) : status(null, false)));
     wrap(<EditorSettings />);
     expect(await screen.findByText("Off")).toBeInTheDocument();
-    expect(screen.getByText("/Applications/Visual Studio Code.app")).toBeInTheDocument();
+    fireEvent.mouseOver(screen.getByText("VS Code installed"));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("/Applications/Visual Studio Code.app");
     expect(screen.queryByText(/not found/)).not.toBeInTheDocument();
     fireEvent.mouseDown(screen.getByRole("combobox", { name: "Open folders in" }));
     const options = within(screen.getByRole("listbox"));

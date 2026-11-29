@@ -18,7 +18,7 @@ interface Editor {
 /** ``null``: no editor ready (none picked, not installed, or outside the app), so paths stay plain text. */
 const EditorContext = createContext<Editor | null>(null);
 
-/** Reads the editor picked in Preferences, Workspace once for the whole app, for every ``LocalPath`` in it. */
+/** Reads the editor picked in Integrations, System once for the whole app, for every ``LocalPath`` in it. */
 export function EditorProvider({ children }: { children: ReactNode }) {
   const { data } = useQuery({ queryKey: EDITOR_KEY, queryFn: api.editor, staleTime: 60_000 });
   const { mutate } = useMutation({ mutationFn: api.openInEditor });
@@ -37,7 +37,7 @@ const stop = (e: SyntheticEvent) => e.stopPropagation();
 
 /**
  * A local folder or file as the console shows it (``children``: its short name): a link that opens ``path`` in the
- * editor picked in Preferences, Workspace. No editor ready, or no path: the plain text, as before.
+ * editor picked in Integrations, System. No editor ready, or no path: the plain text, as before.
  */
 export function LocalPath({ path, children }: { path: string | null | undefined; children: ReactNode }) {
   const editor = useContext(EditorContext);

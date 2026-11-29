@@ -22,10 +22,11 @@ describe("GitSettings", () => {
     mockFetch(() => READY);
     wrap(<GitSettings />);
     expect(await screen.findByText("Ready")).toBeInTheDocument();
-    expect(screen.getByText("/usr/bin/git")).toBeInTheDocument();
+    fireEvent.mouseOver(screen.getByText("git installed"));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("/usr/bin/git");
     expect(screen.getByText("git version 2.47.1 (2.5 or later needed)")).toBeInTheDocument();
     expect(screen.queryByRole("switch")).not.toBeInTheDocument(); // runs need it: nothing to turn off
-    expect(screen.getByRole("link", { name: "Install guide" })).toHaveAttribute("target", "_blank");
+    expect(screen.getByRole("link", { name: "Setup guide" })).toHaveAttribute("target", "_blank");
   });
 
   it("says what is missing", async () => {

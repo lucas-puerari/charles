@@ -2,14 +2,14 @@
 
 import CodeOutlined from "@mui/icons-material/CodeOutlined";
 import Alert from "@mui/material/Alert";
-import Button from "@mui/material/Button";
 import MenuItem from "@mui/material/MenuItem";
 import TextField from "@mui/material/TextField";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { EDITOR_KEY } from "@/components/LocalPath";
 import { api, type EditorStatus } from "@/lib/api";
-import { Code, Requirement, SettingsCard, readiness } from "@/ui-kit";
+import { editorState } from "@/lib/setup";
+import { Code, Requirement, SettingsCard, stateStatus } from "@/ui-kit";
 
 const NONE = "none";
 
@@ -34,11 +34,14 @@ export function EditorSettings() {
   const shown = data.editors.filter((e) => e.installed || e.key === data.selected);
   return (
     <SettingsCard
+      id="editor"
       icon={<CodeOutlined />}
       title="Editor"
-      status={data.selected === null ? { label: "Off", tone: "default" } : readiness(data.ready)}
+      subtitle="optional"
+      status={stateStatus(editorState(data))}
       description="Click a project, a worktree or a workspace folder in the console to open it in this editor."
-      footerEnd={<Button size="small" disabled={isFetching} onClick={() => void refetch()}>Check again</Button>}
+      onCheck={() => void refetch()}
+      checking={isFetching}
       checks={
         <>
           {shown.length === 0 && (
@@ -47,9 +50,9 @@ export function EditorSettings() {
             </Requirement>
           )}
           {shown.map((e) => (
-            <Requirement key={e.key} ok={e.installed}>
+            <Requirement key={e.key} ok={e.installed} detail={e.installed ? e.path : undefined}>
               {e.installed
-                ? <>{e.name}: <Code>{e.path}</Code></>
+                ? `${e.name} installed`
                 : <>{e.name} not found: install it, or put <Code>{e.cli}</Code> on the PATH</>}
             </Requirement>
           ))}

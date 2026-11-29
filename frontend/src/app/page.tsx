@@ -15,6 +15,7 @@ import { StartSessionDialog } from "@/components/StartSessionDialog";
 import { YourCall } from "@/components/YourCall";
 import { api, type ItemOut, type RunIn } from "@/lib/api";
 import { runFromItem } from "@/lib/items";
+import { setupUrl } from "@/lib/setup";
 
 export default function HomePage() {
   const { data, error } = useQuery({ queryKey: ["inbox"], queryFn: api.inbox });
@@ -38,7 +39,7 @@ export default function HomePage() {
         <Alert
           severity="info"
           action={
-            <Button component={NextLink} href="/integrations" size="small">
+            <Button component={NextLink} href={setupUrl("integrations", "code")} size="small">
               Integrations
             </Button>
           }
