@@ -1,6 +1,7 @@
 import type { Theme } from "@mui/material/styles";
 
-import { FONT_MONO, theme } from "@/lib/theme";
+import { COLOR_SCHEME_ATTRIBUTE, FONT_MONO, presetStyles, theme } from "@/lib/theme";
+import { DEFAULT_THEME_PRESET, PRESET_PALETTES, THEME_PRESET_ATTRIBUTE, THEME_PRESETS } from "@/lib/theme/themePresets";
 
 type PaperStyle = (props: { theme: Theme }) => Record<string, unknown>;
 interface Scheme { palette: { primary: { main: string }; background: { paper: string } } }
@@ -39,6 +40,24 @@ describe("theme", () => {
     expect(css.colorSchemes.dark.palette.background.paper).toBe("#0a0a0a");
     expect(theme.shape.borderRadius).toBe(4);
     expect(theme.typography.fontFamily).toMatch(/^var\(--font-geist-sans\), system-ui/);
+  });
+
+  const alternates = THEME_PRESETS.filter((preset) => preset !== DEFAULT_THEME_PRESET);
+  it.each(alternates)("ships both %s palette variants with scoped CSS variables", (preset) => {
+    const root = `:root[${THEME_PRESET_ATTRIBUTE}="${preset}"]`;
+    for (const mode of ["light", "dark"] as const) {
+      const modeSelector = `${root}[${COLOR_SCHEME_ATTRIBUTE}="${mode}"]`;
+      const selector = mode === "light" ? `${root}, ${modeSelector}` : modeSelector;
+      const { primary, background, text } = PRESET_PALETTES[preset][mode];
+      const sheet = presetStyles.find((entry) => selector in entry);
+      expect(sheet?.[selector]).toMatchObject({
+        colorScheme: mode,
+        "--mui-palette-primary-main": primary.main,
+        "--mui-palette-background-default": background.default,
+        "--mui-palette-background-paper": background.paper,
+        "--mui-palette-text-primary": text.primary,
+      });
+    }
   });
 
   it("keeps state colors off chip backgrounds", () => {

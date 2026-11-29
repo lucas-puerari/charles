@@ -1,5 +1,8 @@
+import { runInNewContext } from "node:vm";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+
+import { THEME_PRESET_ATTRIBUTE, THEME_PRESET_STORAGE_KEY } from "@/lib/theme/themePresets";
 
 import RootLayout, { metadata } from "./layout";
 
@@ -24,5 +27,16 @@ describe("RootLayout", () => {
     expect(doc.querySelector("body main p")?.textContent).toBe("Home page");
     // InitColorSchemeScript sets the saved mode on <html> through this attribute.
     expect(doc.querySelector("body script")?.textContent).toContain("data-mui-color-scheme");
+  });
+
+  it.each(["ember", "unknown", null])("applies only valid saved palettes before the app renders (%s)", (saved) => {
+    const doc = new DOMParser().parseFromString(renderToStaticMarkup(<RootLayout>Home</RootLayout>), "text/html");
+    const script = Array.from(doc.querySelectorAll("body script"))
+      .find((node) => node.textContent.includes(THEME_PRESET_ATTRIBUTE));
+    expect(script?.nextElementSibling).not.toBeNull();
+    const getItem = vi.fn(() => saved);
+    runInNewContext(script!.textContent, { document: doc, localStorage: { getItem } });
+    expect(getItem).toHaveBeenCalledWith(THEME_PRESET_STORAGE_KEY);
+    expect(doc.documentElement.getAttribute(THEME_PRESET_ATTRIBUTE)).toBe(saved === "ember" ? saved : null);
   });
 });

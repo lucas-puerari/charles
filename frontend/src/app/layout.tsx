@@ -8,7 +8,8 @@ import type { ReactNode } from "react";
 import { Providers } from "@/components/Providers";
 import { EditorProvider } from "@/components/LocalPath";
 import { Shell } from "@/components/Shell";
-import { COLOR_SCHEME_ATTRIBUTE } from "@/lib/theme";
+import { COLOR_SCHEME_ATTRIBUTE } from "@/lib/theme/colorScheme";
+import { INIT_THEME_PRESET_SCRIPT } from "@/lib/theme/themePresets";
 
 export const metadata: Metadata = {
   title: "Charles",
@@ -19,8 +20,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable}`} suppressHydrationWarning>
       <body>
-        {/* Applies the saved light/dark choice before the first paint, so the page does not flash. */}
+        {/* Apply both appearance choices before the first paint. */}
         <InitColorSchemeScript attribute={COLOR_SCHEME_ATTRIBUTE} />
+        <script dangerouslySetInnerHTML={{ __html: INIT_THEME_PRESET_SCRIPT }} />
         <AppRouterCacheProvider>
           <Providers>
             <EditorProvider>

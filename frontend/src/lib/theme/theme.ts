@@ -1,11 +1,10 @@
 "use client";
 
-import { createTheme } from "@mui/material/styles";
+import { extendTheme, type CssVarsThemeOptions } from "@mui/material/styles";
 
 import { COLOR_SCHEME_ATTRIBUTE } from "./colorScheme";
+import { DEFAULT_THEME_PRESET, PRESET_PALETTES, THEME_PRESET_ATTRIBUTE, THEME_PRESETS, type ThemePreset } from "./themePresets";
 
-// Mono: black and white, color only for state (success, warning, error, and blue info for unread and running). The ink is the primary color,
-// so selection, focus, tabs and primary buttons are black on light and near-white on dark.
 // The fonts come from the `geist` package, loaded in the root layout as CSS variables.
 export const FONT_SANS = "var(--font-geist-sans), system-ui, -apple-system, 'Segoe UI', sans-serif";
 export const FONT_MONO = "var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace";
@@ -15,40 +14,7 @@ const STATUS_COLORS = ["success", "warning", "error", "info", "secondary"] as co
 /** Small uppercase monospace label: table headers, section labels, counters. */
 const label = { fontFamily: FONT_MONO, fontSize: 11, fontWeight: 500, letterSpacing: "0.06em", textTransform: "uppercase" } as const;
 
-export const theme = createTheme({
-  // The scheme is an attribute on <html>, so the Appearance setting can force light or dark;
-  // "system" (the default) follows the OS. InitColorSchemeScript in the layout sets it before paint.
-  cssVariables: { colorSchemeSelector: COLOR_SCHEME_ATTRIBUTE },
-  colorSchemes: {
-    light: {
-      palette: {
-        primary: { main: "#0a0a0a", contrastText: "#ffffff" },
-        secondary: { main: "#555555", contrastText: "#ffffff" },
-        info: { main: "#2a78d6", contrastText: "#ffffff" },
-        success: { main: "#11894a" },
-        warning: { main: "#a36400" },
-        error: { main: "#cf2c2c" },
-        background: { default: "#ffffff", paper: "#ffffff" },
-        text: { primary: "#0a0a0a", secondary: "#555555", disabled: "#a3a3a3" },
-        divider: "#e6e6e6",
-        action: { hover: "rgba(0, 0, 0, 0.035)", selected: "rgba(0, 0, 0, 0.06)" },
-      },
-    },
-    dark: {
-      palette: {
-        primary: { main: "#ededed", contrastText: "#000000" },
-        secondary: { main: "#a0a0a0", contrastText: "#000000" },
-        info: { main: "#3987e5", contrastText: "#ffffff" },
-        success: { main: "#45d483" },
-        warning: { main: "#f5b84a" },
-        error: { main: "#ff5c5c" },
-        background: { default: "#000000", paper: "#0a0a0a" },
-        text: { primary: "#ededed", secondary: "#a0a0a0", disabled: "#5c5c5c" },
-        divider: "#222222",
-        action: { hover: "rgba(255, 255, 255, 0.045)", selected: "rgba(255, 255, 255, 0.07)" },
-      },
-    },
-  },
+const sharedStyles = {
   shape: { borderRadius: 4 },
   typography: {
     fontFamily: FONT_SANS,
@@ -106,7 +72,7 @@ export const theme = createTheme({
     },
     MuiButtonGroup: { defaultProps: { disableElevation: true } },
     // A chip is a bordered tag in monospace. A colored one keeps its color on the text and a dot,
-    // not as a filled background: in Mono, color marks state and nothing else.
+    // not as a filled background, so state colors stay distinct from the palette's accent.
     MuiChip: {
       styleOverrides: {
         root: ({ theme }) => ({
@@ -199,4 +165,23 @@ export const theme = createTheme({
     MuiAlert: { styleOverrides: { root: { borderRadius: 4 } } },
     MuiListSubheader: { styleOverrides: { root: ({ theme }) => ({ ...label, color: theme.vars.palette.text.secondary }) } },
   },
-});
+} satisfies CssVarsThemeOptions;
+
+function makeTheme(preset: ThemePreset) {
+  const root = `:root[${THEME_PRESET_ATTRIBUTE}="${preset}"]`;
+  const isDefault = preset === DEFAULT_THEME_PRESET;
+  const { light, dark } = PRESET_PALETTES[preset];
+  return extendTheme({
+    // MUI owns the mode (and still handles system changes). Scope alternate palettes more
+    // specifically than Mono so all six combinations can ship in the initial stylesheet.
+    rootSelector: isDefault ? ":root" : root,
+    colorSchemeSelector: isDefault ? COLOR_SCHEME_ATTRIBUTE : `${root}[${COLOR_SCHEME_ATTRIBUTE}="%s"]`,
+    colorSchemes: { light: { palette: light }, dark: { palette: dark } },
+    ...sharedStyles,
+  });
+}
+
+export const theme = makeTheme(DEFAULT_THEME_PRESET);
+export const presetStyles = THEME_PRESETS.flatMap((preset) =>
+  preset === DEFAULT_THEME_PRESET ? [] : makeTheme(preset).generateStyleSheets(),
+);

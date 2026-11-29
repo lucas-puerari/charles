@@ -1,12 +1,13 @@
 "use client";
 
 import CssBaseline from "@mui/material/CssBaseline";
+import GlobalStyles from "@mui/material/GlobalStyles";
 import { ThemeProvider } from "@mui/material/styles";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 
 import { makeQueryClient } from "@/lib/queryClient";
-import { theme } from "@/lib/theme";
+import { presetStyles, theme } from "@/lib/theme";
 import { Toaster } from "@/ui-kit";
 
 export function Providers({ children }: { children: ReactNode }) {
@@ -17,6 +18,7 @@ export function Providers({ children }: { children: ReactNode }) {
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
+      <GlobalStyles styles={presetStyles} />
       <QueryClientProvider client={client}>
         {children}
         <Toaster />
