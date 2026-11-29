@@ -230,6 +230,32 @@ class TestNotionComments:
         assert "blocked_by_ids" not in a.payload
         assert reads == ["open", "closed", "gone"]  # each read once per sync
 
+    def test_tasks_say_who_created_them(self, monkeypatch):
+        def task(pid, creator):
+            out = page(pid, pid, "Doing")
+            if creator:
+                out["created_by"] = {"object": "user", "id": creator}
+            return out
+
+        reads = []
+
+        def fake(argv, stdin=None):
+            if argv[2] == "/v1/comments":
+                return {"results": [], "has_more": False}
+            if argv[2].startswith("/v1/users/"):
+                uid = argv[2].rsplit("/", 1)[1]
+                reads.append(uid)
+                if uid == "guest":
+                    raise ProviderError("ntn: 404 object_not_found")
+                return {"name": "Ana Rossi"} if uid == "ana" else {"name": None}
+            pages = [task("a", "ana"), task("b", "ana"), task("c", "guest"), task("d", "bot"), task("e", None)]
+            return {"results": pages, "has_more": False}
+
+        monkeypatch.setattr(cli, "run_json", fake)
+        found = Notion({"source_id": "ds", "statuses": ["Doing"]}).fetch()
+        assert [f.payload.get("created_by") for f in found] == ["Ana Rossi", "Ana Rossi", None, None, None]
+        assert reads == ["ana", "guest", "bot"]  # each person read once per sync
+
     def test_docs_walks_sub_pages(self, monkeypatch):
         children = {
             "/v1/blocks/root/children": [

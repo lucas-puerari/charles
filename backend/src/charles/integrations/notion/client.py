@@ -159,6 +159,15 @@ def dependency(page_id: str, status_property: str) -> dict[str, Any]:
     }
 
 
+def user_name(user_id: str) -> str | None:
+    """A Notion user's name, or None when the login cannot read it (a guest, a removed member, no user access)."""
+    try:
+        name = _api(f"/v1/users/{user_id}").get("name")
+    except ProviderError:
+        return None
+    return str(name) if name else None
+
+
 class Notion:
     """Notion via the ``ntn`` CLI and its existing login."""
 
@@ -180,6 +189,16 @@ class Notion:
             seen[page_id] = dependency(page_id, self.status_property)
         return seen[page_id]
 
+    def _creator(self, page: dict[str, Any], seen: dict[str, str | None]) -> dict[str, str]:
+        """``{"created_by": name}`` for who created the page, each person read once per sync; empty when unknown."""
+        user_id = str((page.get("created_by") or {}).get("id") or "")
+        if not user_id:
+            return {}
+        if user_id not in seen:
+            seen[user_id] = user_name(user_id)
+        name = seen[user_id]
+        return {"created_by": name} if name else {}
+
     def _filter(self) -> dict[str, Any]:
         by_status = {"or": [{"property": self.status_property, self.status_type: {"equals": s}} for s in self.statuses]}
         if self.assignee_property and self.user_id:
@@ -193,6 +212,7 @@ class Notion:
             raise ProviderError("Choose the task database and the statuses to follow")
         found: list[Found] = []
         deps: dict[str, dict[str, Any]] = {}  # each dependency read once per sync, however many tasks share it
+        people: dict[str, str | None] = {}  # each creator's name read once per sync
         cursor: str | None = None
         for _ in range(MAX_PAGES):
             body: dict[str, Any] = {"filter": self._filter(), "page_size": 100}
@@ -214,6 +234,7 @@ class Notion:
                             "status": page_status(page, self.status_property),
                             "updated_at": page.get("last_edited_time"),
                             **details,
+                            **self._creator(page, people),
                             # The tasks it still waits for; closed ones no longer hold it back.
                             "depends_on": [d for d in blocking if not d["done"]],
                         },

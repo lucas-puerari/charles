@@ -195,6 +195,7 @@ export function InboxDetail({
             item.project ? { label: "Project", value: item.project } : null,
             page ? { label: "Page", value: page } : null,
             author ? { label: item.work === "reply" ? "From" : "Author", value: author } : null,
+            typeof p.created_by === "string" ? { label: "Created by", value: p.created_by } : null,
             ci ? { label: "CI", value: `${ci.mark} ${ci.label}` } : null,
             threads !== null ? { label: "Open threads", value: threads } : null,
             whyLabel(item) ? { label: "Why you", value: whyLabel(item) } : null,
