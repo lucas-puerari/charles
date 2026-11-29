@@ -91,23 +91,6 @@ export function SchedulesTable({
       ),
     },
     {
-      key: "state",
-      header: "State",
-      nowrap: true,
-      sortValue: (s) => (s.enabled ? 0 : 1),
-      // The row opens the schedule: the switch only switches.
-      render: (s) => (
-        <Switch
-          size="small"
-          checked={s.enabled}
-          disabled={toggling === s.id}
-          onClick={(e) => e.stopPropagation()}
-          onChange={(e) => onToggle(s, e.target.checked)}
-          slotProps={{ input: { "aria-label": `Schedule of ${s.agent_name} active` } }}
-        />
-      ),
-    },
-    {
       key: "when",
       header: "When",
       nowrap: true,
@@ -186,6 +169,23 @@ export function SchedulesTable({
         );
       },
     },
+    {
+      key: "state",
+      header: "State",
+      nowrap: true,
+      sortValue: (s) => (s.enabled ? 0 : 1),
+      // The row opens the schedule: the switch only switches.
+      render: (s) => (
+        <Switch
+          size="small"
+          checked={s.enabled}
+          disabled={toggling === s.id}
+          onClick={(e) => e.stopPropagation()}
+          onChange={(e) => onToggle(s, e.target.checked)}
+          slotProps={{ input: { "aria-label": `Schedule of ${s.agent_name} active` } }}
+        />
+      ),
+    },
   ];
   const filters = useMemo<FilterDef<ScheduleOut>[]>(
     () => [
@@ -222,7 +222,8 @@ export function SchedulesTable({
       searchText={(s) => `${s.agent_name} ${scheduleLabel(s)}`}
       searchPlaceholder="Search schedules"
       filters={filters}
-      initialSort={{ key: "next", dir: "asc" }}
+      // No sort until you pick one: rows stay in the server's order (agent, then oldest first), so switching a
+      // schedule off or on never moves its row.
       items="schedules"
       onRowClick={onEdit}
       rowActions={(s) => (

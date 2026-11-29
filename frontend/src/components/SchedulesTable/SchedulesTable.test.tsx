@@ -5,7 +5,7 @@ import type { ScheduleOut } from "@/lib/api";
 import { SchedulesTable } from "@/components/SchedulesTable";
 import { SCHEDULE } from "@/test-utils/agents";
 import { mockFetch } from "@/test-utils/fetch";
-import { wrap } from "@/test-utils/render";
+import { inApp, testClient, wrap } from "@/test-utils/render";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -134,13 +134,20 @@ describe("SchedulesTable", () => {
     const show = (toggling?: number) =>
       wrap(<SchedulesTable schedules={[nightly, backup, cleanup]} now={now} onEdit={vi.fn()} onDelete={vi.fn()} onToggle={vi.fn()} toggling={toggling} />);
 
-    it("starts by next run, the ones without one last, and sorts by every column", () => {
-      show();
+    it("keeps the order it gets until you sort, so switching one off never moves it, and sorts by every column", () => {
+      const client = testClient();
+      const { rerender } = wrap(<SchedulesTable schedules={[nightly, backup, cleanup]} now={now} onEdit={vi.fn()} onDelete={vi.fn()} onToggle={vi.fn()} />, client);
       expect(names()).toEqual(["Nightly", "Backup", "Cleanup"]);
+      const off = { ...nightly, enabled: false, next_run_at: null };
+      rerender(inApp(<SchedulesTable schedules={[off, backup, cleanup]} now={now} onEdit={vi.fn()} onDelete={vi.fn()} onToggle={vi.fn()} />, client));
+      expect(names()).toEqual(["Nightly", "Backup", "Cleanup"]);
+      rerender(inApp(<SchedulesTable schedules={[nightly, backup, cleanup]} now={now} onEdit={vi.fn()} onDelete={vi.fn()} onToggle={vi.fn()} />, client));
       expect(screen.getAllByTitle(SCHEDULE.next_run_at!).map((e) => e.textContent)).toEqual(["in 2h", "-"]); // paused: no next run
       const sortBy = (header: string) => fireEvent.click(screen.getByRole("button", { name: header }));
       sortBy("Agent");
       expect(names()).toEqual(["Backup", "Cleanup", "Nightly"]);
+      sortBy("Next run");
+      expect(names()).toEqual(["Nightly", "Backup", "Cleanup"]); // the ones without a next run last
       sortBy("State");
       expect(names()).toEqual(["Nightly", "Cleanup", "Backup"]); // active first
       sortBy("When");
