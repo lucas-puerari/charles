@@ -48,20 +48,8 @@ function AnalyticsPage() {
   return (
     <Stack spacing={2}>
       <PageActions>
-        {/* Wraps on a phone: two dates and the presets do not fit one row there. */}
+        {/* The presets, then any from-to range. Wraps on a phone: the presets and two dates do not fit one row there. */}
         <Stack direction="row" useFlexGap spacing={1} sx={{ flexWrap: "wrap", justifyContent: "flex-end" }}>
-        {(["from", "to"] as const).map((side) => (
-          <TextField
-            key={side}
-            type="date"
-            size="small"
-            label={side === "from" ? "From" : "To"}
-            value={shown[side]}
-            onChange={(e) => pick(side, e.target.value)}
-            slotProps={{ inputLabel: { shrink: true }, htmlInput: { max: isoDay(today) } }}
-            sx={{ width: { xs: 140, sm: 160 } }}
-          />
-        ))}
         <ToggleButtonGroup
           exclusive
           size="small"
@@ -77,6 +65,18 @@ function AnalyticsPage() {
             </ToggleButton>
           ))}
         </ToggleButtonGroup>
+        {(["from", "to"] as const).map((side) => (
+          <TextField
+            key={side}
+            type="date"
+            size="small"
+            label={side === "from" ? "From" : "To"}
+            value={shown[side]}
+            onChange={(e) => pick(side, e.target.value)}
+            slotProps={{ inputLabel: { shrink: true }, htmlInput: { max: isoDay(today) } }}
+            sx={{ width: { xs: 140, sm: 160 } }}
+          />
+        ))}
         </Stack>
       </PageActions>
       {error && <Alert severity="error">{error.message}</Alert>}
