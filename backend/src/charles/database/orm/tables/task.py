@@ -41,6 +41,8 @@ task_table = Table(
     Column("prompt_id", Integer, ForeignKey("prompt.id", ondelete="SET NULL"), index=True),
     Column("prompt_version", Integer),
     Column("result", String(2000)),
+    # A review run that found nothing to report: the head commit it reviewed (``charles review-clean``).
+    Column("clean_sha", String(40)),
     Column("worktree_path", String(1024)),
     Column("pid", Integer),
     Column("exit_code", Integer),

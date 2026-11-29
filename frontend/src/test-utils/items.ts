@@ -2,7 +2,7 @@ import type { ItemOut, ItemWork, PromptOut } from "@/lib/api";
 
 type Presentation = Pick<
   ItemOut,
-  "source_name" | "brand" | "kind_label" | "session_label" | "urgency" | "work" | "tab" | "blocking" | "short_ref" | "group_key"
+  "source_name" | "brand" | "kind_label" | "session_label" | "urgency" | "work" | "tab" | "blocking" | "short_ref" | "group_key" | "review_clean"
 >;
 
 /** The backend catalog, as the API reads it out: label, session button, urgency, work, tab, blocking. */
@@ -44,6 +44,7 @@ export function presented(item: Omit<ItemOut, keyof Presentation> & Partial<Pres
     blocking,
     short_ref: short,
     group_key: request ? `${item.source}:${ref}` : null,
+    review_clean: false,
     ...item,
   };
 }

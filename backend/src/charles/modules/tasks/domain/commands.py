@@ -60,5 +60,13 @@ class NoteRun(Command):
 
 
 @dataclass(frozen=True)
+class MarkRunClean(Command):
+    """A running review found nothing to report on commit ``sha`` (``charles review-clean``)."""
+
+    run_id: int
+    sha: str
+
+
+@dataclass(frozen=True)
 class ReconcileOrphans(Command):
     """At startup, fail the runs a previous process left running and clean up after them; returns how many."""

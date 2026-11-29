@@ -26,6 +26,8 @@ class ItemOut(BaseModel):
     first_seen_at: UtcDatetime
     updated_at: UtcDatetime
     run: RunOut | None
+    # Its latest run reviewed the current head and found nothing to report: Approve is the next step.
+    review_clean: bool
     actions: list[str]
     unread: bool
     # How the item reads, from the catalog and its provider's adapter: the console never names a provider.

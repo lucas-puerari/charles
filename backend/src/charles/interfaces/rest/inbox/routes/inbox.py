@@ -62,6 +62,13 @@ _STORED = (
 )
 
 
+def _review_clean(item: AttentionItem, run: Task | None) -> bool:
+    """The latest run ended well and found nothing to report on the head the merge request still has."""
+    if run is None or run.status != "done" or not run.clean_sha:
+        return False
+    return item.payload.get("head_sha") == run.clean_sha
+
+
 def _item_out(item: AttentionItem, runs: dict[int, Task]) -> ItemOut:
     run = runs.get(cast("int", item.id))
     spec, kind = BY_KIND.get(item.source), item_kind(item.kind)
@@ -69,6 +76,7 @@ def _item_out(item: AttentionItem, runs: dict[int, Task]) -> ItemOut:
     return ItemOut(
         **{k: getattr(item, k) for k in _STORED},
         run=run_out(run) if run else None,
+        review_clean=_review_clean(item, run),
         actions=item.actions(registry.ITEM_RULES),
         unread=item.is_unread(),
         source_name=spec.name if spec else item.source,

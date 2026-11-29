@@ -212,6 +212,10 @@ describe("inbox items", () => {
     // someone else's MR: review it first; Approve goes to the menu
     expect(primaryAction(item({ actions: ["approve"] }))).toBe("start_session");
     expect(secondaryActions(item({ actions: ["approve"] }))).toEqual(["approve"]);
+    // its review found nothing on the current head: approve it; once approved, review again
+    expect(primaryAction(item({ actions: ["approve"], review_clean: true }))).toBe("approve");
+    expect(secondaryActions(item({ actions: ["approve"], review_clean: true }))).toEqual([]);
+    expect(primaryAction(item({ actions: [], review_clean: true }))).toBe("start_session");
     // a dependency update: merge when green, else rebase, else retry the pipeline, else wait for CI
     const bot = (actions: ItemOut["actions"]) => item({ actions, payload: { bot: true } });
     expect(primaryAction(bot(["approve", "merge"]))).toBe("merge");

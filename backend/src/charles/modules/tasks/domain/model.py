@@ -9,9 +9,11 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+import re
 from typing import Protocol
 
 from charles.core.exceptions import DomainValidationError
+from charles.core.exceptions import InvalidOperationError
 from charles.core.module.domain.model import BaseAggregateRoot
 from charles.modules.tasks.domain.events import RunFinished
 from charles.modules.tasks.domain.events import RunStarted
@@ -20,6 +22,7 @@ RESULT_MAX = 2000
 # How Claude Code reports a request that failed, in place of the rest of its answer.
 API_ERROR = "API Error: "
 TITLE_MAX = 300
+_SHA = re.compile(r"[0-9a-f]{40}")
 
 
 class RunRules(Protocol):
@@ -148,6 +151,7 @@ class Task(BaseAggregateRoot):
         finished_at: datetime | None = None,
         proposal_id: int | None = None,
         resume_external_id: str | None = None,
+        clean_sha: str | None = None,
     ) -> None:
         """A run as stored; use :meth:`queue` for a new one."""
         super().__init__()
@@ -162,6 +166,7 @@ class Task(BaseAggregateRoot):
         self.created_at, self.updated_at = created_at, updated_at
         self.claimed_at, self.finished_at = claimed_at, finished_at
         self.proposal_id, self.resume_external_id = proposal_id, resume_external_id
+        self.clean_sha = clean_sha
 
     @classmethod
     def queue(  # ruff: ignore[too-many-arguments]
@@ -250,6 +255,20 @@ class Task(BaseAggregateRoot):
         """
         self.fail_to_start(reason, at, hand_back=hand_back)
         self.pid = None
+
+    def mark_clean(self, sha: str, at: datetime) -> None:
+        """The agent reviewed commit ``sha`` and found nothing to report; only while it is at work.
+
+        Raises:
+            DomainValidationError: ``sha`` is not a full commit id (40 hex characters).
+            InvalidOperationError: The run is not running (a verdict comes from the agent, before it ends).
+        """
+        sha = sha.strip().lower()
+        if not _SHA.fullmatch(sha):
+            raise DomainValidationError("Give the full commit id you reviewed (40 hex characters)")
+        if self.status != "running":
+            raise InvalidOperationError("Only a running review can say it found nothing to report")
+        self.clean_sha, self.updated_at = sha, at
 
     def add_note(self, note: str, at: datetime) -> None:
         """Add a note after its result (what became of its worktree); the tail is kept."""

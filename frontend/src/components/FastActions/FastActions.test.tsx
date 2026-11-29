@@ -44,6 +44,19 @@ describe("PrimaryAction", () => {
     await waitFor(() => expect(calls[0]).toMatchObject({ url: "/api/inbox/4/actions/approve", method: "POST" }));
   });
 
+  it("offers Approve once the agent's review found nothing on the current head, and says so", async () => {
+    const calls = mockFetch();
+    const onStartSession = vi.fn();
+    wrap(<PrimaryAction item={item({ actions: ["approve"], review_clean: true })} onStartSession={onStartSession} />);
+    const approve = screen.getByRole("button", { name: "Approve" });
+    expect(approve).toHaveAccessibleDescription("The agent's review found nothing to report on the current head");
+    fireEvent.click(approve);
+    expect(screen.getByText(/nothing to report on its current head\. Approve GitLab !12 "feat: x" as you\?/)).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole("button", { name: "Approve" }).at(-1)!);
+    await waitFor(() => expect(calls[0]).toMatchObject({ url: "/api/inbox/4/actions/approve", method: "POST" }));
+    expect(onStartSession).not.toHaveBeenCalled();
+  });
+
   it("can cancel a merge and shows errors", async () => {
     const calls = mockFetch(() => new Response(JSON.stringify({ detail: "glab: 405 not mergeable" }), { status: 502 }));
     wrap(<PrimaryAction item={item({ kind: "ready_to_merge", actions: ["merge"] })} onStartSession={vi.fn()} />);

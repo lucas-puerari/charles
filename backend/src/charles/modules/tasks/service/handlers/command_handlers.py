@@ -11,9 +11,11 @@ once this is committed.
 import logging
 
 from charles.core.clock import now
+from charles.core.exceptions import NotFoundError
 from charles.core.registry import command_handler
 from charles.integrations.agent_cli.rules import AGENT_CLI_RULES
 from charles.modules.tasks.domain.commands import FinishRun
+from charles.modules.tasks.domain.commands import MarkRunClean
 from charles.modules.tasks.domain.commands import NoteRun
 from charles.modules.tasks.domain.commands import QueueRun
 from charles.modules.tasks.domain.commands import ReconcileOrphans
@@ -187,4 +189,19 @@ def note_run(cmd: NoteRun, tasks_uow: TasksUnitOfWork) -> None:
         if task is None or task.status in {"queued", "running"}:
             return
         task.add_note(cmd.note, now())
+        tasks_uow.commit()
+
+
+@command_handler(MarkRunClean)
+def mark_run_clean(cmd: MarkRunClean, tasks_uow: TasksUnitOfWork) -> None:
+    """Record that a running review found nothing to report on ``cmd.sha``.
+
+    Raises:
+        NotFoundError: No such run.
+    """
+    with tasks_uow:
+        task = tasks_uow.repository.get_by_id(cmd.run_id)
+        if task is None:
+            raise NotFoundError("Run not found")
+        task.mark_clean(cmd.sha, now())
         tasks_uow.commit()

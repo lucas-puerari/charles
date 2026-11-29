@@ -1,6 +1,7 @@
 "use client";
 
 import ArrowDropDown from "@mui/icons-material/ArrowDropDown";
+import CheckCircle from "@mui/icons-material/CheckCircle";
 import MoreHoriz from "@mui/icons-material/MoreHoriz";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
@@ -87,7 +88,7 @@ function confirmation(item: ItemOut, action: ConfirmAction): Pending {
   const where = `${sourceLabel(item)}${shortRef(item) ? ` ${shortRef(item)}` : ""}`;
   const target = typeof item.payload.target_branch === "string" ? item.payload.target_branch : "its target branch";
   const text = {
-    approve: `Approve ${where} "${item.title}" as you?`,
+    approve: `${item.review_clean ? "The agent's review found nothing to report on its current head. " : ""}Approve ${where} "${item.title}" as you?`,
     merge:
       item.kind === "review_requested" && isBot(item)
         ? `Approve (if your approval is still needed) and merge ${where} "${item.title}" now, as you? This cannot be undone from Charles.`
@@ -336,11 +337,14 @@ export function PrimaryAction({
       : primary === "reply"
         ? ["Reply", act.reply]
         : [ACTION_LABEL[primary], () => act.ask(primary)];
+  // The agent reviewed the current head and found nothing: the check (a state, so green) says why Approve is here.
+  const clean = primary === "approve" && item.review_clean;
   const control = (
     <Button
       size="small"
       variant={emphasis ? "contained" : "outlined"}
       onClick={onClick}
+      startIcon={clean ? <CheckCircle sx={{ color: "success.main" }} /> : undefined}
       // Sentence case: a column of uppercase buttons shouts, and "Resolve conflicts" must fit the column.
       sx={{ whiteSpace: "nowrap", textTransform: "none" }}
     >
@@ -349,7 +353,7 @@ export function PrimaryAction({
   );
   return (
     <span onClick={stop} onKeyDown={(e) => e.stopPropagation()}>
-      {control}
+      {clean ? <Tooltip describeChild title="The agent's review found nothing to report on the current head">{control}</Tooltip> : control}
       {act.dialogs}
     </span>
   );

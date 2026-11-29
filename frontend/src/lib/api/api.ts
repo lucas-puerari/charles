@@ -217,6 +217,8 @@ export interface ItemOut {
   first_seen_at: string;
   updated_at: string;
   run: RunOut | null;
+  /** Its latest run reviewed the current head and found nothing to report: Approve is the next step. */
+  review_clean: boolean;
   actions: ItemAction[];
   unread: boolean;
   /** How the item reads, from the provider catalog and its adapter: the console never names a provider. */

@@ -209,6 +209,17 @@ def cmd_draft(settings: Settings, args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_review_clean(settings: Settings, args: argparse.Namespace) -> int:
+    """Say this review found nothing to report on the head commit it read: the user is offered Approve."""
+    run = os.environ.get(RUN_ENV, "")
+    if not run.isdigit():
+        print("charles review-clean works inside a Charles run that reviews a merge request.", file=sys.stderr)
+        return 2
+    Client(settings).request("POST", f"/api/runs/{run}/clean", {"sha": args.sha.strip()})
+    print("review marked clean: the user is offered Approve while the head is this commit")
+    return 0
+
+
 def _add_proposal_commands(sub: Any) -> None:  # ruff: ignore[any-type]
     """``charles propose`` (agents leave a decision to the user) and ``charles proposal list|resolve``."""
     propose = sub.add_parser("propose", help="leave a decision to the user, with options to pick from")
@@ -234,6 +245,12 @@ def _add_proposal_commands(sub: Any) -> None:  # ruff: ignore[any-type]
     draft = sub.add_parser("draft", help="save the reply this run drafted, for the user to send")
     draft.add_argument("text", help="the reply, or - to read it from stdin")
     draft.set_defaults(func=cmd_draft)
+
+    clean = sub.add_parser(
+        "review-clean", help="say this review found nothing to report, so the user is offered Approve"
+    )
+    clean.add_argument("--sha", required=True, help="the full head commit id you reviewed")
+    clean.set_defaults(func=cmd_review_clean)
 
     proposal = sub.add_parser("proposal", help="list or resolve proposals")
     proposal_sub = proposal.add_subparsers(dest="action", required=True)

@@ -40,6 +40,12 @@ class RunIn(BaseModel):
     effort: str | None = Field(default=None, max_length=32)
 
 
+class CleanIn(BaseModel):
+    """The head commit a review read and found nothing to report on."""
+
+    sha: str = Field(min_length=40, max_length=40)
+
+
 class ModelOut(BaseModel):
     """A model a CLI can run; ``id`` is what its model flag takes."""
 

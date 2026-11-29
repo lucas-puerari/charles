@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter
 from fastapi import Request
+from fastapi import Response
 from fastapi import status
 
 from charles.app.dependencies import DatabaseDep
@@ -16,14 +17,17 @@ from charles.integrations.agent_cli import models as model_service
 from charles.integrations.agent_cli import rules as cli_rules
 from charles.integrations.agent_cli import status as agent_cli_status
 from charles.interfaces.rest.runs.schemas.run import AgentCliStatus
+from charles.interfaces.rest.runs.schemas.run import CleanIn
 from charles.interfaces.rest.runs.schemas.run import CliSwitchIn
 from charles.interfaces.rest.runs.schemas.run import EffortOut
 from charles.interfaces.rest.runs.schemas.run import ModelOut
 from charles.interfaces.rest.runs.schemas.run import RunIn
 from charles.interfaces.rest.runs.schemas.run import RunOut
 from charles.interfaces.rest.runs.schemas.run import run_out
+from charles.modules.inbox import views as inbox_views
 from charles.modules.sessions import views as session_views
 from charles.modules.tasks import views
+from charles.modules.tasks.domain.commands import MarkRunClean
 from charles.modules.workspace.domain.commands import SetCliEnabled
 
 router = APIRouter()
@@ -109,3 +113,23 @@ def start_run(body: RunIn, bus: MessageBusDep, database: DatabaseDep) -> RunOut:
     run_id = bus.handle(command)
     with database.session() as session:
         return run_out(views.get_run(session, run_id))
+
+
+# The inbox item kind whose runs review someone else's merge or pull request.
+REVIEW_KIND = "review_requested"
+
+
+@router.post("/{run_id}/clean", status_code=status.HTTP_204_NO_CONTENT)
+def mark_clean(run_id: int, body: CleanIn, bus: MessageBusDep, database: DatabaseDep) -> Response:
+    """A running review found nothing to report on ``sha`` (``charles review-clean``).
+
+    The inbox then offers Approve on the merge request while its head is still ``sha``. 422 for a run that does
+    not review a merge request, 409 once it ended.
+    """
+    with database.session() as session:
+        run = views.get_run(session, run_id)
+        item = inbox_views.find_item(session, run.source_item_id) if run.source_item_id is not None else None
+        if item is None or item.kind != REVIEW_KIND:
+            raise DomainValidationError("This run does not review a merge request started from the inbox")
+    bus.handle(MarkRunClean(run_id=run_id, sha=body.sha))
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

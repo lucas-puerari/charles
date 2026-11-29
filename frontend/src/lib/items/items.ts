@@ -223,7 +223,8 @@ export type Primary = Exclude<WriteAction, "set_status"> | "start_session" | "no
 /**
  * The one action of the Action column, the step that moves the item forward:
  * - a merge when it is possible (your approved MR, a green dependency update);
- * - someone else's MR: review it (a session); Approve stays in the menu, after you have read it;
+ * - someone else's MR: review it (a session); Approve stays in the menu, after you have read it, unless the
+ *   review found nothing to report on its current head (``review_clean``): then Approve;
  * - a dependency update that is not green: rebase it, ask Renovate to recreate it when it conflicts, or retry its
  *   failed pipeline, else wait (for CI, or for Renovate);
  * - your MR behind its target: rebase; otherwise a session that does the work (fix, resolve, address);
@@ -233,7 +234,7 @@ export function primaryAction(item: ItemOut): Primary {
   const { actions } = item;
   if (actions.includes("merge")) return "merge";
   if (item.kind === "review_requested") {
-    if (!isBot(item)) return "start_session";
+    if (!isBot(item)) return item.review_clean && actions.includes("approve") ? "approve" : "start_session";
     if (actions.includes("rebase")) return "rebase";
     if (actions.includes("recreate")) return "recreate";
     if (actions.includes("retry_pipeline")) return "retry_pipeline";

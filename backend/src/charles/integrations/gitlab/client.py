@@ -162,6 +162,7 @@ class GitLab:
             "renovate_rebase": renovate.checkbox(detail.get("description")),
             "source_branch": mr.get("source_branch"),
             "target_branch": mr.get("target_branch"),
+            "head_sha": detail.get("sha") or mr.get("sha"),  # a clean review counts while the head is what it read
             "labels": [str(label) for label in mr.get("labels") or []],
             "created_at": mr.get("created_at"),
         }

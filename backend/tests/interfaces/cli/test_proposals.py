@@ -75,3 +75,18 @@ def test_draft(settings, monkeypatch, capsys):
     assert cli.main(["draft", "x"]) == 2  # outside a run there is no item to put it on
     assert len(sent) == 2
     assert "draft saved" in capsys.readouterr().out
+
+
+def test_review_clean(settings, monkeypatch, capsys):
+    monkeypatch.setattr(cli, "get_settings", lambda: settings)
+    sent = []
+    monkeypatch.setattr(
+        Client, "request", lambda _self, method, path, payload=None: sent.append((method, path, payload))
+    )
+    monkeypatch.setenv(launcher.RUN_ENV, "12")
+    assert cli.main(["review-clean", "--sha", " abc123 "]) == 0
+    assert sent == [("POST", "/api/runs/12/clean", {"sha": "abc123"})]
+    assert "review marked clean" in capsys.readouterr().out
+    monkeypatch.setenv(launcher.RUN_ENV, "")
+    assert cli.main(["review-clean", "--sha", "abc123"]) == 2  # outside a run there is no review to mark
+    assert len(sent) == 1

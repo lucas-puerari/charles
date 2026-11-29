@@ -7,7 +7,10 @@ from datetime import datetime
 import pytest
 
 from charles.core.exceptions import DomainValidationError
+from charles.core.exceptions import InvalidOperationError
+from charles.core.exceptions import NotFoundError
 from charles.modules.tasks.domain.commands import FinishRun
+from charles.modules.tasks.domain.commands import MarkRunClean
 from charles.modules.tasks.domain.commands import NoteRun
 from charles.modules.tasks.domain.commands import QueueRun
 from charles.modules.tasks.domain.commands import ReconcileOrphans
@@ -21,6 +24,7 @@ from charles.modules.tasks.domain.model import RunContext
 from charles.modules.tasks.domain.model import Task
 from charles.modules.tasks.service.handlers.command_handlers import ORPHANED
 from charles.modules.tasks.service.handlers.command_handlers import finish_run
+from charles.modules.tasks.service.handlers.command_handlers import mark_run_clean
 from charles.modules.tasks.service.handlers.command_handlers import note_run
 from charles.modules.tasks.service.handlers.command_handlers import queue_run
 from charles.modules.tasks.service.handlers.command_handlers import reconcile_orphans
@@ -328,3 +332,21 @@ def test_note_run_adds_after_the_result_of_an_ended_run_only():
         "x",  # still running: its end will say what became of the worktree
     ]
     assert uow.committed == 2
+
+
+SHA = "0123456789abcdef0123456789abcdef01234567"
+
+
+def test_mark_run_clean_records_the_reviewed_head_while_the_run_works():
+    repository = InMemoryRuns(run(status="running"), run(status="done"))
+    uow = uow_of(repository)
+    mark_run_clean(MarkRunClean(run_id=1, sha=f" {SHA.upper()} "), uow)
+    assert repository.stored[1].clean_sha == SHA  # trimmed, lowercase as the hosts write it
+    assert uow.committed == 1
+    with pytest.raises(InvalidOperationError):
+        mark_run_clean(MarkRunClean(run_id=2, sha=SHA), uow)  # ended: a verdict comes before the end
+    with pytest.raises(DomainValidationError):
+        mark_run_clean(MarkRunClean(run_id=1, sha="0123abc"), uow)  # a short id could name another commit
+    with pytest.raises(NotFoundError):
+        mark_run_clean(MarkRunClean(run_id=9, sha=SHA), uow)
+    assert repository.stored[2].clean_sha is None
