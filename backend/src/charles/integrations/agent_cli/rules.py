@@ -8,7 +8,8 @@ from charles.integrations.agent_cli import launcher
 from charles.integrations.agent_cli import models
 
 # What an inbox item's prompt needs to finish its job headless: run the checks, push, write to the providers
-# (JSON bodies go in ~/.charles/runs/), and leave a choice to the user in Charles (``charles propose``). Without
+# (JSON bodies go in ~/.charles/runs/), leave a choice to the user in Charles (``charles propose``), and say a
+# review found nothing to report (``charles review-clean``: the inbox then offers Approve). Without
 # these, claude's auto-mode classifier may refuse the push or the replies, and the run ends with the fix only on
 # this machine. An agent's own rules replace them. The providers' own rules (``glab api``, ``gh api``) are added
 # for the providers turned on when the run is queued: a CLI login you did not turn on in Charles is never granted.
@@ -21,6 +22,7 @@ INBOX_RUN_TOOLS: tuple[str, ...] = (
     "Bash(npx:*)",
     "Bash(charles propose:*)",
     "Bash(charles proposal:*)",
+    "Bash(charles review-clean:*)",
     "Edit(~/.charles/runs/**)",
 )
 ALLOWED_TOOLS_MAX = 50
