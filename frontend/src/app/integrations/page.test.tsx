@@ -16,7 +16,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 const categories = [
-  { key: "code_host", label: "Code", providers: [{ kind: "gitlab", name: "GitLab", category: "code_host", enabled: true, active: false }] },
+  { key: "code_host", label: "Code", providers: [{ kind: "gitlab", name: "GitLab", cli: "glab", category: "code_host", enabled: true, active: false, cli_status: { installed: true, authenticated: false } }] },
   { key: "tasks", label: "Tasks", providers: [{ kind: "notion_tasks", name: "Notion tasks", category: "tasks", enabled: false, active: false }] },
   { key: "docs", label: "Documentation", providers: [{ kind: "notion_docs", name: "Notion docs", category: "docs", enabled: true, active: true }] },
 ];
@@ -80,12 +80,31 @@ it("opens on this machine, then the agent CLIs and each provider category, count
 it("lists what needs setup on top, each a link to its tab and card", async () => {
   mockSetup();
   wrap();
-  const summary = await screen.findByRole("alert");
-  expect(summary).toHaveTextContent("2 things need setup");
-  // Off is a choice (Codex, Notion tasks, no editor): only what is on and unmet is listed.
+  const summary = await screen.findByRole("region", { name: "Needs setup" });
+  expect(within(summary).getByLabelText(", 2 to set up")).toBeInTheDocument();
+  // Off is a choice (Codex, Notion tasks, no editor): only what is on and unmet is listed, with what is missing.
   expect(within(summary).getAllByRole("link").map((l) => [l.textContent, l.getAttribute("href")])).toEqual([
-    ["opencode", "/integrations?tab=agents&card=opencode"],
-    ["Code · GitLab", "/integrations?tab=code&card=gitlab"],
+    ["opencodeNo credentials foundFix", "/integrations?tab=agents&card=opencode"],
+    ["Code · GitLabNot logged in to glabFix", "/integrations?tab=code&card=gitlab"],
+  ]);
+});
+
+it("says what this machine still needs, in a few words each", async () => {
+  mockSetup({
+    "/api/runs/cli-status": [],
+    "/api/providers": [],
+    "/api/workspace": { folders: [], repos: [] },
+    "/api/terminal": { ...ready, installed: false, ready: false },
+    "/api/git": { ...ready, version: "git 2.1", min_version: "2.5", supported: false, ready: false },
+    "/api/editor": { selected: "zed", ready: false, editors: [{ key: "zed", name: "Zed", cli: "zed", installed: false, path: null }] },
+  });
+  wrap();
+  const summary = await screen.findByRole("region", { name: "Needs setup" });
+  expect(within(summary).getAllByRole("link").map((l) => l.textContent)).toEqual([
+    "Entry pointNo workspace folderFix",
+    "Terminaltmux not installedFix",
+    "Gitgit 2.1: update to 2.5 or laterFix",
+    "EditorZed not foundFix",
   ]);
 });
 
@@ -98,9 +117,9 @@ it("says so when everything turned on is set up", async () => {
 it("names a single thing to set up, even one on another page", async () => {
   mockSetup({ "/api/runs/cli-status": [], "/api/providers": [], "/api/profile": { name: "", language: "English" } });
   wrap();
-  const summary = await screen.findByRole("alert");
-  expect(summary).toHaveTextContent("1 thing needs setup");
-  expect(within(summary).getByRole("link", { name: "Set up Profile" })).toHaveAttribute("href", "/preferences?card=profile");
+  const summary = await screen.findByRole("region", { name: "Needs setup" });
+  expect(within(summary).getByRole("link")).toHaveTextContent("ProfileName missingFix");
+  expect(within(summary).getByRole("link")).toHaveAttribute("href", "/preferences?card=profile");
 });
 
 it("opens the tab and outlines the card a link points to", async () => {

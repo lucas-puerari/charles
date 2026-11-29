@@ -203,8 +203,10 @@ function NavList({
                               height: 16,
                               minWidth: 16,
                               px: 0.5,
-                              bgcolor: toSetUp ? "warning.main" : "text.primary",
-                              color: toSetUp ? "warning.contrastText" : "background.default",
+                              bgcolor: toSetUp ? "background.paper" : "text.primary",
+                              color: toSetUp ? "warning.main" : "background.default",
+                              border: toSetUp ? 1 : 0,
+                              borderColor: "divider",
                             },
                           }}
                         >

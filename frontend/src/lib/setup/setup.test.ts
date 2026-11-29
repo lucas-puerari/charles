@@ -1,7 +1,11 @@
 import type { ProviderOut } from "@/lib/api";
 
 import {
+  agentCliProblem,
   agentCliState,
+  editorProblem,
+  profileProblem,
+  providerProblem,
   agentName,
   editorState,
   entryPointState,
@@ -10,6 +14,7 @@ import {
   missingOf,
   profileState,
   providerState,
+  toolProblem,
   setupUrl,
   terminalState,
 } from "./setup";
@@ -68,5 +73,25 @@ describe("setup links", () => {
   it("names the agent CLIs it knows, any other by its command", () => {
     expect(agentName("claude")).toBe("Claude Code");
     expect(agentName("gemini")).toBe("gemini");
+  });
+});
+
+describe("setup problems", () => {
+  it("says in a few words what is still to do", () => {
+    const cli = { cli: "pi", enabled: true, installed: false, configured: false, path: null };
+    expect(agentCliProblem(cli)).toBe("Not installed");
+    expect(agentCliProblem({ ...cli, installed: true })).toBe("No credentials found");
+    const p = (cli_status: object, config_problem: string | null = null) =>
+      ({ cli: "glab", cli_status, config_problem }) as unknown as ProviderOut;
+    expect(providerProblem(p({ installed: false }))).toBe("glab not installed");
+    expect(providerProblem(p({ installed: true, authenticated: false }))).toBe("Not logged in to glab");
+    expect(providerProblem(p({ installed: true, authenticated: true }, "Choose the database"))).toBe("Choose the database");
+    expect(providerProblem(p({ installed: true, authenticated: true }))).toBe("Not synced yet");
+    expect(profileProblem({ name: "", language: "English" })).toBe("Name missing");
+    expect(profileProblem({ name: "Ada", language: "" })).toBe("Reply language missing");
+    const zed = { key: "zed", name: "Zed", cli: "zed", installed: false, path: null };
+    expect(editorProblem({ selected: "zed", ready: false, editors: [zed] })).toBe("Zed not found");
+    expect(editorProblem({ selected: "gone", ready: false, editors: [zed] })).toBe("The editor not found");
+    expect(toolProblem("git", { ...tool, version: null, min_version: "2.5", ready: false })).toBe("git: update to 2.5 or later");
   });
 });

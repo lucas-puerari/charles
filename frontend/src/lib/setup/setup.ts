@@ -54,6 +54,35 @@ export interface SetupItem {
   /** The tab it is under, when its page has tabs. */
   tab?: string;
   state: SetupState;
+  /** What is still to do, in a few words, while it is missing. */
+  problem?: string;
+}
+
+/** The first unmet requirement of a tool Charles runs (tmux, git), as its card words it. */
+export function toolProblem(name: string, t: TerminalStatus | GitStatus): string {
+  if (!t.installed) return `${name} not installed`;
+  return `${t.version ?? name}: update to ${t.min_version} or later`;
+}
+
+export function agentCliProblem(c: AgentCliStatus): string {
+  return c.installed ? "No credentials found" : "Not installed";
+}
+
+/** Why a provider that is on does not sync: the CLI, the login, its settings, else it has not synced yet. */
+export function providerProblem(p: ProviderOut): string {
+  const st = p.cli_status;
+  if (!st.installed) return `${p.cli} not installed`;
+  if (!st.authenticated) return `Not logged in to ${p.cli}`;
+  return p.config_problem ?? "Not synced yet";
+}
+
+export function profileProblem(p: Profile): string {
+  return p.name === "" ? "Name missing" : "Reply language missing";
+}
+
+export function editorProblem(e: EditorStatus): string {
+  const picked = e.editors.find((x) => x.key === e.selected);
+  return `${picked?.name ?? "The editor"} not found`;
 }
 
 /** The URL of a setup page opened on one tab, and on one card when given (scrolled to and outlined). */
@@ -96,22 +125,41 @@ export function useSetupItems(): { items: SetupItem[]; loaded: boolean; failed: 
   const profile = useQuery({ queryKey: ["profile"], queryFn: api.profile, ...ONCE });
 
   const items: SetupItem[] = [];
-  const system = (card: string, title: string, state: SetupState) =>
-    items.push({ card, title, page: "integrations", tab: "system", state });
-  if (workspace.data) system("entry-point", "Entry point", entryPointState(workspace.data));
-  if (terminal.data) system("terminal", "Terminal", terminalState(terminal.data));
-  if (git.data) system("git", "Git", gitState(git.data));
-  if (editor.data) system("editor", "Editor", editorState(editor.data));
+  const system = (card: string, title: string, state: SetupState, problem: () => string) =>
+    items.push({ card, title, page: "integrations", tab: "system", state, ...(state === "missing" && { problem: problem() }) });
+  if (workspace.data) system("entry-point", "Entry point", entryPointState(workspace.data), () => "No workspace folder");
+  if (terminal.data) system("terminal", "Terminal", terminalState(terminal.data), () => toolProblem("tmux", terminal.data));
+  if (git.data) system("git", "Git", gitState(git.data), () => toolProblem("git", git.data));
+  if (editor.data) system("editor", "Editor", editorState(editor.data), () => editorProblem(editor.data));
   for (const c of clis.data ?? []) {
-    items.push({ card: c.cli, title: agentName(c.cli), page: "integrations", tab: "agents", state: agentCliState(c) });
+    const state = agentCliState(c);
+    items.push({
+      card: c.cli,
+      title: agentName(c.cli),
+      page: "integrations",
+      tab: "agents",
+      state,
+      ...(state === "missing" && { problem: agentCliProblem(c) }),
+    });
   }
   for (const category of ["docs", "tasks", "code_host"] as const) {
     const found = providers.data?.find((c) => c.key === category);
     for (const p of found?.providers ?? []) {
-      items.push({ card: p.kind, title: providerTitle(p), page: "integrations", tab: PROVIDER_TAB[category], state: providerState(p) });
+      const state = providerState(p);
+      items.push({
+        card: p.kind,
+        title: providerTitle(p),
+        page: "integrations",
+        tab: PROVIDER_TAB[category],
+        state,
+        ...(state === "missing" && { problem: providerProblem(p) }),
+      });
     }
   }
-  if (profile.data) items.push({ card: "profile", title: "Profile", page: "preferences", state: profileState(profile.data) });
+  if (profile.data) {
+    const state = profileState(profile.data);
+    items.push({ card: "profile", title: "Profile", page: "preferences", state, ...(state === "missing" && { problem: profileProblem(profile.data) }) });
+  }
   const queries = [workspace, terminal, git, editor, clis, providers, profile];
   return { items, loaded: queries.every((q) => !q.isPending), failed: queries.some((q) => q.isError) };
 }

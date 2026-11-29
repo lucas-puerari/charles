@@ -36,23 +36,29 @@ export function FocusedCards({ children }: { children: ReactNode }) {
   return <FocusedCardContext.Provider value={card}>{children}</FocusedCardContext.Provider>;
 }
 
-/** An orange count of what needs setup, the same on tabs and in the menu. */
+/**
+ * A count of what needs setup: shaped like the menu's counters (a round badge with a thin border), its number in
+ * orange. The same on tabs, in the menu and in the summary.
+ */
 export function AttentionCount({ count }: { count: number }) {
   return (
     <Box
       component="span"
       aria-label={`, ${count} to set up`}
       sx={{
-        minWidth: 18,
-        height: 18,
-        px: 0.5,
-        borderRadius: 9,
-        bgcolor: "warning.main",
-        color: "warning.contrastText",
-        fontSize: 11,
-        fontWeight: 600,
-        lineHeight: "18px",
-        textAlign: "center",
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        height: 20,
+        minWidth: 20,
+        px: 0.75,
+        borderRadius: 10,
+        border: 1,
+        borderColor: "divider",
+        color: "warning.main",
+        fontSize: "0.75rem",
+        fontWeight: 500,
+        lineHeight: 1,
         fontVariantNumeric: "tabular-nums",
       }}
     >
