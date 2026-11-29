@@ -38,7 +38,7 @@ describe("Shell", () => {
     const groups = within(main).getAllByRole("list").filter((l) => l.getAttribute("aria-label"));
     expect(groups.map((g) => [g.getAttribute("aria-label"), within(g).getAllByRole("link").map((l) => l.textContent)])).toEqual([
       ["Work", ["Home", "Sessions", "Projects", "Analytics"]],
-      ["Automation", ["Agents", "Prompts", "Schedules"]],
+      ["Automation", ["Prompts", "Agents", "Schedules"]],
       ["Setup", ["Integrations", "Preferences"]],
     ]);
     // Each section shows its title, and nothing draws a line between them.

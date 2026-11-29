@@ -57,8 +57,8 @@ const NAV_GROUPS = [
   {
     label: "Automation",
     items: [
-      { href: "/agents", label: "Agents", icon: SmartToyOutlined },
       { href: "/prompts", label: "Prompts", icon: NotesOutlined },
+      { href: "/agents", label: "Agents", icon: SmartToyOutlined },
       { href: "/schedule", label: "Schedules", icon: ScheduleOutlined },
     ],
   },
