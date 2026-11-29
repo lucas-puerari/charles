@@ -177,6 +177,9 @@ export function AnalyticsDashboard({
           <Box sx={GRID}>
             <Panel title="By project">
               <BarList label="Cost by project" bars={costBars(data.by_project, projectName)} />
+              <Typography variant="caption" color="text.secondary">
+                Main checkouts only: a worktree&apos;s cost counts for its main checkout.
+              </Typography>
             </Panel>
             <Panel title="By model">
               <BarList label="Cost by model" bars={costBars(data.by_model, modelName)} />

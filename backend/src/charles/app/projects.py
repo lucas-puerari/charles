@@ -98,6 +98,20 @@ def _ordered(projects: list[Project]) -> list[Project]:
     return sorted(projects, key=lambda p: (-latest[_group(p)], _group(p), p.kind == "worktree", p.path))
 
 
+def main_project_of(path: str) -> str | None:
+    """The main checkout whose cost ``path`` counts for, as Analytics' cost per project.
+
+    A main checkout is its own; a worktree counts for its main checkout. Anything else (a folder that is no
+    checkout, a workspace folder, a worktree whose main is unknown, a folder gone) counts for none: ``None``.
+    """
+    repo = read_repo(Path(path))
+    if repo is None:
+        return None
+    if not repo.worktree:
+        return _same(path)
+    return _same(repo.main) if repo.main else None
+
+
 def list_projects(database: Database, days: int) -> list[Project]:
     """Every repository of the workspace, sessions or not, and every other folder sessions worked in."""
     with database.session() as session:

@@ -10,8 +10,12 @@ from charles.app.bootstrap import bootstrap
 from charles.database.orm.tables.session import agent_session_table
 from charles.database.orm.tables.task import task_table
 from charles.interfaces.rest.insights.routes.insights import period_start
+from charles.modules.sessions.domain.model import SessionUsageDaily
+from charles.modules.sessions.domain.model import Usage
 from charles.modules.sessions.service.ingest import claude_code
 from tests.conftest import add_session
+from tests.utils.repos import make_repo
+from tests.utils.repos import make_worktree
 from tests.utils.transcripts import assistant
 from tests.utils.transcripts import prompt
 from tests.utils.transcripts import write_lines
@@ -41,7 +45,7 @@ class TestInsights:
         assert data["totals"]["sessions"] == 2
         assert data["totals"]["cache_read"] == 400
         assert data["by_cli"][0]["key"] == "claude"
-        assert data["by_project"][0]["key"] == "/work/proj"
+        assert data["by_project"] == []  # /work/proj is no checkout on disk: no main project to count for
         assert data["by_model"][0]["sessions"] == 2
         assert data["previous"]["requests"] == 0
         assert data["runs"]["runs"] == 0
@@ -49,6 +53,28 @@ class TestInsights:
         assert data["decisions"]["open"] == 0
         assert data["top_sessions"][0]["share"] == 0.75
         assert len(data["daily"]) == 1
+
+
+def test_cost_by_project_counts_main_checkouts_only(client, database, tmp_path):
+    app = make_repo(tmp_path / "app")
+    feat = make_worktree(app, tmp_path / "app-feat")
+    notes = tmp_path / "notes"
+    notes.mkdir()
+    booked = {
+        str(app): 1.0,
+        f"{app}/.charles/worktrees/run-3": 2.0,  # a run's worktree: its repo's
+        str(feat): 4.0,  # a worktree: its main checkout's
+        str(notes): 8.0,  # no checkout: left out
+        str(tmp_path / "gone"): 16.0,  # gone: left out
+    }
+    today = date.today()  # ruff: ignore[call-date-today] - usage per local day
+    with database.session() as session:
+        for i, (path, cost) in enumerate(booked.items()):
+            sid = add_session(database, external_id=f"s{i}", project_dir=path)
+            session.add(SessionUsageDaily(session_id=sid, day=today, usage=Usage(requests=1, cost=cost)))
+    data = client.get("/api/insights?days=7").json()
+    assert [(r["key"], r["sessions"], r["cost"]) for r in data["by_project"]] == [(str(app.resolve()), 3, 7.0)]
+    assert data["totals"]["cost"] == 31.0  # the totals still count every session
 
 
 def test_period_starts_at_local_midnight():

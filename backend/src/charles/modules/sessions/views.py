@@ -384,12 +384,18 @@ def _repo_of(project_dir: str | None) -> str:
     return project_dir.split(WORKTREES_MARK, 1)[0] if project_dir else UNKNOWN_PROJECT
 
 
-def _merged(rows: Sequence[Any], key: Callable[[Any], str], top: int | None = TOP) -> list[UsageTotals]:
-    """Rows summed per ``key`` (sessions are distinct per row, so they add up), most expensive first, the ``top``."""
+def _merged(rows: Sequence[Any], key: Callable[[Any], str | None], top: int | None = TOP) -> list[UsageTotals]:
+    """Rows summed per ``key`` (sessions are distinct per row, so they add up), most expensive first, the ``top``.
+
+    A row whose ``key`` is ``None`` is left out.
+    """
     merged: dict[str, dict[str, Any]] = {}
     for r in rows:
+        group = key(r)
+        if group is None:
+            continue
         counts = _counts(r)
-        into = merged.setdefault(key(r), dict.fromkeys(counts, 0))
+        into = merged.setdefault(group, dict.fromkeys(counts, 0))
         for field, value in counts.items():
             into[field] += value
     ranked = sorted(merged.items(), key=lambda kv: (-kv[1]["cost"], -kv[1]["requests"], kv[0]))
@@ -402,10 +408,17 @@ def _usage_since(since: date) -> Select[Any]:
     return base.where(_VISIBLE, D.day >= since)
 
 
-def _by_repo(session: Session, usage: Select[Any], top: int | None = TOP) -> list[UsageTotals]:
-    """``usage`` per repository (a run's worktree counts as its repo): the per-project figures of insights."""
+def _by_repo(
+    session: Session, usage: Select[Any], top: int | None = TOP, project_of: Callable[[str], str | None] | None = None
+) -> list[UsageTotals]:
+    """``usage`` per repository (a run's worktree counts as its repo): the per-project figures of insights.
+
+    ``project_of`` maps a repository to the project it counts for, ``None`` to leave it out.
+    """
     rows = session.execute(usage.add_columns(S.project_dir).group_by(S.project_dir)).all()
-    return _merged(rows, lambda r: _repo_of(r.project_dir), top)
+    if project_of is None:
+        return _merged(rows, lambda r: _repo_of(r.project_dir), top)
+    return _merged(rows, lambda r: project_of(_repo_of(r.project_dir)) if r.project_dir else None, top)
 
 
 @dataclass(frozen=True)
@@ -456,8 +469,12 @@ def repo_activity(session: Session, days: int) -> list[RepoActivity]:
     return [RepoActivity(path=k, **v, cost=cost.get(k, 0.0)) for k, v in sorted(merged.items())]
 
 
-def insights(session: Session, days: int) -> InsightsReport:
-    """Usage over the last ``days`` days (local dates, today included), and the ``days`` before for comparison."""
+def insights(session: Session, days: int, project_of: Callable[[str], str | None] | None = None) -> InsightsReport:
+    """Usage over the last ``days`` days (local dates, today included), and the ``days`` before for comparison.
+
+    ``project_of`` maps a session's repository to the project its cost counts for, ``None`` to leave it out of the
+    per-project figures; by default each repository is its own project.
+    """
     since = date.today() - timedelta(days=days - 1)  # ruff: ignore[call-date-today]
     daily_table = session_usage_daily_table
     joined = _usage_since(since)
@@ -493,7 +510,7 @@ def insights(session: Session, days: int) -> InsightsReport:
         previous=_totals("previous", previous),
         online=online,
         daily=[DayTotals(key=r.day.isoformat(), day=r.day, **_counts(r)) for r in daily],
-        by_project=_by_repo(session, joined),
+        by_project=_by_repo(session, joined, project_of=project_of),
         by_cli=_merged(by_cli, lambda r: r.cli),
         by_model=_merged(by_model, lambda r: r.model or UNKNOWN_MODEL),
         top_sessions=[

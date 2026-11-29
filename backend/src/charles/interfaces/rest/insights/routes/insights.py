@@ -16,6 +16,7 @@ from fastapi import Query
 
 from charles.app.dependencies import DatabaseDep
 from charles.app.dependencies import SettingsDep
+from charles.app.projects import main_project_of
 from charles.app.runs import enabled_clis
 from charles.interfaces.rest.insights.schemas.insights import Insights
 from charles.interfaces.rest.insights.schemas.insights import TrajectoriesOut
@@ -40,7 +41,8 @@ def insights(database: DatabaseDep, days: Annotated[int, Query(ge=1, le=366)] = 
     """Overview of the last ``days`` days (local dates, today included)."""
     since = period_start(days, date.today())  # ruff: ignore[call-date-today] - local days, as the usage per day
     with database.session() as session:
-        report = views.insights(session, days)
+        # Per project: main checkouts only, a worktree's cost counting for its main checkout.
+        report = views.insights(session, days, project_of=main_project_of)
         return Insights.model_validate(
             {
                 **report.__dict__,
