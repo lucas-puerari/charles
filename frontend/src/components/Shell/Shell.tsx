@@ -314,6 +314,9 @@ export function PageActions({ children }: { children: ReactNode }) {
   return slot ? createPortal(children, slot) : null;
 }
 
+/** Height of the title row: the tallest control a page puts there (a small toggle group, the menu button). */
+const TITLE_ROW_HEIGHT = 40;
+
 /** The page title, its status and actions, then the page. Holds the actions slot so filling it re-renders only this. */
 function TitledPage({ title, status, onOpenMenu, children }: { title: string; status: ReactNode; onOpenMenu: () => void; children: ReactNode }) {
   const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
@@ -321,7 +324,8 @@ function TitledPage({ title, status, onOpenMenu, children }: { title: string; st
     <Box>
       {/* The page title sits in the page itself, with no bar around it. */}
       {/* Flex gap, not margins: the menu button is hidden on desktop and must not push the title right. */}
-      <Stack direction="row" alignItems="center" spacing={1} useFlexGap sx={{ mb: 3 }}>
+      {/* A fixed height (the menu button's, 40px): a page's actions never make the row taller, so every page starts at the same line. */}
+      <Stack direction="row" alignItems="center" spacing={1} useFlexGap sx={{ mb: 3, minHeight: TITLE_ROW_HEIGHT }}>
         <IconButton edge="start" aria-label="Open menu" onClick={onOpenMenu} sx={{ display: { md: "none" } }}>
           <MenuIcon />
         </IconButton>
