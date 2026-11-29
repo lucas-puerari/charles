@@ -566,7 +566,7 @@ describe("InboxList proposals", () => {
     fireEvent.click(other.getByRole("button", { name: "Send" }));
     expect(await screen.findByText("Not waiting for an answer")).toBeInTheDocument();
   });
-  it("opens an item's details on its tab when asked from outside (Your call)", async () => {
+  it("opens an item's details on its tab when asked from outside (Needs you)", async () => {
     mockProposals([]);
     const task = item({ id: 70, source: "notion_tasks", kind: "notion_task", title: "Write the plan", payload: { ref: "page-1" } });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

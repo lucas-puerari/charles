@@ -227,7 +227,7 @@ describe("InboxDetail", () => {
     renderDetail(checksItem(), { proposals: [proposal()] });
     const call = within(panel().getByRole("region", { name: "Proposal: Rollout of the new shape" }));
     expect(call.getByRole("radio", { name: /Hard cutover/ })).toBeInTheDocument();
-    expect(panel().getByText("Your call")).toBeInTheDocument();
+    expect(panel().getByText("Needs you")).toBeInTheDocument();
   });
 
   it("closes", async () => {

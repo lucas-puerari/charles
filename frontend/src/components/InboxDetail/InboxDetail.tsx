@@ -177,7 +177,7 @@ export function InboxDetail({
       }
     >
       {proposals.length > 0 && (
-        <CardSection title="Your call">
+        <CardSection title="Needs you">
           {proposals.map((p) => (
             <ProposalChat key={p.id} proposal={p} />
           ))}

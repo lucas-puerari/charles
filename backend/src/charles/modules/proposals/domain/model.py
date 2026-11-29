@@ -280,7 +280,7 @@ class Proposal(BaseAggregateRoot):
     @property
     def answer_title(self) -> str:
         """The title of the run that acts on the answer."""
-        return f"Your call: {self.title}" if self.kind == RUN else f"Your call: {self.ref} {self.title}"
+        return f"Answered: {self.title}" if self.kind == RUN else f"Answered: {self.ref} {self.title}"
 
     # ----------------------------------------------------------------- writes
 

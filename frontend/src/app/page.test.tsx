@@ -20,7 +20,7 @@ vi.mock("@/components/SessionStrip", () => ({
 }));
 vi.mock("@/components/YourCall", () => ({
   YourCall: (props: { proposals: ProposalOut[]; sessions: SessionOut[]; items: ItemOut[]; onOpenItem: (item: ItemOut) => void }) => (
-    <section aria-label="Your call">
+    <section aria-label="Needs you">
       <p>{`${props.proposals.length} proposals, ${props.sessions.length} sessions, items ${props.items.map((i) => i.id).join(" ")}`}</p>
       {props.items.map((item) => (
         <button key={item.id} type="button" onClick={() => props.onOpenItem(item)}>{`Open ${item.id}`}</button>
@@ -97,8 +97,8 @@ describe("Home page", () => {
     await settled();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByRole("region", { name: "Session strip" })).toBeNull();
-    // Your call still renders, with nothing to decide.
-    expect(screen.getByRole("region", { name: "Your call" })).toHaveTextContent("0 proposals, 0 sessions, items");
+    // Needs you still renders, with nothing to decide.
+    expect(screen.getByRole("region", { name: "Needs you" })).toHaveTextContent("0 proposals, 0 sessions, items");
   });
 
   it("asks to turn on a provider when none is active, linking to Integrations", async () => {
@@ -114,16 +114,16 @@ describe("Home page", () => {
     await settled();
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(screen.queryByRole("region", { name: "Work" })).toBeNull();
-    expect(screen.queryByRole("region", { name: "Your call" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Needs you" })).toBeNull();
   });
 
   it("treats failed proposals as none while still showing the inbox", async () => {
     const { settled } = renderHome({ inbox: { ...EMPTY, items: [checksItem()] }, proposals: failed("Down") });
     await settled();
-    expect(screen.getByRole("region", { name: "Your call" })).toHaveTextContent("0 proposals, 0 sessions, items 7");
+    expect(screen.getByRole("region", { name: "Needs you" })).toHaveTextContent("0 proposals, 0 sessions, items 7");
   });
 
-  it("hands waiting sessions, decisions and work to their sections, and opens an item from Your call", async () => {
+  it("hands waiting sessions, decisions and work to their sections, and opens an item from Needs you", async () => {
     const open = checksItem({ id: 7 });
     const snoozed = checksItem({ id: 8, title: "Later" });
     const { settled } = renderHome({
@@ -132,7 +132,7 @@ describe("Home page", () => {
     });
     await settled();
     expect(screen.getByRole("region", { name: "Session strip" })).toHaveTextContent("Fix login, Docs");
-    expect(screen.getByRole("region", { name: "Your call" })).toHaveTextContent("1 proposals, 2 sessions, items 7 8");
+    expect(screen.getByRole("region", { name: "Needs you" })).toHaveTextContent("1 proposals, 2 sessions, items 7 8");
     const work = screen.getByRole("region", { name: "Work" });
     expect(within(work).getByRole("heading", { name: "Work" }).nextSibling).toHaveTextContent("1");
     expect(within(work).getByRole("list")).toHaveTextContent("open 7; snoozed 8; focus none");

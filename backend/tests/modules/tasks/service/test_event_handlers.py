@@ -24,7 +24,7 @@ def test_an_answer_run_that_cannot_be_queued_fails_and_goes_back_to_the_proposal
     bootstrap(database).handle(
         ProposalAnswered(
             proposal_id=pid,
-            title="Your call: t",
+            title="Answered: t",
             prompt="do it",
             project_dir=str(tmp_path),
             cli="claude",

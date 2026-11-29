@@ -23,7 +23,7 @@ export default function HomePage() {
   const prompts = useQuery({ queryKey: ["prompts"], queryFn: api.prompts });
   const proposals = useQuery({ queryKey: ["proposals"], queryFn: api.proposals });
   const [draft, setDraft] = useState<{ run: RunIn; item: ItemOut } | null>(null);
-  // "Your call" opens an item's details in the work list.
+  // "Needs you" opens an item's details in the work list.
   const [focus, setFocus] = useState<{ id: number } | null>(null);
   const startSession = (item: ItemOut) => setDraft({ run: runFromItem(item, ws.data?.repos ?? [], prompts.data ?? []), item });
 

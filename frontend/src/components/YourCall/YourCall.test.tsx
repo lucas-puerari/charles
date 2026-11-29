@@ -111,7 +111,7 @@ describe("YourCall", () => {
   it("shows nothing when no decision waits", () => {
     mockApi();
     renderCall({ sessions: [session({ status: "running" })] });
-    expect(screen.queryByRole("region", { name: "Your call" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Needs you" })).toBeNull();
   });
 
   it("gathers every decision across sources, with references, waiting for you first", () => {
@@ -126,7 +126,7 @@ describe("YourCall", () => {
         proposal({ id: 11, title: "On a listed MR", created_at: "2026-11-17T07:30:00Z" }),
       ],
     });
-    const section = within(screen.getByRole("region", { name: "Your call" }));
+    const section = within(screen.getByRole("region", { name: "Needs you" }));
     expect(section.getByText("4 waiting for you")).toBeInTheDocument();
     // Oldest first, across sources. One you answered left: an agent is on it. A running session is no decision.
     expect(section.getAllByRole("group").map((g) => g.getAttribute("aria-label"))).toEqual([

@@ -185,7 +185,7 @@ class TestRunnerSafety:
                 task = db.get(Task, run_id)
                 assert task.status == "failed"
                 assert f"pid {alive.pid}" in task.result
-                assert "mark the proposal resolved in Your call" in task.result
+                assert "mark the proposal resolved in Needs you" in task.result
             assert workdir.is_dir()
         finally:
             alive.kill()

@@ -220,7 +220,7 @@ class TestRunProposals:
         assert other != pid
         with database.session() as db:
             run = db.get(Task, answer(database, pid, text="markdown", option=0))
-            assert run.title == "Your call: which format?"  # the latest wording
+            assert run.title == "Answered: which format?"  # the latest wording
             assert run.source_item_id == item_id  # the task's row shows the session while it works
             assert "Lucas answered your proposal" in run.prompt
             assert "in Italian" in run.prompt

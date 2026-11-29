@@ -101,7 +101,7 @@ function YourCallDetail({ proposal, item, onOpenItem, onClose }: { proposal: Pro
       closeLabel="Close details"
       onClose={onClose}
       icon={<SourceIcon proposal={proposal} />}
-      overline="Your call"
+      overline="Needs you"
       title={proposal.title}
       chips={<References proposal={proposal} item={item} onOpenItem={onOpenItem} />}
     >
@@ -187,7 +187,7 @@ export function YourCall({
 
   return (
     <Section
-      title="Your call"
+      title="Needs you"
       count={calls.length}
       note={
         <Typography variant="caption" color="warning.main">

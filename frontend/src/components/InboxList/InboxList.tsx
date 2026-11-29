@@ -120,7 +120,7 @@ export function InboxList({
   items: ItemOut[];
   snoozed: ItemOut[];
   onStartSession: (item: ItemOut) => void;
-  /** Open this item's details, on its tab (from elsewhere on the page: "Your call"); a new object each time. */
+  /** Open this item's details, on its tab (from elsewhere on the page: "Needs you"); a new object each time. */
   focus?: { id: number } | null;
 }) {
   const queryClient = useQueryClient();
@@ -139,7 +139,7 @@ export function InboxList({
   /** The ids of every item behind the given rows. */
   const expand = (ids: number[]) => [...new Set(ids.flatMap((id) => members.get(id)?.map((m) => m.id) ?? [id]))];
   const all = [...open.leads, ...later.leads];
-  // Decisions agents left on an item: its row says Decide, its details hold the chat (all of them: "Your call").
+  // Decisions agents left on an item: its row says Decide, its details hold the chat (all of them: "Needs you").
   const proposalQuery = useQuery({ queryKey: ["proposals"], queryFn: api.proposals });
   const proposals = Array.isArray(proposalQuery.data) ? proposalQuery.data : [];
   const proposalsOf = (item: ItemOut) => proposals.filter((p) => p.ref === refOf(item));

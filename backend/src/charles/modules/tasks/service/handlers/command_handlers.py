@@ -34,7 +34,7 @@ ORPHANED = "Charles restarted while the session was running"
 # Nothing hands that proposal back by itself (nobody follows the pid anymore): the user closes it.
 KEPT_PROPOSAL = (
     ". Its proposal stays with that process, so no answer resumes the session next to it: once the process is done,"
-    " mark the proposal resolved in Your call."
+    " mark the proposal resolved in Needs you."
 )
 
 

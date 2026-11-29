@@ -279,7 +279,7 @@ def test_reconcile_orphans_fails_the_runs_left_running_and_cleans_up_after_them(
             (
                 f"{ORPHANED}; its process (pid 8) is still running, no longer followed. Its proposal stays with that "
                 "process, so no answer resumes the session next to it: once the process is done, mark the proposal "
-                "resolved in Your call."
+                "resolved in Needs you."
             ),
             None,
         ),
