@@ -1,7 +1,9 @@
 "use client";
 
+import InfoOutlined from "@mui/icons-material/InfoOutlined";
 import Box from "@mui/material/Box";
 import Stack from "@mui/material/Stack";
+import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import type { ReactNode } from "react";
 
@@ -29,12 +31,23 @@ const RUN_SERIES = [
 
 const GRID = { display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", md: "repeat(3, minmax(0, 1fr))" } } as const;
 
-function Panel({ title, children }: { title: string; children: ReactNode }) {
+/** A panel of a section. ``info``: how to read it, behind an icon next to the title (on hover or focus). */
+function Panel({ title, info, children }: { title: string; info?: string; children: ReactNode }) {
   return (
     <Box sx={{ minWidth: 0 }}>
-      <Typography variant="overline" component="h3" color="text.secondary">
-        {title}
-      </Typography>
+      <Stack direction="row" spacing={0.5} alignItems="center">
+        <Typography variant="overline" component="h3" color="text.secondary">
+          {title}
+        </Typography>
+        {info && (
+          // Focusable, so the keyboard reaches the tooltip too; it names the icon for screen readers.
+          <Tooltip title={info}>
+            <Box component="span" tabIndex={0} sx={{ display: "inline-flex", color: "text.secondary" }}>
+              <InfoOutlined sx={{ fontSize: 16 }} />
+            </Box>
+          </Tooltip>
+        )}
+      </Stack>
       {children}
     </Box>
   );
@@ -163,23 +176,20 @@ export function AnalyticsDashboard({
 
       <Section title="Usage">
         <Stack spacing={3}>
-          <Panel title="Cost per day">
+          <Panel
+            title="Cost per day"
+            info="Cost is booked on the day Charles reads or prices it: sessions priced after the fact land on that day."
+          >
             <ColumnChart
               label="Cost per day"
               series={[{ key: "cost", label: "Cost", color: INK }]}
               data={days.map(({ day, row }) => ({ key: day, label: formatDay(day), values: [row?.cost ?? 0] }))}
               format={formatMoney}
             />
-            <Typography variant="caption" color="text.secondary">
-              Cost is booked on the day Charles reads or prices it: sessions priced after the fact land on that day.
-            </Typography>
           </Panel>
           <Box sx={GRID}>
-            <Panel title="By project">
+            <Panel title="By project" info="Main checkouts only: a worktree's cost counts for its main checkout.">
               <BarList label="Cost by project" bars={costBars(data.by_project, projectName)} />
-              <Typography variant="caption" color="text.secondary">
-                Main checkouts only: a worktree&apos;s cost counts for its main checkout.
-              </Typography>
             </Panel>
             <Panel title="By model">
               <BarList label="Cost by model" bars={costBars(data.by_model, modelName)} />

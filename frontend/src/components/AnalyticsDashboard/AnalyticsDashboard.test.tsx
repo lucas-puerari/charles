@@ -37,7 +37,7 @@ describe("AnalyticsDashboard", () => {
     expect(columns).toHaveLength(7);
     expect(columns.at(-1)).toHaveAttribute("aria-label", "Nov 27: Cost $12.50");
     expect(columns[0]).toHaveAttribute("aria-label", "Nov 21: Cost $0");
-    expect(screen.getByText(/Cost is booked on the day Charles reads or prices it/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Cost is booked on the day Charles reads or prices it/)).toHaveAttribute("tabindex", "0");
     const runs = within(screen.getByRole("list", { name: "Runs per day, per column" })).getAllByRole("listitem");
     expect(runs.at(-2)).toHaveAttribute("aria-label", "Nov 26: Succeeded 8, Failed 1");
     expect(runs.at(-1)).toHaveAttribute("aria-label", "Nov 27: Succeeded 0, Failed 0");
@@ -47,6 +47,7 @@ describe("AnalyticsDashboard", () => {
     show();
     const items = (name: string) => within(screen.getByRole("list", { name })).getAllByRole("listitem").map((i) => i.textContent);
     expect(items("Cost by project")).toEqual(["charles$10.00", "nova$2.50"]);
+    expect(screen.getByLabelText("Main checkouts only: a worktree's cost counts for its main checkout.")).toHaveAttribute("tabindex", "0");
     expect(items("Cost by model")).toEqual(["Opus 5.5$12.50"]);
     expect(items("Cost by CLI")).toEqual(["claude$12.50"]);
   });
