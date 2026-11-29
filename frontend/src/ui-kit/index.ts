@@ -13,6 +13,7 @@ export * from "./FactList";
 export * from "./FilterSelect";
 export * from "./FormDialog";
 export * from "./FormPanel";
+export * from "./InfoTip";
 export * from "./InitialsAvatar";
 export * from "./LinkChip";
 export * from "./MarkdownView";

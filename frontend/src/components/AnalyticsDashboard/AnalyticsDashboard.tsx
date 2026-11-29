@@ -1,13 +1,11 @@
 "use client";
 
-import InfoOutlined from "@mui/icons-material/InfoOutlined";
 import Box from "@mui/material/Box";
 import Stack from "@mui/material/Stack";
-import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import type { ReactNode } from "react";
 
-import { BarList, ColumnChart, DataTable, Section, StatTile, type Column } from "@/ui-kit";
+import { BarList, ColumnChart, DataTable, InfoTip, Section, StatTile, type Column } from "@/ui-kit";
 import type { FailedRunOut, InsightsOut, KindFlowOut, PromptVersionRunsOut, RunGroupOut, TopSessionOut, UsageRow } from "@/lib/api";
 import { formatCompact, formatCost, formatFull, formatShare, modelName, relativeTime, sessionName, shortPath } from "@/lib/format";
 import {
@@ -39,14 +37,7 @@ function Panel({ title, info, children }: { title: string; info?: string; childr
         <Typography variant="overline" component="h3" color="text.secondary">
           {title}
         </Typography>
-        {info && (
-          // Focusable, so the keyboard reaches the tooltip too; it names the icon for screen readers.
-          <Tooltip title={info}>
-            <Box component="span" tabIndex={0} sx={{ display: "inline-flex", color: "text.secondary" }}>
-              <InfoOutlined sx={{ fontSize: 16 }} />
-            </Box>
-          </Tooltip>
-        )}
+        {info && <InfoTip text={info} />}
       </Stack>
       {children}
     </Box>
@@ -149,7 +140,7 @@ export function AnalyticsDashboard({
   return (
     <Stack spacing={4}>
       <Box sx={{ display: "grid", gap: 1, gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))" }}>
-        <StatTile label="Cost" value={formatMoney(totals.cost)} delta={vs(formatDelta(totals.cost, previous.cost))} hint="At API list prices" />
+        <StatTile label="Cost" value={formatMoney(totals.cost)} delta={vs(formatDelta(totals.cost, previous.cost))} info="At API list prices" />
         <StatTile
           label="Tokens"
           value={formatCompact(tokens(totals))}

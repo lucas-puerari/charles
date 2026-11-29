@@ -16,7 +16,8 @@ const tile = (name: string) => screen.getByRole("group", { name }).textContent;
 describe("AnalyticsDashboard", () => {
   it("leads with the period's headline numbers", () => {
     show();
-    expect(tile("Cost")).toBe("Cost$12.50+25% vs previous 7 daysAt API list prices");
+    expect(tile("Cost")).toBe("Cost$12.50+25% vs previous 7 days");
+    expect(within(screen.getByRole("group", { name: "Cost" })).getByLabelText("At API list prices")).toBeInTheDocument();
     expect(tile("Tokens")).toBe("Tokens3K0% vs previous 7 days80% of input from cache");
     expect(tile("Runs")).toBe("Runs1089% succeeded, 6 scheduled");
     expect(tile("Median run")).toBe("Median run2mWaited 2s to start");
@@ -27,7 +28,7 @@ describe("AnalyticsDashboard", () => {
   it("compares with an empty previous period only when this one has something", () => {
     const data = insights();
     show({ ...data, previous: { ...data.previous, cost: 0, tokens_in: 0, tokens_out: 0 }, totals: { ...data.totals, cost: 0 } });
-    expect(tile("Cost")).toBe("Cost$0At API list prices");
+    expect(tile("Cost")).toBe("Cost$0");
     expect(tile("Tokens")).toBe("Tokens3KNone in the previous 7 days80% of input from cache");
   });
 
