@@ -87,7 +87,7 @@ describe("InboxList sections", () => {
     expect(screen.getAllByText("In progress", { exact: false }).length).toBeGreaterThan(0);
     // each tab has its own columns, under the same frame: title, what it is about, its state, then the action
     const headers = () => screen.getAllByRole("columnheader").map((h) => h.textContent).filter(Boolean);
-    expect(headers()).toEqual(["Task", "Priority", "Epic", "Estimate", "Status"]);
+    expect(headers()).toEqual(["Task", "Priority", "Epic", "Estimate", "Depends on", "Status"]);
     fireEvent.click(screen.getByRole("tab", { name: /Mentions/ }));
     expect(headers()).toEqual(["Comment", "Where", "Thread", "Why you"]);
 

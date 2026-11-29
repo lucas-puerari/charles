@@ -112,7 +112,7 @@ describe("InboxDetail", () => {
       title: "Write the docs",
       url: null,
       project: "Ops",
-      payload: { task_id: "OPS-1", status: "In progress", estimate_h: 3, blocked: true, sprint_active: true, priority: "High", epic: "Docs", due: "2026-12-01" },
+      payload: { task_id: "OPS-1", status: "In progress", estimate_h: 3, depends_on: [{ task_id: "OPS-0", title: "Design API", url: "https://notion.so/d" }], sprint_active: true, priority: "High", epic: "Docs", due: "2026-12-01" },
     });
     const mr = checksItem({ id: 20, title: "feat: docs (OPS-1)", url: "https://gl/mr/3" });
     renderDetail(task, { linked: [mr] });
@@ -122,7 +122,7 @@ describe("InboxDetail", () => {
     expect(panel().queryByRole("button", { name: "Copy link" })).toBeNull();
     expect(facts()).toMatchObject({
       Estimate: "3 h",
-      Blocked: "A task it depends on is not done yet",
+      "Depends on": "OPS-0",
       Sprint: "Current sprint",
       Task: "OPS-1",
       Priority: "High",

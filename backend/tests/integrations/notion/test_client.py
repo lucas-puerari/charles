@@ -199,6 +199,37 @@ class TestNotionComments:
         ).fetch()
         assert [(f.kind, f.ref) for f in found] == [("notion_task", "a"), ("notion_comment", "d1")]
 
+    def test_tasks_list_the_open_tasks_they_depend_on(self, monkeypatch):
+        def task(pid, title, status, deps=()):
+            out = page(pid, title, status)
+            out["properties"]["Blocked by"] = {"type": "relation", "relation": [{"id": d} for d in deps]}
+            out["properties"]["ID"] = {"type": "unique_id", "unique_id": {"number": len(pid), "prefix": "T"}}
+            return out
+
+        others = {"open": task("open", "Design API", "Doing"), "closed": task("closed", "Old spike", "Done")}
+        reads = []
+
+        def fake(argv, stdin=None):
+            if argv[2] == "/v1/comments":
+                return {"results": [], "has_more": False}
+            if argv[2].startswith("/v1/pages/"):
+                pid = argv[2].rsplit("/", 1)[1]
+                reads.append(pid)
+                if pid == "gone":
+                    raise ProviderError("ntn: 404 object_not_found")
+                return others[pid]
+            results = [task("a", "Build UI", "Doing", ["open", "closed", "gone"]), task("b", "Ship", "Doing", ["open"])]
+            return {"results": results, "has_more": False}
+
+        monkeypatch.setattr(cli, "run_json", fake)
+        a, b = Notion({"source_id": "ds", "statuses": ["Doing"]}).fetch()
+        design = {"task_id": "T-4", "title": "Design API", "url": "https://notion.so/open", "done": False}
+        unreadable = {"task_id": None, "title": notion.UNREADABLE, "url": None, "done": False}
+        assert a.payload["depends_on"] == [design, unreadable]  # a closed one no longer holds it back
+        assert b.payload["depends_on"] == [design]
+        assert "blocked_by_ids" not in a.payload
+        assert reads == ["open", "closed", "gone"]  # each read once per sync
+
     def test_docs_walks_sub_pages(self, monkeypatch):
         children = {
             "/v1/blocks/root/children": [
@@ -268,15 +299,8 @@ class TestNotionComments:
             "Due": {"type": "date", "date": {"start": "2026-12-01", "end": None}},
             "Created": {"type": "date", "date": {"start": "2026-01-01"}},
             "Estimation (h)": {"type": "formula", "formula": {"type": "number", "number": 2.25}},
-            "Blocked by statuses": {
-                "type": "rollup",
-                "rollup": {
-                    "array": [
-                        {"type": "status", "status": {"name": "Done"}},
-                        {"type": "status", "status": {"name": "Not started"}},
-                    ]
-                },
-            },
+            "Blocked by statuses": {"type": "rollup", "rollup": {"array": []}},  # a rollup says nothing on its own
+            "Blocked by": {"type": "relation", "relation": [{"id": "dep1"}, {}, {"id": "dep2"}]},
             "Sprint status": {
                 "type": "rollup",
                 "rollup": {"array": [{"type": "status", "status": {"name": "Active"}}]},
@@ -287,7 +311,7 @@ class TestNotionComments:
             "priority": "High",
             "due": "2026-12-01",
             "estimate_h": 2.2,
-            "blocked": True,
+            "blocked_by_ids": ["dep1", "dep2"],
             "sprint_active": True,
         }
         bare = {
@@ -297,12 +321,9 @@ class TestNotionComments:
         assert task_details({"properties": bare}) == {"task_id": "3"}
         done = {
             "Estimate": {"type": "number", "number": 0},
-            "Blocked by": {
-                "type": "rollup",
-                "rollup": {"array": [{"type": "status", "status": {"name": "Done"}}, {"type": "x"}]},
-            },
-            "Sprint": {"type": "rollup", "rollup": {}},
+            "Blocked by": {"type": "relation", "relation": []},
+            "Sprint": {"type": "rollup", "rollup": {"array": [{"type": "x"}]}},
         }
-        assert task_details({"properties": done}) == {"blocked": False, "sprint_active": False}
+        assert task_details({"properties": done}) == {"sprint_active": False}
         assert task_details({}) == {}
         assert task_details({"properties": {"Id": {"type": "unique_id", "unique_id": {"number": None}}}}) == {}

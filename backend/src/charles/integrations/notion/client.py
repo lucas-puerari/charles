@@ -50,8 +50,8 @@ def task_details(page: dict[str, Any]) -> dict[str, Any]:
 
     Found by type and name, so any task database works: the first ``unique_id`` property is the ID, select
     properties named Priority and Epic, the first date property with "due" in its name, a number or formula
-    starting with "estimat" (hours), a rollup with "blocked by" in its name (blocked while a blocking task is
-    not closed), and a rollup with "sprint" in its name (in the active sprint).
+    starting with "estimat" (hours), a relation with "blocked by" in its name (``blocked_by_ids``: the pages it
+    depends on, which :meth:`Notion.fetch` reads), and a rollup with "sprint" in its name (in the active sprint).
     """
     details: dict[str, Any] = {}
     for name, prop in (page.get("properties") or {}).items():
@@ -71,8 +71,10 @@ def task_details(page: dict[str, Any]) -> dict[str, Any]:
             hours = value.get("number") if kind == "formula" and isinstance(value, dict) else value
             if isinstance(hours, int | float) and hours > 0:
                 details.setdefault("estimate_h", round(float(hours), 1))
-        elif kind == "rollup" and "blocked by" in lower:
-            details["blocked"] = any(s.lower() not in _CLOSED for s in _rollup_statuses(prop))
+        elif kind == "relation" and "blocked by" in lower and isinstance(value, list):
+            ids = [str(r["id"]) for r in value if isinstance(r, dict) and r.get("id")]
+            if ids:
+                details["blocked_by_ids"] = ids
         elif kind == "rollup" and "sprint" in lower:
             details["sprint_active"] = any(s.lower() in _ACTIVE_SPRINT for s in _rollup_statuses(prop))
     return details
@@ -138,6 +140,25 @@ def source_schema(source_id: str) -> list[dict[str, Any]]:
     return props
 
 
+# A dependency whose page the login cannot read: still counted as blocking, since its state is unknown.
+UNREADABLE = "A task Charles cannot read"
+
+
+def dependency(page_id: str, status_property: str) -> dict[str, Any]:
+    """A task another depends on: its ID, title, link, and whether it is closed (``done``)."""
+    try:
+        page = _api(f"/v1/pages/{page_id}")
+    except ProviderError:
+        return {"task_id": None, "title": UNREADABLE, "url": None, "done": False}
+    status = page_status(page, status_property) or ""
+    return {
+        "task_id": task_details(page).get("task_id"),
+        "title": page_title(page),
+        "url": page.get("url"),
+        "done": status.lower() in _CLOSED,
+    }
+
+
 class Notion:
     """Notion via the ``ntn`` CLI and its existing login."""
 
@@ -154,6 +175,11 @@ class Notion:
         """Owner name of the login."""
         return whoami()["name"]
 
+    def _dependency(self, page_id: str, seen: dict[str, dict[str, Any]]) -> dict[str, Any]:
+        if page_id not in seen:
+            seen[page_id] = dependency(page_id, self.status_property)
+        return seen[page_id]
+
     def _filter(self) -> dict[str, Any]:
         by_status = {"or": [{"property": self.status_property, self.status_type: {"equals": s}} for s in self.statuses]}
         if self.assignee_property and self.user_id:
@@ -166,6 +192,7 @@ class Notion:
         if not self.source_id or not self.statuses:
             raise ProviderError("Choose the task database and the statuses to follow")
         found: list[Found] = []
+        deps: dict[str, dict[str, Any]] = {}  # each dependency read once per sync, however many tasks share it
         cursor: str | None = None
         for _ in range(MAX_PAGES):
             body: dict[str, Any] = {"filter": self._filter(), "page_size": 100}
@@ -174,6 +201,8 @@ class Notion:
             data = _api(f"/v1/data_sources/{self.source_id}/query", body)
             for page in data.get("results") or []:
                 title = page_title(page)
+                details = task_details(page)
+                blocking = [self._dependency(i, deps) for i in details.pop("blocked_by_ids", [])]
                 found.append(
                     Found(
                         "notion_task",
@@ -184,7 +213,9 @@ class Notion:
                         {
                             "status": page_status(page, self.status_property),
                             "updated_at": page.get("last_edited_time"),
-                            **task_details(page),
+                            **details,
+                            # The tasks it still waits for; closed ones no longer hold it back.
+                            "depends_on": [d for d in blocking if not d["done"]],
                         },
                     )
                 )

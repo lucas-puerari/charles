@@ -178,7 +178,7 @@ describe("InboxRow cells", () => {
 
 describe("InboxHead", () => {
   it.each([
-    ["tasks", ["Task", "Priority", "Epic", "Estimate", "Status"]],
+    ["tasks", ["Task", "Priority", "Epic", "Estimate", "Depends on", "Status"]],
     ["code", ["Merge request", "Project", "Worktree", "Branch", "Size", "CI/CD", "Threads", "Approvals"]],
     ["mentions", ["Comment", "Where", "Thread", "Why you"]],
   ] as const)("heads the %s tab with its columns", (tab, headers) => {
@@ -248,16 +248,20 @@ describe("InboxRow", () => {
   it("shows a task with its priority, epic, estimate, status and linked merge requests once each", () => {
     mockFetch();
     const mrItem = checksItem({ id: 20, title: "feat: docs (OPS-1)", url: "https://gl/mr/3" });
-    renderRow({
+    const handlers = renderRow({
       tab: "tasks",
       item: task({
-        payload: { task_id: "OPS-1", priority: "High", epic: "Docs", estimate_h: 3, blocked: true, sprint_active: true, status: "In progress" },
+        payload: { task_id: "OPS-1", priority: "High", epic: "Docs", estimate_h: 3, sprint_active: true, status: "In progress", depends_on: [{ task_id: "OPS-0", title: "Design API", url: "https://notion.so/d" }, { task_id: null, title: "A task Charles cannot read", url: null }, "bad", { task_id: 3 }] },
         actions: ["set_status"],
       }),
       // The same MR open twice (failing checks, then threads) links once.
       linked: [mrItem, { ...mrItem, id: 21, kind: "changes_requested" }],
     });
-    expect(columns("tasks")).toEqual(["", "Docs", "3 h", "In progressBlocked"]);
+    expect(columns("tasks")).toEqual(["", "Docs", "3 h", "OPS-0A task Charles cannot read", "In progress"]);
+    // Each dependency by its ID, its title on hover, linked to its page when it has one.
+    expect(screen.getByRole("link", { name: "Design API" })).toHaveAttribute("href", "https://notion.so/d");
+    fireEvent.click(screen.getByRole("link", { name: "Design API" }));
+    expect(handlers.onOpen).not.toHaveBeenCalled(); // following a dependency does not open the row
     expect(screen.getByRole("img", { name: "Priority: High" }).querySelector('[data-testid="KeyboardDoubleArrowUpIcon"]')).not.toBeNull();
     const row = screen.getByRole("row", { name: "Open Write the docs" });
     expect(within(row).getByText(/Current sprint/)).toBeInTheDocument();
@@ -315,7 +319,7 @@ describe("InboxRow", () => {
   it("shows dashes for a task without details", () => {
     mockFetch();
     renderRow({ tab: "tasks", item: task({ payload: {} }) });
-    expect(columns("tasks")).toEqual(["-", "-", "-", ""]);
+    expect(columns("tasks")).toEqual(["-", "-", "-", "-", ""]);
   });
 
   it("shows a comment by where it is, how long the thread is and why you", () => {

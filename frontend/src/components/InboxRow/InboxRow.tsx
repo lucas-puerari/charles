@@ -27,6 +27,7 @@ import { relativeTime } from "@/lib/format";
 import {
   approversOf,
   branchProblems,
+  dependsOnOf,
   draftOf,
   epicOf,
   filesOf,
@@ -306,11 +307,38 @@ export interface InboxColumn {
   render: (item: ItemOut, ctx: { onStartSession: (item: ItemOut) => void }) => ReactNode;
 }
 
+/** The open tasks it waits for, each by its ID (its title on hover) and linked when it has a page; "-" for none. */
+export function DependsOn({ item }: { item: ItemOut }) {
+  const deps = dependsOnOf(item);
+  if (deps.length === 0) return <Muted>-</Muted>;
+  return (
+    <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap onClick={(e) => e.stopPropagation()}>
+      {deps.map((d, n) => {
+        const label = d.task_id ?? d.title;
+        return (
+          <Tooltip key={`${label}-${n}`} title={d.title}>
+            {d.url ? (
+              <Link variant="body2" href={d.url} target="_blank" rel="noopener noreferrer" underline="hover" aria-label={d.title}>
+                {label}
+              </Link>
+            ) : (
+              <Typography variant="body2" noWrap aria-label={d.title}>
+                {label}
+              </Typography>
+            )}
+          </Tooltip>
+        );
+      })}
+    </Stack>
+  );
+}
+
 /**
  * The columns of each tab. Every tab reads the same way: the title (who and when below it), what the item is
  * about, its state, then one action. Only what helps decide what to do next is a column; the rest is in the
  * details panel.
- * - Tasks: how important (priority), which area (epic), how big (estimate), where it stands (status, blocked).
+ * - Tasks: how important (priority), which area (epic), how big (estimate), what it waits for (depends on), where
+ *   it stands (status).
  * - Code: which project, where it is checked out here (worktree), branch (its name, an icon per problem: conflicts, behind its target), how big (changed files), its pipeline,
  *   open review threads, approvals. One row per merge request, whatever the number of open problems.
  * - Mentions (comments for you in Notion docs and tasks, GitLab MRs and issues): where, thread length, why you.
@@ -326,23 +354,8 @@ export const TAB_COLUMNS: Record<InboxTab, InboxColumn[]> = {
       hide: HIDE_MD,
       render: (i) => <Muted>{typeof i.payload.estimate_h === "number" ? `${i.payload.estimate_h} h` : "-"}</Muted>,
     },
-    {
-      key: "status",
-      header: "Status",
-      width: 200,
-      render: (i) => (
-        <Stack direction="row" spacing={1} alignItems="center">
-          <StatusPicker item={i} />
-          {i.payload.blocked === true && (
-            <Tooltip title="A task it depends on is not done yet">
-              <Typography variant="body2" color="error.main" fontWeight={500}>
-                Blocked
-              </Typography>
-            </Tooltip>
-          )}
-        </Stack>
-      ),
-    },
+    { key: "depends_on", header: "Depends on", width: 140, hide: HIDE_MD, render: (i) => <DependsOn item={i} /> },
+    { key: "status", header: "Status", width: 160, render: (i) => <StatusPicker item={i} /> },
   ],
   code: [
     { key: "project", header: "Project", width: 130, hide: HIDE_MD, render: (i) => <Project item={i} /> },

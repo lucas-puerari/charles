@@ -172,6 +172,25 @@ export function epicOf(item: ItemOut): string | null {
   return typeof item.payload.epic === "string" && item.payload.epic ? item.payload.epic : null;
 }
 
+/** A task another one waits for. */
+export interface Dependency {
+  task_id: string | null;
+  title: string;
+  url: string | null;
+}
+
+/** The open tasks a task depends on, as its provider reports them; malformed entries are skipped. */
+export function dependsOnOf(item: ItemOut): Dependency[] {
+  const raw = item.payload.depends_on;
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((d: unknown): Dependency[] => {
+    if (typeof d !== "object" || d === null) return [];
+    const { task_id, title, url } = d as Record<string, unknown>;
+    if (typeof title !== "string") return [];
+    return [{ task_id: typeof task_id === "string" ? task_id : null, title, url: typeof url === "string" ? url : null }];
+  });
+}
+
 /** Due date of a task (YYYY-MM-DD or an ISO time), or null. */
 export function dueOf(item: ItemOut): string | null {
   return typeof item.payload.due === "string" && item.payload.due ? item.payload.due : null;

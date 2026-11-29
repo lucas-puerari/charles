@@ -18,6 +18,7 @@ import type { ItemOut, ProposalOut, RunOut } from "@/lib/api";
 import { relativeTime } from "@/lib/format";
 import {
   approversOf,
+  dependsOnOf,
   dueOf,
   branchState,
   epicOf,
@@ -37,7 +38,7 @@ import { sessionsUrl } from "@/lib/urls";
 import { BrandIcon } from "@/components/BrandIcon";
 import type { RowHandlers } from "@/components/FastActions";
 import { PrimaryAction, SecondaryButtons, StatusPicker } from "@/components/FastActions";
-import { authorOf, ciOf, displayTitle, pageOf, threadsOf, whyLabel } from "@/components/InboxRow";
+import { DependsOn, authorOf, ciOf, displayTitle, pageOf, threadsOf, whyLabel } from "@/components/InboxRow";
 import { ProposalChat } from "@/components/ProposalChat";
 
 const RUN_LABEL: Record<RunOut["status"], string> = {
@@ -199,7 +200,7 @@ export function InboxDetail({
             whyLabel(item) ? { label: "Why you", value: whyLabel(item) } : null,
             typeof p.comments === "number" ? { label: "Messages", value: p.comments } : null,
             typeof p.estimate_h === "number" ? { label: "Estimate", value: `${p.estimate_h} h` } : null,
-            p.blocked === true ? { label: "Blocked", value: "A task it depends on is not done yet" } : null,
+            dependsOnOf(item).length ? { label: "Depends on", value: <DependsOn item={item} /> } : null,
             p.sprint_active === true ? { label: "Sprint", value: "Current sprint" } : null,
             branch ? { label: "Merge state", value: branch.detail } : null,
             pipeline ? { label: "Pipeline", value: <Link href={pipeline} target="_blank" rel="noopener noreferrer">Open pipeline</Link> } : null,
