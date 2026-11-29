@@ -2,6 +2,7 @@
 
 import Alert from "@mui/material/Alert";
 import Stack from "@mui/material/Stack";
+import TextField from "@mui/material/TextField";
 import ToggleButton from "@mui/material/ToggleButton";
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import { useQuery } from "@tanstack/react-query";
@@ -12,24 +13,31 @@ import { AnalyticsDashboard } from "@/components/AnalyticsDashboard";
 import { RunTrajectories } from "@/components/RunTrajectories";
 import { PageActions } from "@/components/Shell";
 import { api } from "@/lib/api";
-import { parsePeriod, PERIODS } from "@/lib/insights";
+import { isoDay, moveRange, parsePeriod, periodDays, periodQuery, PERIODS, type Preset } from "@/lib/insights";
 import { analyticsUrl, sessionsUrl } from "@/lib/urls";
 
 function AnalyticsPage() {
   const router = useRouter();
   // The period lives in the URL, so a view can be linked and survives a reload.
-  const days = parsePeriod(useSearchParams().get("days"));
+  const period = parsePeriod(useSearchParams());
+  const key = periodQuery(period);
+  const today = new Date();
+  const shown = periodDays(period, today);
+  const pick = (side: "from" | "to", day: string) => {
+    const range = moveRange(shown, side, day);
+    if (range) router.replace(analyticsUrl(range));
+  };
   // Aggregates over days: a minute is fresh enough, and the page keeps the last period on screen while it loads.
   const { data, error, isPlaceholderData } = useQuery({
-    queryKey: ["insights", days],
-    queryFn: () => api.insights(days),
+    queryKey: ["insights", key],
+    queryFn: () => api.insights(period),
     refetchInterval: 60_000,
     placeholderData: (previous) => previous,
   });
   // Read from the runs' conversations, so slower than the overview: its own query, shown once it arrives.
   const trajectories = useQuery({
-    queryKey: ["trajectories", days],
-    queryFn: () => api.trajectories(days),
+    queryKey: ["trajectories", key],
+    queryFn: () => api.trajectories(period),
     refetchInterval: 60_000,
     placeholderData: (previous) => previous,
   });
@@ -40,13 +48,27 @@ function AnalyticsPage() {
   return (
     <Stack spacing={2}>
       <PageActions>
+        {/* Wraps on a phone: two dates and the presets do not fit one row there. */}
+        <Stack direction="row" useFlexGap spacing={1} sx={{ flexWrap: "wrap", justifyContent: "flex-end" }}>
+        {(["from", "to"] as const).map((side) => (
+          <TextField
+            key={side}
+            type="date"
+            size="small"
+            label={side === "from" ? "From" : "To"}
+            value={shown[side]}
+            onChange={(e) => pick(side, e.target.value)}
+            slotProps={{ inputLabel: { shrink: true }, htmlInput: { max: isoDay(today) } }}
+            sx={{ width: { xs: 140, sm: 160 } }}
+          />
+        ))}
         <ToggleButtonGroup
           exclusive
           size="small"
           aria-label="Period"
-          value={days}
-          onChange={(_e, value: number | null) => {
-            if (value !== null) router.replace(analyticsUrl(value));
+          value={"days" in period ? period.days : null}
+          onChange={(_e, value: Preset | null) => {
+            if (value !== null) router.replace(analyticsUrl({ days: value }));
           }}
         >
           {PERIODS.map((p) => (
@@ -55,6 +77,7 @@ function AnalyticsPage() {
             </ToggleButton>
           ))}
         </ToggleButtonGroup>
+        </Stack>
       </PageActions>
       {error && <Alert severity="error">{error.message}</Alert>}
       {data && (

@@ -16,6 +16,8 @@ const usage = (key: string, over: Partial<UsageRow> = {}): UsageRow => ({
 /** A 7-day insights report ending 2026-11-27, with something in every section; ``over`` replaces whole keys. */
 export function insights(over: Partial<InsightsOut> = {}): InsightsOut {
   return {
+    start: "2026-11-21",
+    end: "2026-11-27",
     days: 7,
     totals: usage("total", { sessions: 3, requests: 40, tokens_in: 1000, tokens_out: 2000, cache_read: 8000, cache_write: 1000, cost: 12.5 }),
     previous: usage("previous", { tokens_in: 1000, tokens_out: 2000, cost: 10 }),

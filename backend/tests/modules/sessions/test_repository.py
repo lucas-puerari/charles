@@ -16,6 +16,7 @@ from charles.modules.sessions.service.unit_of_work import SessionsUnitOfWork
 from tests.conftest import add_session
 
 DAY = date.today()  # ruff: ignore[call-date-today] - insights count local days back from today
+WEEK = (DAY - timedelta(days=6), DAY)
 
 
 def test_get_or_create_usage_and_cursor(database):
@@ -84,7 +85,7 @@ def test_insights_name_the_unknown_project(database):
     with database.session() as session:
         session.add(SessionUsageDaily(session_id=sid, day=DAY, usage=Usage(requests=1, cache_read=0)))
     with database.session() as session:
-        report = views.insights(session, 7)
+        report = views.insights(session, *WEEK)
     assert report.online == 1
     assert [r.key for r in report.by_project] == ["(unknown)"]
     assert report.top_sessions[0].share == 0.0
@@ -97,7 +98,7 @@ def test_insights_time_each_top_session_first_to_last_activity(database):
     with database.session() as session:
         session.add(SessionUsageDaily(session_id=sid, day=DAY, usage=Usage(requests=1, cache_read=5)))
     with database.session() as session:
-        report = views.insights(session, 7)
+        report = views.insights(session, *WEEK)
     assert report.top_sessions[0].seconds == 85 * 60
 
 
@@ -109,10 +110,31 @@ def test_insights_group_run_worktrees_under_their_repo(database):
             session.add(SessionUsageDaily(session_id=sid, day=DAY, usage=Usage(requests=1, cost=cost)))
         session.add(SessionUsageDaily(session_id=own, day=DAY - timedelta(days=7), usage=Usage(requests=4)))
     with database.session() as session:
-        report = views.insights(session, 7)
+        report = views.insights(session, *WEEK)
     assert [(r.key, r.sessions, r.cost) for r in report.by_project] == [("/repo", 2, 3.0)]
     assert [r.key for r in report.by_model] == ["m", "(unknown)"]
     assert report.previous.requests == 4
+
+
+def test_insights_cover_their_period_only(database):
+    sid = add_session(database, external_id="p", project_dir="/repo", model="m", cli="claude")
+    start, end = date(2026, 11, 10), date(2026, 11, 12)
+    with database.session() as session:
+        for day, requests in ((start, 1), (end, 2), (end + timedelta(days=1), 16), (start - timedelta(days=3), 4)):
+            session.add(SessionUsageDaily(session_id=sid, day=day, usage=Usage(requests=requests, cache_read=1)))
+        session.add(SessionUsageDaily(session_id=sid, day=start - timedelta(days=4), usage=Usage(requests=32)))
+    with database.session() as session:
+        report = views.insights(session, start, end)
+    assert (report.start, report.end, report.days) == (start, end, 3)
+    assert report.totals.requests == 3  # the day after the period is left out
+    assert [d.day for d in report.daily] == [start, end]
+    assert [(r.key, r.requests) for r in report.by_project + report.by_cli + report.by_model] == [
+        ("/repo", 3),
+        ("claude", 3),
+        ("m", 3),
+    ]
+    assert report.top_sessions[0].cache_read == 2
+    assert report.previous.requests == 4  # the 3 days before: the 4th day before is out
 
 
 def test_a_transcript_is_archived_chunk_by_chunk_and_cleared(database):

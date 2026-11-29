@@ -19,7 +19,8 @@ describe("sessionsUrl", () => {
 
 describe("analyticsUrl", () => {
   it("names the period unless it is the default", () => {
-    expect(analyticsUrl(7)).toBe("/analytics?days=7");
-    expect(analyticsUrl(30)).toBe("/analytics");
+    expect(analyticsUrl({ days: 7 })).toBe("/analytics?days=7");
+    expect(analyticsUrl({ days: 30 })).toBe("/analytics");
+    expect(analyticsUrl({ from: "2026-10-01", to: "2026-10-03" })).toBe("/analytics?from=2026-10-01&to=2026-10-03");
   });
 });

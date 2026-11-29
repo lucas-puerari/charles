@@ -13,6 +13,7 @@ from charles.modules.tasks import views
 from tests.conftest import add_session
 
 SINCE = datetime(2026, 11, 1, tzinfo=UTC)
+UNTIL = datetime(2026, 11, 8, tzinfo=UTC)
 
 
 def _run(db, at: datetime, **kw) -> None:
@@ -33,6 +34,7 @@ def test_run_insights(database):
         )
         timed = {"claimed_at": at + timedelta(seconds=2), "finished_at": at + timedelta(seconds=62)}
         _run(db, SINCE - timedelta(days=1))  # before the period
+        _run(db, UNTIL)  # after it
         _run(db, at, agent_id=901, prompt_id=901, prompt_version=2, session_id=first, schedule_id=None, **timed)
         # resumed after a proposal: same session, counted once
         _run(
@@ -49,7 +51,7 @@ def test_run_insights(database):
         _run(db, at + timedelta(days=1), session_id=second, finished_at=at)  # no agent, never claimed
         _run(db, at + timedelta(days=1), status="running")
     with database.session() as db:
-        report = views.run_insights(db, SINCE)
+        report = views.run_insights(db, SINCE, UNTIL)
     assert (report.runs, report.done, report.failed, report.active) == (4, 2, 1, 1)
     assert report.cost == 1.75
     assert report.median_seconds == 60.0
@@ -70,7 +72,7 @@ def test_run_insights(database):
 
 def test_run_insights_of_an_empty_period(database):
     with database.session() as db:
-        report = views.run_insights(db, SINCE)
+        report = views.run_insights(db, SINCE, UNTIL)
     assert (report.runs, report.cost, report.median_seconds, report.daily, report.by_agent) == (0, 0.0, None, [], [])
 
 
@@ -80,6 +82,7 @@ def test_finished_runs_latest_per_session(database):
     at = SINCE + timedelta(days=1)
     with database.session() as db:
         _run(db, SINCE - timedelta(days=1), session_id=first)  # before the period
+        _run(db, UNTIL, session_id=second, title="Later")  # after it
         _run(db, at, session_id=first, status="failed", finished_at=at)
         # resumed after a proposal: the latest counts
         _run(db, at, session_id=first, title="Resumed", claimed_at=at - timedelta(seconds=30), finished_at=at)
@@ -87,7 +90,7 @@ def test_finished_runs_latest_per_session(database):
         _run(db, at, session_id=second, status="running")  # not finished
         _run(db, at)  # no session
     with database.session() as db:
-        runs = views.finished_runs(db, SINCE)
+        runs = views.finished_runs(db, SINCE, UNTIL)
     assert [(r.title, r.status, r.session_id, r.cli, r.source_path, r.agent) for r in runs] == [
         ("Resumed", "done", first, "claude", "/t/a.jsonl", None),
         ("Run", "failed", second, "pi", None, None),

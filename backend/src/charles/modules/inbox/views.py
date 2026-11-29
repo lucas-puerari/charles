@@ -96,9 +96,13 @@ class InboxInsights:
     by_kind: list[KindFlow]
 
 
-def inbox_insights(session: Session, since: datetime) -> InboxInsights:
-    """How the inbox moved since ``since``."""
+def inbox_insights(session: Session, since: datetime, until: datetime) -> InboxInsights:
+    """How the inbox moved from ``since`` to ``until`` (excluded); ``open`` is what is open now."""
     c = t.c
+
+    def within(moment: datetime | None) -> bool:
+        return moment is not None and since <= aware(moment) < until
+
     rows = session.execute(
         select(c.kind, c.state, c.first_seen_at, c.resolved_at).where(
             or_(c.state != DONE, c.first_seen_at >= since, c.resolved_at >= since)
@@ -108,8 +112,8 @@ def inbox_insights(session: Session, since: datetime) -> InboxInsights:
     spans: list[float] = []
     for r in rows:
         counts = flows[r.kind]
-        counts[0] += aware(r.first_seen_at) >= since
-        resolved = r.resolved_at is not None and aware(r.resolved_at) >= since
+        counts[0] += within(r.first_seen_at)
+        resolved = within(r.resolved_at)
         counts[1] += resolved
         counts[2] += r.state != DONE
         if resolved:

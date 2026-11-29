@@ -195,8 +195,8 @@ def _by_prompt(rows: Iterable[Any]) -> list[PromptVersionRuns]:
     return [PromptVersionRuns(prompt=p, version=v, runs=c[0], failed=c[1]) for (p, v), c in ranked][:TOP]
 
 
-def run_insights(session: Session, since: datetime) -> RunInsights:
-    """How the runs created since ``since`` went."""
+def run_insights(session: Session, since: datetime, until: datetime) -> RunInsights:
+    """How the runs created from ``since`` to ``until`` (excluded) went; ``active`` counts those still going."""
     t, a, p, s = task_table.c, agent_table.c, prompt_table.c, agent_session_table.c
     rows = session.execute(
         select(
@@ -217,7 +217,7 @@ def run_insights(session: Session, since: datetime) -> RunInsights:
         .outerjoin(agent_table, a.id == t.agent_id)
         .outerjoin(prompt_table, p.id == t.prompt_id)
         .outerjoin(agent_session_table, s.id == t.session_id)
-        .where(t.created_at >= since)
+        .where(t.created_at >= since, t.created_at < until)
         .order_by(t.id)
     ).all()
     failures = [r for r in rows if r.status == "failed"][-RECENT_FAILURES:]
@@ -264,8 +264,11 @@ class FinishedRun:
     external_id: str
 
 
-def finished_runs(session: Session, since: datetime) -> list[FinishedRun]:
-    """Runs created since ``since`` that ended with a session, the latest per session (resumed runs share one)."""
+def finished_runs(session: Session, since: datetime, until: datetime) -> list[FinishedRun]:
+    """Runs created from ``since`` to ``until`` (excluded) that ended with a session, the latest per session.
+
+    Resumed runs share a session: its latest run stands for it.
+    """
     t, a, s = task_table.c, agent_table.c, agent_session_table.c
     rows = session.execute(
         select(
@@ -282,7 +285,7 @@ def finished_runs(session: Session, since: datetime) -> list[FinishedRun]:
         )
         .join(agent_session_table, s.id == t.session_id)
         .outerjoin(agent_table, a.id == t.agent_id)
-        .where(t.created_at >= since, t.status.in_(("done", "failed")))
+        .where(t.created_at >= since, t.created_at < until, t.status.in_(("done", "failed")))
         .order_by(t.id)
     ).all()
     latest = {r.session_id: r for r in rows}

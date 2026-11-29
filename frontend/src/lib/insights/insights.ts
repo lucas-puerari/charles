@@ -1,13 +1,71 @@
 // What the Analytics page computes from GET /api/insights: periods, rates, deltas, durations and chart scales.
 
-/** The periods the page offers, in days; 30 when the URL names none or another. */
+/** The preset periods the page offers, in days; 30 when the URL names none or another. */
 export const PERIODS = [7, 30, 90] as const;
-export type Period = (typeof PERIODS)[number];
-export const DEFAULT_PERIOD: Period = 30;
+export type Preset = (typeof PERIODS)[number];
+export const DEFAULT_PERIOD: Preset = 30;
+/** The longest period the API serves, in days. */
+export const MAX_DAYS = 366;
 
-export function parsePeriod(param: string | null): Period {
-  const days = Number(param);
-  return PERIODS.find((p) => p === days) ?? DEFAULT_PERIOD;
+/** A period: the last ``days`` days, or the local days ``from`` to ``to`` (YYYY-MM-DD, both included). */
+export type Period = { days: Preset } | { from: string; to: string };
+
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** The local date of a well-formed "2026-11-27", as the API sends its days. */
+export function dayDate(day: string): Date {
+  return new Date(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10)));
+}
+
+/** The local date of "2026-11-27" typed by someone; null when it is not a real day. */
+export function parseDay(day: string): Date | null {
+  if (!ISO_DAY.test(day)) return null;
+  const date = dayDate(day);
+  return isoDay(date) === day ? date : null;
+}
+
+/** Days from ``from`` to ``to``, both included. */
+export function spanDays(from: Date, to: Date): number {
+  return Math.round((to.getTime() - from.getTime()) / 86_400_000) + 1;
+}
+
+/** The period in the URL: ``from`` and ``to`` when both are days in order and at most a year apart, else a preset. */
+export function parsePeriod(params: URLSearchParams): Period {
+  const from = params.get("from");
+  const to = params.get("to");
+  const first = from ? parseDay(from) : null;
+  const last = to ? parseDay(to) : null;
+  if (from && to && first && last && first <= last && spanDays(first, last) <= MAX_DAYS) return { from, to };
+  const days = Number(params.get("days"));
+  return { days: PERIODS.find((p) => p === days) ?? DEFAULT_PERIOD };
+}
+
+/** The query string the API and the page's URL name ``period`` with. */
+export function periodQuery(period: Period): string {
+  return "days" in period ? `days=${String(period.days)}` : `from=${period.from}&to=${period.to}`;
+}
+
+/** The first and last day of ``period`` (YYYY-MM-DD), a preset counted back from ``today``. */
+export function periodDays(period: Period, today: Date): { from: string; to: string } {
+  if (!("days" in period)) return period;
+  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (period.days - 1));
+  return { from: isoDay(start), to: isoDay(today) };
+}
+
+/**
+ * ``range`` with its ``side`` moved to ``day``; the other end follows when it would leave the range out of order or
+ * over ``MAX_DAYS``. Null while ``day`` is no real day (a date input half typed).
+ */
+export function moveRange(range: { from: string; to: string }, side: "from" | "to", day: string): { from: string; to: string } | null {
+  const moved = parseDay(day);
+  if (!moved) return null;
+  const other = dayDate(side === "from" ? range.to : range.from);
+  const step = side === "from" ? 1 : -1;
+  const farthest = new Date(moved.getFullYear(), moved.getMonth(), moved.getDate() + step * (MAX_DAYS - 1));
+  const inOrder = side === "from" ? other >= moved : other <= moved;
+  const near = inOrder ? other : moved;
+  const kept = (side === "from" ? near > farthest : near < farthest) ? farthest : near;
+  return side === "from" ? { from: day, to: isoDay(kept) } : { from: isoDay(kept), to: day };
 }
 
 /** ``part`` of ``whole``, or null when there is no whole to speak of. */
@@ -45,11 +103,11 @@ export function isoDay(date: Date): string {
   return `${String(date.getFullYear())}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
-/** The ``days`` local days that end with ``today``, oldest first, each with its row when there is one. */
-export function fillDays<T extends { day: string }>(rows: readonly T[], days: number, today: Date): { day: string; row: T | undefined }[] {
+/** The ``days`` local days that end with ``end``, oldest first, each with its row when there is one. */
+export function fillDays<T extends { day: string }>(rows: readonly T[], days: number, end: Date): { day: string; row: T | undefined }[] {
   const byDay = new Map(rows.map((r) => [r.day, r]));
   return Array.from({ length: days }, (_, i) => {
-    const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (days - 1 - i));
+    const date = new Date(end.getFullYear(), end.getMonth(), end.getDate() - (days - 1 - i));
     const day = isoDay(date);
     return { day, row: byDay.get(day) };
   });

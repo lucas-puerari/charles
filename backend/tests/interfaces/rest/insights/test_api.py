@@ -3,12 +3,14 @@ from datetime import date
 from datetime import datetime
 from datetime import timedelta
 
+import pytest
 from sqlalchemy import insert
 from sqlalchemy import update
 
 from charles.app.bootstrap import bootstrap
 from charles.database.orm.tables.session import agent_session_table
 from charles.database.orm.tables.task import task_table
+from charles.interfaces.rest.insights.routes.insights import period
 from charles.interfaces.rest.insights.routes.insights import period_start
 from charles.modules.sessions.domain.model import SessionUsageDaily
 from charles.modules.sessions.domain.model import Usage
@@ -78,9 +80,42 @@ def test_cost_by_project_counts_main_checkouts_only(client, database, tmp_path):
 
 
 def test_period_starts_at_local_midnight():
-    start = period_start(7, date(2026, 11, 27))
+    start = period_start(date(2026, 11, 21))
     assert start.tzinfo == UTC
     assert start.astimezone().replace(tzinfo=None) == datetime(2026, 11, 21)
+
+
+def test_a_period_is_the_last_days_or_the_days_it_names():
+    today = date(2026, 11, 27)
+    assert period(7, None, None, today) == (date(2026, 11, 21), today)
+    assert period(7, date(2026, 10, 1), date(2026, 10, 3), today) == (date(2026, 10, 1), date(2026, 10, 3))
+
+
+def test_a_period_from_to_reports_its_days_and_leaves_out_the_rest(client, database):
+    sid = add_session(database, external_id="s")
+    with database.session() as session:
+        for day, cost in ((date(2026, 10, 1), 1.0), (date(2026, 10, 3), 2.0), (date(2026, 10, 4), 4.0)):
+            session.add(SessionUsageDaily(session_id=sid, day=day, usage=Usage(requests=1, cost=cost)))
+    data = client.get("/api/insights?from=2026-10-01&to=2026-10-03").json()
+    assert (data["start"], data["end"], data["days"]) == ("2026-10-01", "2026-10-03", 3)
+    assert data["totals"]["cost"] == 3.0
+    assert client.get("/api/insights/trajectories?from=2026-10-01&to=2026-10-03").json()["runs"] == 0
+
+
+@pytest.mark.parametrize(
+    ("query", "detail"),
+    [
+        ("from=2026-10-01", "both its first day"),
+        ("to=2026-10-01", "both its first day"),
+        ("from=2026-10-03&to=2026-10-01", "cannot end before"),
+        ("from=2025-01-01&to=2026-01-02", "at most 366 days"),
+    ],
+)
+def test_a_period_must_be_a_whole_range_of_at_most_a_year(client, query, detail):
+    for path in ("/api/insights", "/api/insights/trajectories"):
+        response = client.get(f"{path}?{query}")
+        assert response.status_code == 400
+        assert detail in response.json()["detail"]
 
 
 class TestTrajectories:

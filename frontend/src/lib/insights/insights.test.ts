@@ -1,5 +1,6 @@
 import {
   cacheShare,
+  dayDate,
   fillDays,
   formatDay,
   formatDelta,
@@ -7,18 +8,55 @@ import {
   formatMoney,
   formatRate,
   isoDay,
+  moveRange,
   niceTicks,
+  parseDay,
   parsePeriod,
+  periodDays,
+  periodQuery,
   projectName,
   rate,
+  spanDays,
 } from "@/lib/insights";
 
 describe("insights", () => {
-  it("reads the period from the URL, 30 days otherwise", () => {
-    expect(parsePeriod("7")).toBe(7);
-    expect(parsePeriod("90")).toBe(90);
-    expect(parsePeriod("12")).toBe(30);
-    expect(parsePeriod(null)).toBe(30);
+  it("reads the period from the URL: a whole range in order and at most a year long, else a preset, else 30 days", () => {
+    const read = (query: string) => parsePeriod(new URLSearchParams(query));
+    expect(read("days=7")).toEqual({ days: 7 });
+    expect(read("days=90")).toEqual({ days: 90 });
+    expect(read("days=12")).toEqual({ days: 30 });
+    expect(read("")).toEqual({ days: 30 });
+    expect(read("from=2026-10-01&to=2026-10-03&days=7")).toEqual({ from: "2026-10-01", to: "2026-10-03" });
+    expect(read("from=2026-10-01&to=2026-10-01")).toEqual({ from: "2026-10-01", to: "2026-10-01" });
+    expect(read("from=2026-10-01&days=7")).toEqual({ days: 7 }); // half a range
+    expect(read("to=2026-10-01")).toEqual({ days: 30 });
+    expect(read("from=2026-10-03&to=2026-10-01")).toEqual({ days: 30 }); // out of order
+    expect(read("from=2026-02-30&to=2026-03-01")).toEqual({ days: 30 }); // no such day
+    expect(read("from=2026-10-01&to=oct")).toEqual({ days: 30 });
+    expect(read("from=2025-01-01&to=2026-01-01")).toEqual({ from: "2025-01-01", to: "2026-01-01" }); // 366 days
+    expect(read("from=2025-01-01&to=2026-01-02")).toEqual({ days: 30 }); // 367
+  });
+
+  it("names a period in a query string and by its first and last day", () => {
+    expect(periodQuery({ days: 7 })).toBe("days=7");
+    expect(periodQuery({ from: "2026-10-01", to: "2026-10-03" })).toBe("from=2026-10-01&to=2026-10-03");
+    expect(periodDays({ days: 7 }, new Date(2026, 2, 3))).toEqual({ from: "2026-02-25", to: "2026-03-03" });
+    expect(periodDays({ from: "2026-10-01", to: "2026-10-03" }, new Date(2026, 2, 3))).toEqual({ from: "2026-10-01", to: "2026-10-03" });
+    expect(spanDays(new Date(2026, 9, 1), new Date(2026, 9, 3))).toBe(3);
+    expect(dayDate("2026-11-05")).toEqual(new Date(2026, 10, 5));
+    expect(parseDay("2026-11-05")).toEqual(new Date(2026, 10, 5));
+    expect(parseDay("")).toBeNull();
+  });
+
+  it("moves one end of a range, the other following to keep it in order and at most a year long", () => {
+    const range = { from: "2026-10-10", to: "2026-10-20" };
+    expect(moveRange(range, "from", "2026-10-12")).toEqual({ from: "2026-10-12", to: "2026-10-20" });
+    expect(moveRange(range, "from", "2026-10-25")).toEqual({ from: "2026-10-25", to: "2026-10-25" }); // past the end
+    expect(moveRange(range, "from", "2025-01-01")).toEqual({ from: "2025-01-01", to: "2026-01-01" }); // a year at most
+    expect(moveRange(range, "to", "2026-10-15")).toEqual({ from: "2026-10-10", to: "2026-10-15" });
+    expect(moveRange(range, "to", "2026-10-05")).toEqual({ from: "2026-10-05", to: "2026-10-05" }); // before the start
+    expect(moveRange(range, "to", "2027-12-31")).toEqual({ from: "2026-12-31", to: "2027-12-31" });
+    expect(moveRange(range, "to", "")).toBeNull(); // half typed
   });
 
   it("gives rates only with a whole", () => {

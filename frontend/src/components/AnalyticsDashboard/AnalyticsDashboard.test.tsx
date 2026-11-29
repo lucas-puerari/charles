@@ -4,10 +4,8 @@ import { insights } from "@/test-utils/insights";
 
 import { AnalyticsDashboard } from "./AnalyticsDashboard";
 
-const TODAY = new Date(2026, 10, 27);
-
 function show(data = insights(), onOpenSession = vi.fn()) {
-  render(<AnalyticsDashboard data={data} kindLabels={{ review_requested: "Review requested" }} onOpenSession={onOpenSession} today={TODAY} />);
+  render(<AnalyticsDashboard data={data} kindLabels={{ review_requested: "Review requested" }} onOpenSession={onOpenSession} />);
   return onOpenSession;
 }
 

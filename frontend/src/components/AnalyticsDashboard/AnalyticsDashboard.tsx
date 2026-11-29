@@ -10,6 +10,7 @@ import type { FailedRunOut, InsightsOut, KindFlowOut, PromptVersionRunsOut, RunG
 import { formatCompact, formatCost, formatFull, formatShare, modelName, relativeTime, sessionName, shortPath } from "@/lib/format";
 import {
   cacheShare,
+  dayDate,
   fillDays,
   formatDay,
   formatDelta,
@@ -109,18 +110,16 @@ const sessionColumns: Column<TopSessionOut>[] = [
 
 /**
  * The Analytics page's content for one period: headline numbers, then usage, runs, the inbox and the sessions
- * that re-read the most context. ``kindLabels`` names the inbox kinds; ``today`` ends the period's day axis.
+ * that re-read the most context. ``kindLabels`` names the inbox kinds; the day axes span the report's period.
  */
 export function AnalyticsDashboard({
   data,
   kindLabels,
   onOpenSession,
-  today = new Date(),
 }: {
   data: InsightsOut;
   kindLabels: Readonly<Record<string, string>>;
   onOpenSession: (id: number) => void;
-  today?: Date;
 }) {
   const { totals, previous, runs, inbox, decisions } = data;
   const vs = (delta: string | null) => {
@@ -128,8 +127,9 @@ export function AnalyticsDashboard({
     return delta ? `${delta} vs previous ${String(data.days)} days` : null;
   };
   const tokens = (u: UsageRow) => u.tokens_in + u.tokens_out;
-  const days = fillDays(data.daily, data.days, today);
-  const runDays = fillDays(runs.daily, data.days, today);
+  const end = dayDate(data.end);
+  const days = fillDays(data.daily, data.days, end);
+  const runDays = fillDays(runs.daily, data.days, end);
   const kindColumns: Column<KindFlowOut>[] = [
     { key: "kind", header: "Kind", render: (k) => kindLabels[k.kind] ?? k.kind, grow: true },
     { key: "arrived", header: "Arrived", render: (k) => formatFull(k.arrived), align: "right" },

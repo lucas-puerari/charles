@@ -45,7 +45,8 @@ def test_open_item_for_a_ref_reads_one_row(database):
 
 def test_inbox_insights(database):
 
-    since = datetime(2026, 11, 1, tzinfo=UTC)
+    since, until = datetime(2026, 11, 1, tzinfo=UTC), datetime(2026, 11, 8, tzinfo=UTC)
+    after = item_row(database, fingerprint="after", state="done")  # arrived and left after the period
     old = item_row(database, fingerprint="old", state="done")  # arrived and left before the period
     late = item_row(database, fingerprint="late", state="done")  # arrived before, resolved in the period
     new = item_row(database, fingerprint="new", kind="checks_failed")  # arrived in the period, still open
@@ -53,6 +54,7 @@ def test_inbox_insights(database):
     with database.session() as db:
         stamps = {
             old: (since - timedelta(days=5), since - timedelta(days=4)),
+            after: (until, until + timedelta(hours=1)),
             late: (since - timedelta(hours=1), since + timedelta(hours=2)),
             new: (since + timedelta(days=1), None),
             backlog: (since - timedelta(days=9), None),
@@ -60,7 +62,7 @@ def test_inbox_insights(database):
         for item_id, (seen, resolved) in stamps.items():
             db.execute(update(t).where(t.c.id == item_id).values(first_seen_at=seen, resolved_at=resolved))
     with database.session() as db:
-        report = views.inbox_insights(db, since)
+        report = views.inbox_insights(db, since, until)
     assert (report.arrived, report.resolved, report.open) == (1, 1, 2)
     assert report.median_open_seconds == 3 * 3600
     assert [(f.kind, f.arrived, f.resolved, f.open) for f in report.by_kind] == [
@@ -71,5 +73,5 @@ def test_inbox_insights(database):
 
 def test_inbox_insights_with_nothing_resolved(database):
     with database.session() as db:
-        report = views.inbox_insights(db, datetime(2026, 11, 1, tzinfo=UTC))
+        report = views.inbox_insights(db, datetime(2026, 11, 1, tzinfo=UTC), datetime(2026, 11, 8, tzinfo=UTC))
     assert (report.arrived, report.median_open_seconds, report.by_kind) == (0, None, [])

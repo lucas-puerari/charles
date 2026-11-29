@@ -149,6 +149,8 @@ class Insights(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
+    start: date
+    end: date
     days: int
     totals: UsageRow
     previous: UsageRow

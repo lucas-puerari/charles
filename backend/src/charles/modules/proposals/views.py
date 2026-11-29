@@ -61,18 +61,22 @@ class DecisionInsights:
     median_resolve_seconds: float | None
 
 
-def decision_insights(session: Session, since: datetime) -> DecisionInsights:
-    """How the decisions agents asked for went since ``since``."""
+def decision_insights(session: Session, since: datetime, until: datetime) -> DecisionInsights:
+    """How the decisions agents asked for went from ``since`` to ``until`` (excluded); ``open`` is what is open now."""
     c = proposal_table.c
+
+    def within(moment: datetime | None) -> bool:
+        return moment is not None and since <= aware(moment) < until
+
     rows = session.execute(
         select(c.status, c.created_at, c.resolved_at).where(
             or_(c.status.in_(ACTIVE), c.created_at >= since, c.resolved_at >= since)
         )
     ).all()
-    resolved = [r for r in rows if r.resolved_at is not None and aware(r.resolved_at) >= since]
+    resolved = [r for r in rows if within(r.resolved_at)]
     spans = [(aware(r.resolved_at) - aware(r.created_at)).total_seconds() for r in resolved]
     return DecisionInsights(
-        asked=sum(aware(r.created_at) >= since for r in rows),
+        asked=sum(within(r.created_at) for r in rows),
         resolved=len(resolved),
         open=sum(r.status in ACTIVE for r in rows),
         median_resolve_seconds=median(spans) if spans else None,

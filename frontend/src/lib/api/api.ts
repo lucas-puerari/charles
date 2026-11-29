@@ -1,6 +1,8 @@
 // Thin client for the platform API. Same origin: the HttpOnly cookie set when the
 // page is served authenticates every call.
 
+import { periodQuery, type Period } from "@/lib/insights";
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -400,7 +402,7 @@ export interface RunTrajectoryOut {
   steps: StepOut[];
 }
 
-/** ``GET /api/insights/trajectories``: step patterns of the runs that ended in the last ``days`` days. */
+/** ``GET /api/insights/trajectories``: step patterns of the period's runs that ended. */
 export interface TrajectoriesOut {
   runs: number;
   /** Runs whose conversation could not be read: gone, or from a CLI turned off. */
@@ -410,8 +412,10 @@ export interface TrajectoriesOut {
   recent: RunTrajectoryOut[];
 }
 
-/** ``GET /api/insights``: the last ``days`` local days, and the ``days`` before as ``previous``. */
+/** ``GET /api/insights``: the local days ``start`` to ``end`` (``days`` of them), and as many before as ``previous``. */
 export interface InsightsOut {
+  start: string;
+  end: string;
   days: number;
   totals: UsageRow;
   previous: UsageRow;
@@ -748,8 +752,8 @@ export const api = {
   itemStatuses: (id: number) => getJson<string[]>(`/api/inbox/${id}/statuses`),
   itemKinds: () => getJson<ItemKindOut[]>("/api/providers/item-kinds"),
   projects: (days = 30) => getJson<ProjectOut[]>(`/api/projects?days=${days}`),
-  insights: (days: number) => getJson<InsightsOut>(`/api/insights?days=${days}`),
-  trajectories: (days: number) => getJson<TrajectoriesOut>(`/api/insights/trajectories?days=${days}`),
+  insights: (period: Period) => getJson<InsightsOut>(`/api/insights?${periodQuery(period)}`),
+  trajectories: (period: Period) => getJson<TrajectoriesOut>(`/api/insights/trajectories?${periodQuery(period)}`),
   notionSource: (id: string) => getJson<NotionProperty[]>(`/api/providers/notion/sources/${id}`),
   startRun: (body: RunIn) => requestJson<RunOut>("POST", "/api/runs", body),
   runClis: () => getJson<string[]>("/api/runs/clis"),

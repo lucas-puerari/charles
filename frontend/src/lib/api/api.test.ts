@@ -136,8 +136,8 @@ describe("api endpoints", () => {
     await api.updateSchedule(9, schedule);
     await api.deleteSchedule(9);
     await api.runSchedule(9);
-    await api.insights(7);
-    await api.trajectories(30);
+    await api.insights({ days: 7 });
+    await api.trajectories({ from: "2026-10-01", to: "2026-10-03" });
     expect(calls).toEqual([
       { method: "GET", url: "/api/sessions/5/conversation?offset=0&limit=200", body: undefined },
       { method: "GET", url: "/api/sessions/5/conversation?offset=200&limit=50", body: undefined },
@@ -168,7 +168,7 @@ describe("api endpoints", () => {
       { method: "DELETE", url: "/api/schedules/9", body: undefined },
       { method: "POST", url: "/api/schedules/9/run", body: undefined },
       { method: "GET", url: "/api/insights?days=7", body: undefined },
-      { method: "GET", url: "/api/insights/trajectories?days=30", body: undefined },
+      { method: "GET", url: "/api/insights/trajectories?from=2026-10-01&to=2026-10-03", body: undefined },
     ]);
   });
 });

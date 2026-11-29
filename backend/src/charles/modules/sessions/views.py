@@ -122,8 +122,13 @@ class TopSession:
 
 @dataclass(frozen=True)
 class InsightsReport:
-    """Usage over the last ``days`` days: totals, per day, per project and CLI, top sessions, sessions online."""
+    """Usage from ``start`` to ``end`` (``days`` local days): totals, per day, per project and CLI, top sessions.
 
+    ``online`` is the sessions online now, whatever the period.
+    """
+
+    start: date
+    end: date
     days: int
     totals: UsageTotals
     previous: UsageTotals
@@ -402,10 +407,11 @@ def _merged(rows: Sequence[Any], key: Callable[[Any], str | None], top: int | No
     return [UsageTotals(key=k, **{**v, "cost": float(v["cost"])}) for k, v in ranked[:top]]
 
 
-def _usage_since(since: date) -> Select[Any]:
-    """Usage of the sessions the console shows, summed, from the local day ``since``."""
+def _usage_since(since: date, until: date | None = None) -> Select[Any]:
+    """Usage of the sessions the console shows, summed, from the local day ``since`` to ``until`` (included)."""
     base = select(*_sums()).select_from(session_usage_daily_table).join(agent_session_table, S.id == D.session_id)
-    return base.where(_VISIBLE, D.day >= since)
+    usage = base.where(_VISIBLE, D.day >= since)
+    return usage if until is None else usage.where(D.day <= until)
 
 
 def _by_repo(
@@ -469,17 +475,19 @@ def repo_activity(session: Session, days: int) -> list[RepoActivity]:
     return [RepoActivity(path=k, **v, cost=cost.get(k, 0.0)) for k, v in sorted(merged.items())]
 
 
-def insights(session: Session, days: int, project_of: Callable[[str], str | None] | None = None) -> InsightsReport:
-    """Usage over the last ``days`` days (local dates, today included), and the ``days`` before for comparison.
+def insights(
+    session: Session, start: date, end: date, project_of: Callable[[str], str | None] | None = None
+) -> InsightsReport:
+    """Usage from the local day ``start`` to ``end`` (both included), and as many days before for comparison.
 
     ``project_of`` maps a session's repository to the project its cost counts for, ``None`` to leave it out of the
     per-project figures; by default each repository is its own project.
     """
-    since = date.today() - timedelta(days=days - 1)  # ruff: ignore[call-date-today]
+    days = (end - start).days + 1
     daily_table = session_usage_daily_table
-    joined = _usage_since(since)
+    joined = _usage_since(start, end)
     totals = session.execute(joined).one()
-    previous = session.execute(_usage_since(since - timedelta(days=days)).where(D.day < since)).one()
+    previous = session.execute(_usage_since(start - timedelta(days=days), start - timedelta(days=1))).one()
     daily = session.execute(joined.add_columns(D.day).group_by(D.day).order_by(D.day)).all()
     by_cli = session.execute(joined.add_columns(S.cli).group_by(S.cli)).all()
     by_model = session.execute(joined.add_columns(S.model).group_by(S.model)).all()
@@ -496,7 +504,7 @@ def insights(session: Session, days: int, project_of: Callable[[str], str | None
             func.sum(D.cache_read).label("cache_read"),
         )
         .join(daily_table, D.session_id == S.id)
-        .where(D.day >= since, _VISIBLE)
+        .where(D.day >= start, D.day <= end, _VISIBLE)
         .group_by(S.id)
         .order_by(func.sum(D.cache_read).desc())
         .limit(TOP)
@@ -505,6 +513,8 @@ def insights(session: Session, days: int, project_of: Callable[[str], str | None
 
     total_read = int(totals.cache_read or 0)
     return InsightsReport(
+        start=start,
+        end=end,
         days=days,
         totals=_totals("total", totals),
         previous=_totals("previous", previous),
