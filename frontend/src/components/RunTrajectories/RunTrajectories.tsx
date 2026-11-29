@@ -127,10 +127,6 @@ export function RunTrajectories({ data, onOpenSession }: { data: TrajectoriesOut
   return (
     <Section title="Trajectories" count={data.runs} note={note}>
       <Stack spacing={3}>
-        <Typography variant="caption" color="text.secondary">
-          Read from the conversations of the runs that ended in the period. A command that only found nothing (exit code 1
-          of grep, ls and the like) does not count as failed.
-        </Typography>
         <Panel title="Patterns by agent">
           <DataTable
             label="Step patterns by agent"
