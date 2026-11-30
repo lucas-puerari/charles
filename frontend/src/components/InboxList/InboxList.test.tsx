@@ -87,12 +87,12 @@ describe("InboxList sections", () => {
     expect(screen.getAllByText("In progress", { exact: false }).length).toBeGreaterThan(0);
     // each tab has its own columns, under the same frame: title, what it is about, its state, then the action
     const headers = () => screen.getAllByRole("columnheader").map((h) => h.textContent).filter(Boolean);
-    expect(headers()).toEqual(["Task", "Priority", "Epic", "Estimate", "Depends on", "Status"]);
+    expect(headers()).toEqual(["Task", "Priority", "Epic", "Estimate", "Depends on", "Author", "Status"]);
     fireEvent.click(screen.getByRole("tab", { name: /Mentions/ }));
     expect(headers()).toEqual(["Comment", "Where", "Thread", "Why you"]);
 
     fireEvent.click(screen.getByRole("tab", { name: /Code/ }));
-    expect(headers()).toEqual(["Merge request", "Project", "Worktree", "Branch", "Size", "CI/CD", "Threads", "Approvals"]);
+    expect(headers()).toEqual(["Merge request", "Project", "Worktree", "Branch", "Size", "CI/CD", "Threads", "Author", "Approvals"]);
     expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
       "With sessions",
       "As author",
@@ -102,7 +102,7 @@ describe("InboxList sections", () => {
     ]);
     expect(screen.getByRole("tab", { name: /Code/ }).querySelector('[title="1 new"]')).toBeInTheDocument();
     expect(screen.getByLabelText("CI failed")).toHaveTextContent(/^✗$/);
-    expect(screen.getAllByText("Dependency bot", { exact: false })).toHaveLength(2);
+    expect(screen.getAllByRole("img", { name: "Dependency bot" })).toHaveLength(2);
     expect(screen.getByText("Session working")).toBeInTheDocument(); // delegated item, out of Fix
     expect(screen.queryByText("Write docs")).toBeNull();
     expect(screen.queryByText("Later")).toBeNull();
@@ -245,7 +245,7 @@ describe("InboxList one row per merge request", () => {
     ], [], onStartSession);
     expect(screen.getAllByRole("row", { name: /^Open feat: one MR/ })).toHaveLength(1);
     expect(within(row("feat: one MR")).getByText("Draft")).toBeInTheDocument();
-    expect(within(row("feat: one MR")).getByText(/You ·/)).toBeInTheDocument();
+    expect(within(row("feat: one MR")).getByRole("img", { name: "You" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /Code/ })).toHaveTextContent("Code1");
     fireEvent.click(within(row("feat: one MR")).getByRole("button", { name: "More actions" }));
     fireEvent.click(screen.getByText("Start a session: Resolve conflicts"));

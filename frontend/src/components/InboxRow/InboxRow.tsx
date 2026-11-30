@@ -43,7 +43,7 @@ import {
   type InboxTab,
 } from "@/lib/items";
 
-import { AvatarStack } from "@/ui-kit";
+import { AvatarStack, InitialsAvatar } from "@/ui-kit";
 import { BrandIcon } from "@/components/BrandIcon";
 import { LocalPath } from "@/components/LocalPath";
 import { PrimaryAction, RowMenu, StatusPicker, type RowHandlers } from "@/components/FastActions";
@@ -169,6 +169,13 @@ export function Approvals({ item }: { item: ItemOut }) {
       {people}
     </Stack>
   );
+}
+
+/** Who opened the merge request or created the task: their circle, like the approvers', named on hover; "-" when unknown. */
+export function Author({ item }: { item: ItemOut }) {
+  const creator = typeof item.payload.created_by === "string" && item.payload.created_by ? item.payload.created_by : null;
+  const name = item.work === "task" ? creator : authorOf(item);
+  return name ? <InitialsAvatar name={name} size={20} /> : <Muted>-</Muted>;
 }
 
 const BRANCH_ICON = {
@@ -355,6 +362,7 @@ export const TAB_COLUMNS: Record<InboxTab, InboxColumn[]> = {
       render: (i) => <Muted>{typeof i.payload.estimate_h === "number" ? `${i.payload.estimate_h} h` : "-"}</Muted>,
     },
     { key: "depends_on", header: "Depends on", width: 140, hide: HIDE_MD, render: (i) => <DependsOn item={i} /> },
+    { key: "author", header: "Author", width: 72, hide: HIDE_SM, render: (i) => <Author item={i} /> },
     { key: "status", header: "Status", width: 160, render: (i) => <StatusPicker item={i} /> },
   ],
   code: [
@@ -373,6 +381,7 @@ export const TAB_COLUMNS: Record<InboxTab, InboxColumn[]> = {
     },
     { key: "ci", header: "CI/CD", width: 64, align: "center", hide: HIDE_SM, render: (i) => <Pipeline item={i} /> },
     { key: "threads", header: "Threads", width: 80, hide: HIDE_SM, render: (i) => <Threads item={i} /> },
+    { key: "author", header: "Author", width: 72, hide: HIDE_SM, render: (i) => <Author item={i} /> },
     { key: "approvals", header: "Approvals", width: 100, hide: HIDE_SM, render: (i) => <Approvals item={i} /> },
   ],
   mentions: [
@@ -484,9 +493,9 @@ export function InboxRow({ item, tab, active, checked, onOpen, onCheck, onUnsnoo
             {title}
           </Box>
         </Typography>
-        {/* Who and when (a snoozed item: when it comes back); a task also its sprint and merge requests. */}
+        {/* Who (a merge request has its Author column) and when (a snoozed item: when it comes back); a task also its sprint and merge requests. */}
         <Typography variant="caption" color="text.secondary" noWrap component="div">
-          {author && `${author} · `}
+          {tab !== "code" && author && `${author} · `}
           <Tooltip title={snoozed ? "Back then" : new Date(itemTime(item)).toLocaleString()}>
             <span>{snoozed ? `Back ${snoozedUntil(item)}` : relativeTime(itemTime(item))}</span>
           </Tooltip>

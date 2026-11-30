@@ -6,6 +6,7 @@ import type { InboxTab } from "@/lib/items";
 
 import {
   Approvals,
+  Author,
   BranchState,
   InboxHead,
   InboxRow,
@@ -115,6 +116,19 @@ describe("InboxRow cells", () => {
     expect(screen.queryByRole("img")).toBeNull();
   });
 
+  it("shows who opened an MR as their circle, named on hover, a dash when unknown", async () => {
+    const { rerender } = render(<Author item={checksItem({ kind: "review_requested", payload: { author: "ann.lee" } })} />);
+    const ann = screen.getByRole("img", { name: "ann.lee" });
+    expect(ann).toHaveTextContent("AL");
+    fireEvent.mouseOver(ann);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("ann.lee");
+    rerender(<Author item={checksItem({ source: "notion_tasks", kind: "notion_task", work: "task", payload: { created_by: "Ana Rossi" } })} />);
+    expect(screen.getByRole("img", { name: "Ana Rossi" })).toHaveTextContent("AR");
+    rerender(<Author item={checksItem({ kind: "review_requested" })} />);
+    expect(screen.queryByRole("img")).toBeNull();
+    expect(screen.getByText("-")).toBeInTheDocument();
+  });
+
   it.each([
     ["an issue", checksItem({ payload: { ref: "o/v2#3", approvals_left: 1 } }), "-"],
     ["a Notion item", checksItem({ source: "notion_tasks", payload: { ref: "o/v2!3", approved: true } }), "-"],
@@ -178,8 +192,8 @@ describe("InboxRow cells", () => {
 
 describe("InboxHead", () => {
   it.each([
-    ["tasks", ["Task", "Priority", "Epic", "Estimate", "Depends on", "Status"]],
-    ["code", ["Merge request", "Project", "Worktree", "Branch", "Size", "CI/CD", "Threads", "Approvals"]],
+    ["tasks", ["Task", "Priority", "Epic", "Estimate", "Depends on", "Author", "Status"]],
+    ["code", ["Merge request", "Project", "Worktree", "Branch", "Size", "CI/CD", "Threads", "Author", "Approvals"]],
     ["mentions", ["Comment", "Where", "Thread", "Why you"]],
   ] as const)("heads the %s tab with its columns", (tab, headers) => {
     render(inTable(<InboxHead tab={tab} />));
@@ -223,10 +237,11 @@ describe("InboxRow", () => {
     expect(within(row).getByText("!3")).toBeInTheDocument();
     expect(within(row).getByText("Draft")).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Select Fix login" })).toBeChecked();
-    await waitFor(() => expect(columns("code")).toEqual(["v2", "v2-login", "fix/login", "1000+ files", "✗", "2", "-"]));
+    await waitFor(() => expect(columns("code")).toEqual(["v2", "v2-login", "fix/login", "1000+ files", "✗", "2", "Y", "-"]));
     expect(within(row).getByText("v2-login")).toHaveAttribute("title", "/w/v2-login");
-    // Your own MR: "You" before the time, like any author.
-    expect(within(row).getByText(/You ·/)).toBeInTheDocument();
+    // Your own MR: "You" in the Author column, not again before the time.
+    expect(within(row).getByRole("img", { name: "You" })).toBeInTheDocument();
+    expect(within(row).queryByText(/You ·/)).toBeNull();
     fireEvent.click(within(row).getByRole("button", { name: "Fix pipeline" }));
     expect(onStartSession).toHaveBeenCalledTimes(1);
   });
@@ -242,7 +257,7 @@ describe("InboxRow", () => {
     renderRow({ item: checksItem({ kind: "review_requested", payload: { ref: "o/v2!3", bot: true } }) });
     const row = screen.getByRole("row", { name: "Open Fix login" });
     expect(within(row).getByText("Bot")).toBeInTheDocument();
-    expect(within(row).getByText(/Dependency bot ·/)).toBeInTheDocument();
+    expect(within(row).getByRole("img", { name: "Dependency bot" })).toBeInTheDocument();
   });
 
   it("shows a task with its priority, epic, estimate, status and linked merge requests once each", () => {
@@ -257,7 +272,7 @@ describe("InboxRow", () => {
       // The same MR open twice (failing checks, then threads) links once.
       linked: [mrItem, { ...mrItem, id: 21, kind: "changes_requested" }],
     });
-    expect(columns("tasks")).toEqual(["", "Docs", "3 h", "OPS-0A task Charles cannot read", "In progress"]);
+    expect(columns("tasks")).toEqual(["", "Docs", "3 h", "OPS-0A task Charles cannot read", "-", "In progress"]);
     // Each dependency by its ID, its title on hover, linked to its page when it has one.
     expect(screen.getByRole("link", { name: "Design API" })).toHaveAttribute("href", "https://notion.so/d");
     fireEvent.click(screen.getByRole("link", { name: "Design API" }));
@@ -319,7 +334,7 @@ describe("InboxRow", () => {
   it("shows dashes for a task without details", () => {
     mockFetch();
     renderRow({ tab: "tasks", item: task({ payload: {} }) });
-    expect(columns("tasks")).toEqual(["-", "-", "-", "-", ""]);
+    expect(columns("tasks")).toEqual(["-", "-", "-", "-", "-", ""]);
   });
 
   it("shows a comment by where it is, how long the thread is and why you", () => {
