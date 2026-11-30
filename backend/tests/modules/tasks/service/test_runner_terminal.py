@@ -156,6 +156,29 @@ def test_one_idle_check_is_not_enough(database, repo, terminal):
     assert len(probe.asked) >= 5
 
 
+def test_a_session_stuck_on_an_error_fails_the_run_with_its_screen(database, repo, terminal, monkeypatch):
+    monkeypatch.setattr(runner_module, "ERROR_CHECKS", 3)
+    terminal.shown = "working\n\nError: Retry failed after 3 attempts: fetch failed\n"
+    tid = add(database, repo, cli="pi")
+    runner(database, Probe([Turn("running", 1), Turn("error", 2), Turn("running", 3), Turn("error", 4)])).step()
+    done = wait_done(database, tid)
+    assert (done.status, done.exit_code) == ("failed", 1)
+    assert done.result.startswith("The agent stopped on an error. Its terminal showed:\n\nworking\nError: Retry failed")
+    assert terminal.closed == [f"charles-run-{tid}"]
+
+
+def test_an_error_screen_that_cannot_be_read(database, repo, terminal, monkeypatch):
+    monkeypatch.setattr(runner_module, "ERROR_CHECKS", 1)
+
+    def unreadable(_name):
+        raise tmux.TerminalError("gone")
+
+    monkeypatch.setattr(runner_module.tmux, "screen", unreadable)
+    tid = add(database, repo, cli="pi")
+    runner(database, Probe([Turn("error", 1)])).step()
+    assert wait_done(database, tid).result.startswith("The agent stopped on an error. Its terminal showed:")
+
+
 def test_a_resumed_run_resumes_its_session_in_the_terminal(database, repo, terminal):
     tid = add(database, repo, resume_external_id="sess-1")
     runner(database, Probe([Turn("running", 5), Turn("idle", 6)])).step()

@@ -54,6 +54,10 @@ READY_S = 30.0
 STARTUP_S = 300.0
 CLOSED = "The session was closed before its turn ended."
 NEVER_STARTED = "The CLI did not start its session in {} minutes. Its terminal showed:\n\n{}"
+# Checks in a row a session stays on an error before its run fails (about a minute at ``POLL_S``): a CLI that gave
+# up on its provider (a timeout, an outage) waits at its prompt forever, holding its schedule busy.
+ERROR_CHECKS = 30
+FAILED = "The agent stopped on an error. Its terminal showed:\n\n{}"
 
 
 @dataclass(frozen=True)
@@ -122,6 +126,14 @@ class _Terminal:
     def kill(self) -> None:
         tmux.close(self.name)
 
+    def _last_lines(self, count: int = 15) -> str:
+        """The terminal's last ``count`` non-blank lines, or empty when it cannot be read."""
+        try:
+            shown = tmux.screen(self.name)
+        except tmux.TerminalError:
+            return ""
+        return "\n".join([line for line in shown.splitlines() if line.strip()][-count:])
+
     def _stuck(self, started: float) -> str | None:
         """Why a run whose session is still unknown cannot start: its CLI waits for the person, or took too long."""
         try:
@@ -138,9 +150,9 @@ class _Terminal:
 
         The turn is over when the session is idle again after the agent answered (more requests than when it was
         first seen), on ``IDLE_CHECKS`` checks in a row: a TUI that starts idle, or a session stopped on a question
-        (``waiting``), stays open.
+        (``waiting``), stays open. A session on an error for ``ERROR_CHECKS`` checks in a row fails the run.
         """
-        first, idle_checks, started = None, 0, time.monotonic()
+        first, idle_checks, error_checks, started = None, 0, 0, time.monotonic()
         if self.typed is not None:
             first = self._type_prompt(*self.typed)
         while True:
@@ -164,6 +176,11 @@ class _Terminal:
                     answer = self.probe.last_answer(self.run_id, self.pid, self.since)
                     tmux.close(self.name)
                     return 0, answer
+                error_checks = error_checks + 1 if turn.status == "error" else 0
+                if error_checks >= ERROR_CHECKS:
+                    why = FAILED.format(self._last_lines())
+                    tmux.close(self.name)
+                    return 1, why
             time.sleep(self.poll_s)
 
 
