@@ -7,7 +7,22 @@ from urllib.parse import quote
 
 from charles.core.exceptions import DomainValidationError
 from charles.integrations import runner
+from charles.integrations.base import ProviderError
 from charles.integrations.gitlab import renovate
+
+# Why GitLab will not merge now (``detailed_merge_status``): it answers the merge with a bare 405 instead.
+_BLOCKED = {
+    "ci_still_running": "its pipeline is still running",
+    "ci_must_pass": "its pipeline has to pass first",
+    "not_approved": "it still needs approvals",
+    "discussions_not_resolved": "it has unresolved threads",
+    "draft_status": "it is a draft",
+    "conflict": "it has conflicts",
+    "need_rebase": "it needs a rebase onto its target",
+    "not_open": "it is not open",
+    "requested_changes": "a reviewer requested changes",
+    "blocked_status": "another merge request blocks it",
+}
 
 
 def _split(ref: str, sep: str) -> tuple[str, str]:
@@ -63,9 +78,18 @@ def merge(host: str, ref: str, *, approve_first: bool) -> None:
     mr = runner.run_json([*glab, base])
     if mr.get("state") == "merged":
         return
+    status = str(mr.get("detailed_merge_status") or "")
+    if status in _BLOCKED:
+        raise DomainValidationError(f"GitLab cannot merge {ref} yet: {_BLOCKED[status]}")
     # The head just read: GitLab refuses the merge if the branch moved since (a commit nobody saw).
     head = ["-f", f"sha={mr['sha']}"] if mr.get("sha") else []
-    runner.run([*glab, "-X", "PUT", f"{base}/merge", *head])
+    try:
+        runner.run([*glab, "-X", "PUT", f"{base}/merge", *head])
+    except ProviderError as exc:
+        # A status not listed above, or one that changed since it was read.
+        if "405" not in str(exc):
+            raise
+        raise DomainValidationError(f"GitLab refused to merge {ref} ({status or 'status unknown'})") from exc
 
 
 def rebase(host: str, ref: str) -> None:

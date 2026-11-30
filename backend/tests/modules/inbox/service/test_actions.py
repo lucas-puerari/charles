@@ -8,6 +8,7 @@ import pytest
 
 from charles.core.exceptions import DomainValidationError
 from charles.integrations import runner as cli
+from charles.integrations.base import ProviderError
 from charles.modules.inbox.domain.commands import RunItemAction
 from charles.modules.inbox.domain.model import AttentionItem
 from charles.modules.inbox.service.handlers.command_handlers import run_item_action
@@ -122,6 +123,30 @@ def test_merge_names_the_head_it_read(monkeypatch):
     monkeypatch.setattr(cli, "run", lambda argv, **_k: writes.append(argv[-5:]))
     perform(mr_item("ready_to_merge"), "merge", {}, {})
     assert writes == [["-X", "PUT", "projects/grp%2Fapp/merge_requests/3/merge", "-f", "sha=abc123"]]
+
+
+def test_merge_says_why_gitlab_will_not_merge(monkeypatch):
+    writes = []
+    mr = {"state": "opened", "sha": "abc123", "detailed_merge_status": "ci_still_running"}
+    monkeypatch.setattr(cli, "run_json", lambda argv, **_k: mr)
+    monkeypatch.setattr(cli, "run", lambda argv, **_k: writes.append(argv))
+    with pytest.raises(DomainValidationError, match="grp/app!3 yet: its pipeline is still running"):
+        perform(mr_item("ready_to_merge"), "merge", {}, {})
+    assert writes == []  # nothing sent: GitLab would answer a bare 405
+
+
+def test_merge_turns_a_bare_405_into_a_reason(monkeypatch):
+    def refuse(argv, **_k):
+        raise ProviderError("glab: 405 Method Not Allowed (HTTP 405)")
+
+    mr = {"state": "opened", "detailed_merge_status": "merge_time"}
+    monkeypatch.setattr(cli, "run_json", lambda argv, **_k: mr)
+    monkeypatch.setattr(cli, "run", refuse)
+    with pytest.raises(DomainValidationError, match=r"refused to merge grp/app!3 \(merge_time\)"):
+        perform(mr_item("ready_to_merge"), "merge", {}, {})
+    monkeypatch.setattr(cli, "run", lambda argv, **_k: (_ for _ in ()).throw(ProviderError("glab: 500")))
+    with pytest.raises(ProviderError, match="500"):
+        perform(mr_item("ready_to_merge"), "merge", {}, {})
 
 
 def test_asks_renovate_to_recreate_once(monkeypatch):
