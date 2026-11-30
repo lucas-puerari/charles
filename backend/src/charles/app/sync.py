@@ -59,6 +59,9 @@ def sync_provider(database: Database, bus: MessageBus, kind: str, factory: Facto
         with ratelimit.for_provider(kind, paced=paced):
             found = factory(kind, config).fetch()
     except ProviderError as exc:
+        if exc.code == "PROVIDER_INTERRUPTED":  # not the provider's fault: the next poll retries, nothing to show
+            log.info("provider %s sync interrupted: %s", kind, exc.message)
+            return 0
         bus.handle(RecordSyncFailure(kind=kind, error=exc.message, at=now()))
         log.warning("provider %s sync failed: %s", kind, exc.message)
         return 0

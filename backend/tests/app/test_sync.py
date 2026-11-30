@@ -76,6 +76,11 @@ class TestSync:
         assert sync.sync_provider(database, bus, "gitlab", fake_factory) == 0
         assert "500" in provider(database).last_error
 
+    def test_interrupted_is_not_a_failure(self, database, bus):
+        self.ready(database, bus, config={"fail": "interrupted"})
+        assert sync.sync_provider(database, bus, "gitlab", fake_factory) == 0
+        assert provider(database).last_error is None
+
     def test_not_ready_or_disabled_is_skipped(self, database, bus):
         bus.handle(RegisterCatalogProviders())
         assert sync.sync_provider(database, bus, "gitlab", fake_factory) == 0  # never checked

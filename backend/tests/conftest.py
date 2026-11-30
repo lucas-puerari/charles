@@ -22,7 +22,7 @@ start_mappers()  # the app maps the domain models in create_app; tests also open
 
 
 class FakeIntegration:
-    """Provider double: config["fail"] makes fetch fail; FAKE_ITEMS[kind] is what it reports."""
+    """Provider double: config["fail"] makes fetch fail ("interrupted": killed by a signal); FAKE_ITEMS[kind] is what it reports."""
 
     def __init__(self, kind: str, config: dict) -> None:
         self.kind, self.config = kind, config
@@ -31,6 +31,8 @@ class FakeIntegration:
         return f"{self.kind}-user"
 
     def fetch(self) -> list[Found]:
+        if self.config.get("fail") == "interrupted":
+            raise ProviderError(f"{self.kind} was interrupted (SIGINT)", "PROVIDER_INTERRUPTED")
         if self.config.get("fail"):
             raise ProviderError("service returned 500")
         return [Found(**f) for f in FAKE_ITEMS.get(self.kind, [])]

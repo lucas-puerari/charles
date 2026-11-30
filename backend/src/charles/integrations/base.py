@@ -13,7 +13,7 @@ class ProviderError(BaseError):
     """The external service failed or rejected the credential."""
 
     def __init__(self, message: str, code: str = "PROVIDER_ERROR") -> None:
-        """Keep a stable code (``PROVIDER_AUTH`` or ``PROVIDER_ERROR``)."""
+        """Keep a stable code (``PROVIDER_AUTH``, ``PROVIDER_ERROR`` or ``PROVIDER_INTERRUPTED``)."""
         super().__init__(message, code)
 
 

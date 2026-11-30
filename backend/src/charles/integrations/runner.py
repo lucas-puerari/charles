@@ -2,6 +2,7 @@
 
 import json
 import shutil
+import signal
 import subprocess  # ruff: ignore[suspicious-subprocess-import]
 from typing import Any
 
@@ -28,6 +29,9 @@ def run(argv: list[str], *, stdin: str | None = None, timeout: int = TIMEOUT) ->
         raise ProviderError(f"{argv[0]} is not installed") from exc
     except subprocess.TimeoutExpired as exc:
         raise ProviderError(f"{argv[0]} timed out after {timeout}s") from exc
+    if proc.returncode < 0:  # killed by a signal, e.g. Ctrl+C on `charles serve` reaches its children too
+        name = signal.Signals(-proc.returncode).name
+        raise ProviderError(f"{argv[0]} was interrupted ({name})", "PROVIDER_INTERRUPTED")
     if proc.returncode != 0:
         message = (proc.stderr or proc.stdout).strip().splitlines()
         detail = message[-1] if message else f"exit code {proc.returncode}"

@@ -27,6 +27,15 @@ class TestCliRunner:
             cli.run([sys.executable, "-c", "import sys; sys.exit(3)"])
         assert err.value.code == "PROVIDER_ERROR"
         assert "exit code 3" in err.value.message
+        with pytest.raises(ProviderError, match=r"was interrupted \(SIGINT\)") as err:
+            cli.run(
+                [
+                    sys.executable,
+                    "-c",
+                    "import os, signal; signal.signal(signal.SIGINT, signal.SIG_DFL); os.kill(os.getpid(), signal.SIGINT)",
+                ]
+            )
+        assert err.value.code == "PROVIDER_INTERRUPTED"
         with pytest.raises(ProviderError, match="invalid JSON"):
             cli.run_json([sys.executable, "-c", "print('nope')"])
         with pytest.raises(ProviderError, match="could not run"):
