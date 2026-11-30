@@ -239,6 +239,7 @@ class Runner:
             template, session_id = launcher.RESUME_TEMPLATES[task.cli or ""], task.resume_external_id
         try:
             workdir = worktree.prepare_workdir(task.id, task.project_dir, task.worktree_path)
+            launcher.prepare_folder(task.cli or "", workdir)
             argv = launcher.build_argv(
                 template,
                 task.prompt,

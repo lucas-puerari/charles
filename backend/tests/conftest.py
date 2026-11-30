@@ -11,6 +11,7 @@ from charles.app.settings import Settings
 from charles.database.engine import Database
 from charles.database.orm.mappers import start_mappers
 from charles.integrations.agent_cli import launcher
+from charles.integrations.agent_cli import trust
 from charles.integrations.base import Found
 from charles.integrations.base import ProviderError
 from charles.integrations.tmux import client as tmux
@@ -102,6 +103,13 @@ def no_terminals(monkeypatch):
     """No test sees the tmux server of the machine: Charles' terminals are none, unless a test says otherwise."""
     monkeypatch.setattr(tmux, "panes", list)
     monkeypatch.setattr(tmux, "available", lambda: False)
+
+
+@pytest.fixture(autouse=True)  # ruff: ignore[pytest-fixture-autouse] - every test, or one writes ~/.claude.json
+def claude_config(monkeypatch, tmp_path) -> Path:
+    """Claude Code's global config, where runs mark their folder trusted: a test's own, never the machine's."""
+    monkeypatch.setenv(trust.CONFIG_DIR_ENV, str(tmp_path / "claude-config"))
+    return tmp_path / "claude-config" / ".claude.json"
 
 
 @pytest.fixture(autouse=True)  # ruff: ignore[pytest-fixture-autouse] - every test, or a bug spends real tokens

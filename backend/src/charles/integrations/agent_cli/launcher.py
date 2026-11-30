@@ -4,9 +4,12 @@ Placeholders are whole argv elements or substrings; never a shell. The tables be
 so tests may add a CLI to them.
 """
 
+from collections.abc import Callable
 import os
 from pathlib import Path
 import subprocess  # ruff: ignore[suspicious-subprocess-import]
+
+from charles.integrations.agent_cli import trust
 
 PROMPT, SESSION_ID, RUN_ID = "<prompt>", "<session_id>", "<run_id>"
 
@@ -37,8 +40,8 @@ RESUME_TEMPLATES: dict[str, list[str]] = {
 # What a CLI's TUI shows once it takes input, for a prompt typed into it (opencode's footer hint).
 READY_MARK: dict[str, str] = {"opencode": "ctrl+p"}
 # Screens on which a CLI waits for the person before its session even starts, and what to tell them. claude asks
-# whether to trust a folder it has not seen (checked on Claude Code 2.1: a run's worktree is trusted when its
-# repository is). Answering for the person would trust the folder for every later session, so the run fails instead.
+# whether to trust a folder it has not seen: Charles marks each run's repository trusted first (``prepare_folder``),
+# so it shows only when that failed (the log says why); the run fails rather than answer the screen.
 _UNTRUSTED = (
     "Claude Code asks whether to trust the run's folder. Open the repository once with `claude` in a terminal, "
     'answer "Yes, I trust this folder", then run again.'
@@ -46,6 +49,8 @@ _UNTRUSTED = (
 BLOCKING_SCREENS: dict[str, tuple[tuple[str, str], ...]] = {
     "claude": (("trust this folder", _UNTRUSTED),),
 }
+# What a CLI needs done to a run's folder before it starts there: claude, the folder trusted (``trust``).
+PREPARE_FOLDER: dict[str, Callable[[str], None]] = {"claude": trust.trust}
 # Tells the agent which run it is, so ``charles propose`` can link a proposal to the session to resume.
 RUN_ENV = "CHARLES_RUN_ID"
 # Variables a CLI's runs get on top of ``RUN_ENV``. claude moves a Bash call that runs over two minutes to the
@@ -64,6 +69,12 @@ ALLOWED_TOOLS_FLAG: dict[str, str] = {"claude": "--allowedTools"}
 # Charles' own CLI, which every run may call to leave a decision to the user (``charles propose``): approved on top
 # of any rules, so an agent with its own rules, or a scheduled run, can still propose instead of guessing.
 CHARLES_TOOLS: tuple[str, ...] = ("Bash(charles propose:*)", "Bash(charles proposal:*)")
+
+
+def prepare_folder(cli: str, workdir: str) -> None:
+    """Make ``workdir`` ready for ``cli`` to start in (``PREPARE_FOLDER``); nothing for a CLI that needs nothing."""
+    if prepare := PREPARE_FOLDER.get(cli):
+        prepare(workdir)
 
 
 def run_env(cli: str, run_id: int) -> dict[str, str]:

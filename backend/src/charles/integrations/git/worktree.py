@@ -67,6 +67,26 @@ def _prepare(run_id: int, project_dir: str) -> str:
     return str(workdir)
 
 
+def repository_root(folder: str | Path) -> Path | None:
+    """The main checkout of the repository holding ``folder`` (from a worktree too); ``folder`` itself outside git.
+
+    ``None`` when git times out or cannot run.
+    """
+    try:
+        common = _git("rev-parse", "--path-format=absolute", "--git-common-dir", cwd=str(folder))
+        if common.returncode != 0:
+            return Path(folder)  # not a git repository
+        git_dir = Path(common.stdout.strip())
+        if git_dir.name == ".git":
+            return git_dir.parent
+        # A submodule's or a bare repository's git folder is not inside a checkout: the checkout's own top.
+        top = _git("rev-parse", "--show-toplevel", cwd=str(folder))
+        return Path(top.stdout.strip()) if top.returncode == 0 else Path(folder)
+    except (subprocess.TimeoutExpired, OSError) as exc:
+        log.warning("finding the repository of %s: %s", folder, _failed(exc))
+        return None
+
+
 def run_worktree(workdir: str | Path) -> tuple[Path, int] | None:
     """The run worktree (``.charles/worktrees/run-<id>``) holding ``workdir``, and that run's id; ``None`` outside one.
 

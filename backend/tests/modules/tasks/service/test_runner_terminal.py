@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from dataclasses import field
 from datetime import UTC
 from datetime import datetime
+import json
 import threading
 from types import SimpleNamespace
 
@@ -197,6 +198,14 @@ def test_a_tui_never_ready_is_typed_into_anyway(database, repo, terminal, monkey
     runner(database, Probe([Turn("running", 1), Turn("idle", 2)])).step()
     assert wait_done(database, tid).status == "done"
     assert typed == ["go on"]
+
+
+def test_a_claude_run_trusts_its_repository_first(database, repo, terminal, claude_config):
+    tid = add(database, repo)
+    runner(database, Probe([Turn("running", 1), Turn("idle", 2)])).step()
+    assert wait_done(database, tid).status == "done"
+    trusted = json.loads(claude_config.read_text())["projects"]
+    assert trusted == {str(repo.resolve()): {"hasTrustDialogAccepted": True}}  # the repository, not the worktree
 
 
 def test_a_cli_asking_to_trust_its_folder_fails_the_run(database, repo, terminal):
