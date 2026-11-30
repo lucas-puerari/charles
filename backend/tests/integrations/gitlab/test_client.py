@@ -67,6 +67,8 @@ class TestGitLab:
                     author={"username": "me", "name": "Me Myself"},
                 ),
                 mr(4, detailed_merge_status="mergeable", blocking_discussions_resolved=True, author={"username": "me"}),
+                # Mergeable with open threads: the project does not block on them, they still need you.
+                mr(7, detailed_merge_status="mergeable", blocking_discussions_resolved=True, author={"username": "me"}),
                 mr(5, detailed_merge_status="conflict", has_conflicts=True),
                 mr(6, detailed_merge_status="need_rebase"),
             ],
@@ -89,6 +91,9 @@ class TestGitLab:
                 "diverged_commits_count": "3",
             },
             "projects/7/merge_requests/5/discussions?per_page=100": [{}],
+            "projects/7/merge_requests/7/approvals": {},
+            "projects/7/merge_requests/7?include_diverged_commits_count=true": {"head_pipeline": {"status": "success"}},
+            "projects/7/merge_requests/7/discussions?per_page=100": [resolved, unresolved],
             "projects/7/merge_requests/6?include_diverged_commits_count=true": {
                 "head_pipeline": None,
                 "diverged_commits_count": True,
@@ -128,6 +133,8 @@ class TestGitLab:
             ("checks_failed", "grp/app!3"),
             ("changes_requested", "grp/app!3"),
             ("ready_to_merge", "grp/app!4"),
+            ("changes_requested", "grp/app!7"),
+            ("ready_to_merge", "grp/app!7"),
             ("merge_conflict", "grp/app!5"),
             ("merge_conflict", "grp/app!6"),
             ("issue_assigned", "grp/app#1"),
@@ -170,10 +177,10 @@ class TestGitLab:
         assert by_ref["grp/app!4"]["approvals_left"] is None
         assert by_ref["grp/app!4"]["approved_by"] == []
         assert sorted(call[4] for call in seen if "include_diverged_commits_count" in call[4]) == sorted(
-            f"projects/7/merge_requests/{i}?include_diverged_commits_count=true" for i in (1, 3, 4, 5, 6, 10)
+            f"projects/7/merge_requests/{i}?include_diverged_commits_count=true" for i in (1, 3, 4, 5, 6, 7, 10)
         )
         assert sorted(call[4] for call in seen if call[4].endswith("/approvals")) == sorted(
-            f"projects/7/merge_requests/{i}/approvals" for i in (1, 3, 4, 5, 6, 8, 10)
+            f"projects/7/merge_requests/{i}/approvals" for i in (1, 3, 4, 5, 6, 7, 8, 10)
         )
         assert (first["files"], first["merge_status"], first["conflicts"]) == (1000, "need_rebase", False)  # 7 behind
         assert first["renovate_rebase"] is None  # not a Renovate update

@@ -281,7 +281,8 @@ class GitLab:
             out.append(item("checks_failed"))
         if mr.get("has_conflicts") or status in {"conflict", "need_rebase"}:
             out.append(item("merge_conflict"))
-        if mr.get("blocking_discussions_resolved") is False:
+        # Open threads ask you to act even where the project lets an MR merge with them, as on GitHub.
+        if mr.get("blocking_discussions_resolved") is False or health["threads"]:
             out.append(item("changes_requested"))
         if status == "mergeable" and not mr.get("draft"):
             out.append(item("ready_to_merge"))
