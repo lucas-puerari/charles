@@ -171,7 +171,7 @@ export function Approvals({ item }: { item: ItemOut }) {
   );
 }
 
-/** Who opened the merge request or created the task: their circle, like the approvers', named on hover; "-" when unknown. */
+/** Who opened the merge request, created the task or wrote the comment: their circle, like the approvers', named on hover; "-" when unknown. */
 export function Author({ item }: { item: ItemOut }) {
   const creator = typeof item.payload.created_by === "string" && item.payload.created_by ? item.payload.created_by : null;
   const name = item.work === "task" ? creator : authorOf(item);
@@ -348,7 +348,7 @@ export function DependsOn({ item }: { item: ItemOut }) {
  *   it stands (status).
  * - Code: which project, where it is checked out here (worktree), branch (its name, an icon per problem: conflicts, behind its target), how big (changed files), its pipeline,
  *   open review threads, approvals. One row per merge request, whatever the number of open problems.
- * - Mentions (comments for you in Notion docs and tasks, GitLab MRs and issues): where, thread length, why you.
+ * - Mentions (comments for you in Notion docs and tasks, GitLab MRs and issues): where, thread length, who wrote it, why you.
  */
 export const TAB_COLUMNS: Record<InboxTab, InboxColumn[]> = {
   tasks: [
@@ -393,6 +393,7 @@ export const TAB_COLUMNS: Record<InboxTab, InboxColumn[]> = {
       hide: HIDE_MD,
       render: (i) => <Muted>{typeof i.payload.comments === "number" ? `${i.payload.comments} message${i.payload.comments === 1 ? "" : "s"}` : "-"}</Muted>,
     },
+    { key: "author", header: "Author", width: 72, hide: HIDE_SM, render: (i) => <Author item={i} /> },
     { key: "why", header: "Why you", width: 140, hide: HIDE_SM, render: (i) => <Muted>{whyLabel(i) ?? "-"}</Muted> },
   ],
 };

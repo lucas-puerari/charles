@@ -194,7 +194,7 @@ describe("InboxHead", () => {
   it.each([
     ["tasks", ["Task", "Priority", "Epic", "Estimate", "Depends on", "Author", "Status"]],
     ["code", ["Merge request", "Project", "Worktree", "Branch", "Size", "CI/CD", "Threads", "Author", "Approvals"]],
-    ["mentions", ["Comment", "Where", "Thread", "Why you"]],
+    ["mentions", ["Comment", "Where", "Thread", "Author", "Why you"]],
   ] as const)("heads the %s tab with its columns", (tab, headers) => {
     render(inTable(<InboxHead tab={tab} />));
     expect(screen.getAllByRole("cell").map((c) => c.textContent).filter(Boolean)).toEqual(headers);
@@ -337,20 +337,20 @@ describe("InboxRow", () => {
     expect(columns("tasks")).toEqual(["-", "-", "-", "-", "-", ""]);
   });
 
-  it("shows a comment by where it is, how long the thread is and why you", () => {
+  it("shows a comment by where it is, how long the thread is, who wrote it and why you", () => {
     mockFetch();
     renderRow({
       tab: "mentions",
       item: comment({ payload: { page: "Roadmap", comments: 1, why: "replied", author: "ann" } }),
     });
     expect(screen.getByRole("row", { name: "Open can you check this?" })).toHaveTextContent("ann ·");
-    expect(columns("mentions")).toEqual(["Roadmap", "1 message", "Answer to you"]);
+    expect(columns("mentions")).toEqual(["Roadmap", "1 message", "A", "Answer to you"]);
   });
 
   it("counts the messages of a longer thread and dashes what is unknown", () => {
     mockFetch();
     renderRow({ tab: "mentions", item: comment({ payload: { comments: 4 } }) });
-    expect(columns("mentions")).toEqual(["-", "4 messages", "-"]);
+    expect(columns("mentions")).toEqual(["-", "4 messages", "-", "-"]);
   });
 
   it("offers to unsnooze a snoozed item and says when it comes back", () => {

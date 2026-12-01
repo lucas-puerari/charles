@@ -89,7 +89,7 @@ describe("InboxList sections", () => {
     const headers = () => screen.getAllByRole("columnheader").map((h) => h.textContent).filter(Boolean);
     expect(headers()).toEqual(["Task", "Priority", "Epic", "Estimate", "Depends on", "Author", "Status"]);
     fireEvent.click(screen.getByRole("tab", { name: /Mentions/ }));
-    expect(headers()).toEqual(["Comment", "Where", "Thread", "Why you"]);
+    expect(headers()).toEqual(["Comment", "Where", "Thread", "Author", "Why you"]);
 
     fireEvent.click(screen.getByRole("tab", { name: /Code/ }));
     expect(headers()).toEqual(["Merge request", "Project", "Worktree", "Branch", "Size", "CI/CD", "Threads", "Author", "Approvals"]);
