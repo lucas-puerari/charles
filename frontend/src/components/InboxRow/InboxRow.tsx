@@ -303,6 +303,21 @@ function snoozedUntil(item: ItemOut): string {
     : "-";
 }
 
+/** How many messages the comment's thread has: a bubble and the count, muted (a long thread is not a problem), the count spelled out on hover; "-" when unknown. */
+export function ThreadLength({ item }: { item: ItemOut }) {
+  const n = item.payload.comments;
+  if (typeof n !== "number") return <Muted>-</Muted>;
+  const label = `${n} message${n === 1 ? "" : "s"}`;
+  return (
+    <Tooltip title={label}>
+      <Stack direction="row" spacing={0.4} alignItems="center" role="img" aria-label={label} sx={{ color: "text.secondary" }}>
+        <ChatBubbleOutline sx={{ fontSize: 15 }} />
+        <Typography variant="body2">{n}</Typography>
+      </Stack>
+    </Tooltip>
+  );
+}
+
 /** A column of a tab after the title: header, fixed width, the screens it shows on, and the cell. */
 export interface InboxColumn {
   key: string;
@@ -386,13 +401,7 @@ export const TAB_COLUMNS: Record<InboxTab, InboxColumn[]> = {
   ],
   mentions: [
     { key: "where", header: "Where", width: 220, hide: HIDE_MD, render: (i) => <Muted title={pageOf(i) ?? undefined}>{pageOf(i) ?? "-"}</Muted> },
-    {
-      key: "thread",
-      header: "Thread",
-      width: 100,
-      hide: HIDE_MD,
-      render: (i) => <Muted>{typeof i.payload.comments === "number" ? `${i.payload.comments} message${i.payload.comments === 1 ? "" : "s"}` : "-"}</Muted>,
-    },
+    { key: "thread", header: "Thread", width: 80, hide: HIDE_MD, render: (i) => <ThreadLength item={i} /> },
     { key: "author", header: "Author", width: 72, hide: HIDE_SM, render: (i) => <Author item={i} /> },
     { key: "why", header: "Why you", width: 140, hide: HIDE_SM, render: (i) => <Muted>{whyLabel(i) ?? "-"}</Muted> },
   ],
