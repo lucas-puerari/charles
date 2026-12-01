@@ -270,15 +270,35 @@ def _mentions(comment: dict[str, Any], user_id: str) -> bool:
     )
 
 
+def _comment_author(comment: dict[str, Any], people: dict[str, str | None]) -> str | None:
+    """Who wrote the comment: its custom display name, else its creator's name (read once per sync); None when unknown.
+
+    Notion lists a comment's creator by id only, so a person's name takes a ``/v1/users`` read.
+    """
+    shown = comment.get("display_name")
+    if isinstance(shown, dict):
+        shown = shown.get("resolved_name")
+    if isinstance(shown, str) and shown:
+        return shown
+    author_id = str((comment.get("created_by") or {}).get("id") or "")
+    if not author_id:
+        return None
+    if author_id not in people:
+        people[author_id] = user_name(author_id)
+    return people[author_id]
+
+
 def comments_for_me(page_id: str, page_title_: str, url: str | None, user_id: str, *, owner: bool) -> list[Found]:
     """Open discussions on a page that wait for ``user_id``.
 
     A discussion waits for you when its last comment is not yours and either you own the
     page (``owner``: a task assigned to you), you are mentioned in it, or you took part in it.
     Its payload keeps the whole ``thread`` (author, time, full text of each comment).
+    Each author's name is read once, and only for the discussions that wait for you.
     """
     if not user_id:
         return []
+    people: dict[str, str | None] = {}
     threads: dict[str, list[dict[str, Any]]] = {}
     for comment in list_comments(page_id):
         threads.setdefault(str(comment.get("discussion_id")), []).append(comment)
@@ -292,7 +312,7 @@ def comments_for_me(page_id: str, page_title_: str, url: str | None, user_id: st
             continue
         thread = [
             {
-                "author": c.get("display_name") or None,
+                "author": _comment_author(c, people),
                 "at": c.get("created_time"),
                 "text": _plain(c.get("rich_text")).strip(),
             }
@@ -315,7 +335,7 @@ def comments_for_me(page_id: str, page_title_: str, url: str | None, user_id: st
                 None,
                 {
                     "page": page_title_,
-                    "author": last.get("display_name") or None,
+                    "author": thread[-1]["author"],
                     "updated_at": last.get("created_time"),
                     "comments": len(comments),
                     "why": why,

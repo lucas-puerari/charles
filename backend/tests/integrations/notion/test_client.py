@@ -122,8 +122,7 @@ def comment(cid, discussion, author, text="hi", mention=None, at="2026-11-17T10:
     return {
         "id": cid,
         "discussion_id": discussion,
-        "created_by": {"id": author},
-        "display_name": f"name-{author}",
+        "created_by": {"object": "user", "id": author},  # Notion gives the author by id only
         "created_time": at,
         "rich_text": rich,
     }
@@ -140,6 +139,31 @@ THREADS = [
 
 
 class TestNotionComments:
+    @pytest.fixture
+    def names(self, monkeypatch):
+        """Comment authors' names by id, without ``/v1/users`` reads; the ids read, in order."""
+        reads = []
+        monkeypatch.setattr(notion, "user_name", lambda uid: reads.append(uid) or f"name-{uid}")
+        return reads
+
+    def test_the_author_is_read_by_id_once(self, monkeypatch, names):
+        thread = [comment("1", "d", "ana"), comment("2", "d", "bob"), comment("3", "d", "ana", mention="me")]
+        monkeypatch.setattr(notion, "list_comments", lambda _pid: [*thread, comment("4", "d-other", "eve")])
+        (found,) = notion.comments_for_me("p", "Spec", None, "me", owner=False)
+        assert [c["author"] for c in found.payload["thread"]] == ["name-ana", "name-bob", "name-ana"]
+        assert found.payload["author"] == "name-ana"
+        assert names == ["ana", "bob"]  # each person once, none for a discussion that does not wait for you
+
+    def test_a_custom_display_name_wins_and_an_unreadable_author_stays_unknown(self, monkeypatch):
+        bot = comment("1", "d", "bot") | {"display_name": {"type": "custom", "resolved_name": "Charles"}}
+        guest = comment("2", "d", "guest")
+        anonymous = comment("3", "d", "x") | {"created_by": {}}
+        monkeypatch.setattr(notion, "list_comments", lambda _pid: [bot, guest, anonymous])
+        monkeypatch.setattr(notion, "user_name", lambda _uid: None)
+        (found,) = notion.comments_for_me("p", "Spec", None, "me", owner=True)
+        assert [c["author"] for c in found.payload["thread"]] == ["Charles", None, None]
+
+    @pytest.mark.usefixtures("names")
     def test_the_thread_keeps_every_comment_in_full(self, monkeypatch):
         long = "x" * 500
         monkeypatch.setattr(notion, "list_comments", lambda _pid: [comment("1", "d", "ana", long)])
@@ -147,6 +171,7 @@ class TestNotionComments:
         assert found.title == f"Spec: {'x' * 140}"  # the row shows the start
         assert found.payload["thread"][0]["text"] == long  # the thread keeps it all
 
+    @pytest.mark.usefixtures("names")
     def test_rule(self, monkeypatch):
         monkeypatch.setattr(notion, "list_comments", lambda _pid: THREADS)
         refs = {f.ref for f in notion.comments_for_me("p", "Spec", "https://n/p", "me", owner=False)}
@@ -174,6 +199,7 @@ class TestNotionComments:
         }
         assert notion.comments_for_me("p", "Spec", None, "", owner=True) == []
 
+    @pytest.mark.usefixtures("names")
     def test_empty_comment_text_and_pagination(self, monkeypatch):
         pages = [
             {"results": [comment("1", "d", "ana", text="")], "has_more": True, "next_cursor": "c"},
@@ -187,6 +213,7 @@ class TestNotionComments:
         assert argvs[0][5] == "block_id==p"
         assert argvs[1][-1] == "start_cursor==c"
 
+    @pytest.mark.usefixtures("names")
     def test_tasks_include_comment_threads(self, monkeypatch):
         def fake(argv, stdin=None):
             if argv[2] == "/v1/comments":
@@ -256,6 +283,7 @@ class TestNotionComments:
         assert [f.payload.get("created_by") for f in found] == ["Ana Rossi", "Ana Rossi", None, None, None]
         assert reads == ["ana", "guest", "bot"]  # each person read once per sync
 
+    @pytest.mark.usefixtures("names")
     def test_docs_walks_sub_pages(self, monkeypatch):
         children = {
             "/v1/blocks/root/children": [
