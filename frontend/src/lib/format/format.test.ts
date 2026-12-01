@@ -41,6 +41,8 @@ describe("format", () => {
     expect(modelName("opencode/big-pickle")).toBe("big-pickle");
     expect(modelName("github-copilot/claude-sonnet-5.5")).toBe("Sonnet 5.5");
     expect(modelName("gpt-x")).toBe("gpt-x");
+    expect(modelName("gpt-6.2-sol")).toBe("GPT-6.2-Sol");
+    expect(modelName("openai-codex/gpt-5.5")).toBe("GPT-5.5");
     expect(modelName(null)).toBe("-");
   });
 

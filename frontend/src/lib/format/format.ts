@@ -63,10 +63,21 @@ export function shortPath(path: string | null): string {
 
 const FAMILY = /^claude-(opus|sonnet|haiku|fable)-(\d+)(?:[-.](\d+))?.*$/;
 
-/** Readable model name: "claude-opus-5-5" -> "Opus 5.5", "github-copilot/claude-sonnet-5.5" -> "Sonnet 5.5". */
+const GPT = /^gpt-\d/;
+
+/**
+ * Readable model name: "claude-opus-5-5" -> "Opus 5.5", "github-copilot/claude-sonnet-5.5" -> "Sonnet 5.5",
+ * "openai-codex/gpt-6.2-sol" -> "GPT-6.2-Sol" (as codex names it).
+ */
 export function modelName(model: string | null): string {
   if (!model) return "-";
   const name = model.slice(model.lastIndexOf("/") + 1);
+  if (GPT.test(name)) {
+    return name
+      .split("-")
+      .map((part, i) => (i === 0 ? "GPT" : part.charAt(0).toUpperCase() + part.slice(1)))
+      .join("-");
+  }
   return name.replace(
     FAMILY,
     (_all, family: string, major: string, minor: string | undefined) =>

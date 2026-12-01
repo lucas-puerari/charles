@@ -140,7 +140,7 @@ describe("SessionsTable", () => {
       sortBy("CLI");
       expect(titles()).toEqual(["Untitled session", "Docs", "Fix login"]);
       sortBy("Model");
-      expect(titles()).toEqual(["Untitled session", "Docs", "Fix login"]); // "Untitled session", "gpt-5", "Opus 5.5"
+      expect(titles()).toEqual(["Untitled session", "Docs", "Fix login"]); // "Untitled session", "GPT-5", "Opus 5.5"
       sortBy("Project");
       expect(titles()).toEqual(["Untitled session", "Fix login", "Docs"]); // "Untitled session", "acme/v2", "w/other"
       sortBy("Turns");
@@ -148,7 +148,7 @@ describe("SessionsTable", () => {
       sortBy("Duration");
       expect(titles()).toEqual(["Untitled session", "Fix login", "Docs"]); // 1m, 30m, 1h
       expect(screen.getByTitle("/w/other")).toHaveTextContent("w/other");
-      expect(screen.getByTitle("gpt-5")).toHaveTextContent("gpt-5");
+      expect(screen.getByTitle("gpt-5")).toHaveTextContent("GPT-5");
     });
 
     it("searches title, project, cli and model, and filters by every property", async () => {

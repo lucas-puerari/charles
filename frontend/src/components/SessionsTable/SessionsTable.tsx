@@ -132,7 +132,10 @@ export function SessionsTable({
       hideBelow: "sm",
       sortValue: (s) => modelName(s.model),
       render: (s) => (
-        <span title={s.model ?? undefined}>{modelName(s.model)}</span>
+        // One line: "GPT-6.2-Sol" would otherwise break at its hyphens.
+        <Box component="span" title={s.model ?? undefined} sx={{ whiteSpace: "nowrap" }}>
+          {modelName(s.model)}
+        </Box>
       ),
     },
     {
