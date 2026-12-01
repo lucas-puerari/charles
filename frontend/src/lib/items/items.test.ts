@@ -1,6 +1,7 @@
 import type { ItemOut } from "@/lib/api";
 import {
   draftChatOf,
+  commentsSinceRun,
   drafting,
   replyDraftOf,
   threadOf,
@@ -393,6 +394,18 @@ describe("comment threads and drafted replies", () => {
     expect(replyDraftOf(item({ payload: { draft: true } }))).toBeNull(); // a merge request's draft flag
     expect(replyDraftOf(item({ payload: { draft: null } }))).toBeNull();
     expect(drafting(item({ run: null }))).toBe(false);
+  });
+
+  it("counts the comments added after the item's latest run started", () => {
+    const thread = [
+      { author: "Ana", at: "2026-11-17T09:00:00Z", text: "asked" },
+      { author: "Ana", at: null, text: "no time" },
+      { author: "Bob", at: "2026-11-18T09:00:00Z", text: "answered" },
+    ];
+    const run = { id: 1, cli: null, status: "done" as const, session_id: null, agent_id: null, prompt_id: null, prompt_version: null, created_at: "2026-11-17T10:00:00Z", finished_at: "2026-11-17T10:05:00Z", result: null };
+    expect(commentsSinceRun(item({ payload: { thread }, run }))).toBe(1);
+    expect(commentsSinceRun(item({ payload: { thread }, run: null }))).toBe(0);
+    expect(commentsSinceRun(item({ payload: { thread }, run: { ...run, created_at: "not a time" } }))).toBe(0);
   });
 
   it("reads the chat about a draft, skipping what is not a message", () => {

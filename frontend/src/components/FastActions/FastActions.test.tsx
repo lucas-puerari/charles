@@ -200,6 +200,37 @@ describe("PrimaryAction", () => {
     expect(screen.getByRole("note")).toHaveTextContent("The agent's last run ended without a draft.");
   });
 
+  it("shows a long result only in the run's session, never cut mid-word", () => {
+    mockFetch();
+    const report = `${"x".repeat(400)} I didn't check open merge requests.`;
+    wrap(<PrimaryAction item={item({ source: "notion_docs", kind: "notion_comment", actions: ["reply"], payload: { ref: "d1" }, run: { ...RUN, status: "done", session_id: 7, finished_at: "2026-11-17T10:05:00Z", result: report } })} onStartSession={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+    expect(screen.getByRole("note")).toHaveTextContent("The agent's last run ended without a draft. See its session");
+    expect(screen.getByRole("link", { name: "See its session" })).toHaveAttribute("href", "/sessions?session=7");
+  });
+
+  it("says the thread moved past the last draft rather than that the run drafted nothing", () => {
+    mockFetch();
+    const thread = [
+      { author: "Ana", at: "2026-11-17T09:00:00Z", text: "stored?" },
+      { author: "Ana", at: "2026-11-18T09:00:00Z", text: "only resolved ones" },
+      { author: "Bob", at: "2026-11-18T10:00:00Z", text: "agreed" },
+    ];
+    wrap(<PrimaryAction item={item({ source: "notion_docs", kind: "notion_comment", actions: ["reply"], payload: { ref: "d1", thread }, run: { ...RUN, status: "done", finished_at: "2026-11-17T10:05:00Z", result: "draft saved" } })} onStartSession={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+    expect(screen.getByRole("note")).toHaveTextContent("2 new comments since the agent's last draft: draft again to answer them.");
+    expect(screen.queryByText(/ended without a draft/)).toBeNull();
+    expect(screen.queryByText(/Ask the agent for a draft/)).toBeNull();
+  });
+
+  it("names a single new comment as one", () => {
+    mockFetch();
+    const thread = [{ author: "Ana", at: "2026-11-18T09:00:00Z", text: "only resolved ones" }];
+    wrap(<PrimaryAction item={item({ source: "notion_docs", kind: "notion_comment", actions: ["reply"], payload: { ref: "d1", thread }, run: { ...RUN, status: "done", finished_at: "2026-11-17T10:05:00Z" } })} onStartSession={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+    expect(screen.getByRole("note")).toHaveTextContent("A new comment since the agent's last draft: draft again to answer it.");
+  });
+
   it("rebases and retries a pipeline with their own confirmations; waits on a dependency update in CI", async () => {
     const calls = mockFetch();
     const bot = (actions: ItemOut["actions"], payload = {}) =>

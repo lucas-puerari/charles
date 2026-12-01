@@ -496,6 +496,16 @@ export function draftChatOf(item: ItemOut): DraftMessage[] {
   });
 }
 
+/**
+ * Comments added to the item's thread after its latest run started, so after the prompt quoted the thread: a
+ * draft that run saved no longer answers it (the inbox drops it). Zero without a run or comment times.
+ */
+export function commentsSinceRun(item: ItemOut): number {
+  const started = item.run ? Date.parse(item.run.created_at) : NaN;
+  if (Number.isNaN(started)) return 0;
+  return threadOf(item).filter((c) => c.at !== null && Date.parse(c.at) > started).length;
+}
+
 /** An agent is drafting a reply to the item now (its run is queued or working). */
 export function drafting(item: ItemOut): boolean {
   return item.run?.status === "queued" || item.run?.status === "running";

@@ -8,6 +8,7 @@ import Chip from "@mui/material/Chip";
 import Divider from "@mui/material/Divider";
 import IconButton from "@mui/material/IconButton";
 import LinearProgress from "@mui/material/LinearProgress";
+import Link from "@mui/material/Link";
 import ListItemText from "@mui/material/ListItemText";
 import Menu from "@mui/material/Menu";
 import Stack from "@mui/material/Stack";
@@ -25,6 +26,7 @@ import { api, type ItemOut } from "@/lib/api";
 import { sessionsUrl } from "@/lib/urls";
 import { ConfirmDialog, FormDialog, MessageComposer } from "@/ui-kit";
 import {
+  commentsSinceRun,
   draftChatOf,
   drafting,
   isBot,
@@ -49,6 +51,9 @@ interface Pending {
   text: string;
   done: string;
 }
+
+// A run's result shows in full up to this length; a longer one is the agent's report, read in its session.
+const RESULT_SHOWN = 300;
 
 const RUN_LABEL = { queued: "Session starting", running: "Session working", done: "Session finished", failed: "Session failed" };
 
@@ -127,6 +132,9 @@ function useItemActions(item: ItemOut) {
   const thread = threadOf(item);
   const chat = draftChatOf(item);
   const busyDrafting = drafting(item);
+  // Why the box is empty after a run: the thread moved past its draft, or it saved none.
+  const lastRun = !busyDrafting && !agentDraft && item.run?.finished_at ? item.run : null;
+  const newComments = lastRun ? commentsSinceRun(item) : 0;
   // What you tell the agent about the draft; empty, the button just drafts (again).
   const [feedback, setFeedback] = useState("");
   const edited = typed !== null && typed !== agentDraft && typed.trim() !== "";
@@ -241,6 +249,11 @@ function useItemActions(item: ItemOut) {
                     <ChatBubble key={i} role={m.role} text={m.text} at={m.at} plain />
                   ))}
                 </Stack>
+              ) : lastRun && newComments > 0 ? (
+                <Typography variant="body2" color="text.secondary" role="note">
+                  {newComments === 1 ? "A new comment" : `${newComments} new comments`} since the agent&apos;s last
+                  draft: draft again to answer {newComments === 1 ? "it" : "them"}.
+                </Typography>
               ) : (
                 !busyDrafting && (
                   <Typography variant="body2" color="text.secondary">
@@ -248,9 +261,18 @@ function useItemActions(item: ItemOut) {
                   </Typography>
                 )
               )}
-              {!busyDrafting && !agentDraft && item.run?.finished_at && (
-                <Typography variant="caption" color="text.secondary" role="note">
-                  The agent&apos;s last run ended without a draft{item.run.result ? `: ${item.run.result.slice(-300)}` : "."}
+              {lastRun && newComments === 0 && (
+                <Typography variant="caption" color="text.secondary" role="note" sx={{ whiteSpace: "pre-line" }}>
+                  The agent&apos;s last run ended without a draft
+                  {lastRun.result && lastRun.result.length <= RESULT_SHOWN ? `: ${lastRun.result.trim()}` : "."}
+                  {lastRun.session_id !== null && (
+                    <>
+                      {" "}
+                      <Link component={NextLink} href={sessionsUrl(lastRun.session_id)}>
+                        See its session
+                      </Link>
+                    </>
+                  )}
                 </Typography>
               )}
               {busyDrafting && (
