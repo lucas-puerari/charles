@@ -494,9 +494,9 @@ export function InboxRow({ item, tab, active, checked, onOpen, onCheck, onUnsnoo
             {title}
           </Box>
         </Typography>
-        {/* Who (a merge request has its Author column) and when (a snoozed item: when it comes back); a task also its sprint and merge requests. */}
+        {/* Who, where the tab's Author column is hidden (small screens), and when (a snoozed item: when it comes back); a task also its sprint and merge requests. */}
         <Typography variant="caption" color="text.secondary" noWrap component="div">
-          {tab !== "code" && author && `${author} · `}
+          {tab !== "code" && author && <Box component="span" sx={{ display: { xs: "inline", sm: "none" } }}>{`${author} · `}</Box>}
           <Tooltip title={snoozed ? "Back then" : new Date(itemTime(item)).toLocaleString()}>
             <span>{snoozed ? `Back ${snoozedUntil(item)}` : relativeTime(itemTime(item))}</span>
           </Tooltip>
