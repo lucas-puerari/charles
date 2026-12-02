@@ -16,6 +16,7 @@ from collections.abc import Callable
 from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime
+from datetime import timedelta
 import logging
 import threading
 import time
@@ -58,6 +59,7 @@ NEVER_STARTED = "The CLI did not start its session in {} minutes. Its terminal s
 # up on its provider (a timeout, an outage) waits at its prompt forever, holding its schedule busy.
 ERROR_CHECKS = 30
 FAILED = "The agent stopped on an error. Its terminal showed:\n\n{}"
+TIMED_OUT = "The run took longer than its {} minutes, so Charles closed it. Its terminal showed:\n\n{}"
 
 
 @dataclass(frozen=True)
@@ -100,11 +102,17 @@ class _Terminal:
         since: datetime,
         typed: tuple[str, str] | None = None,
         cli: str | None = None,
+        max_run_minutes: int | None = None,
     ) -> None:
-        """``typed``: a prompt to type into the TUI once its screen shows the mark, as ``(prompt, mark)``."""
+        """``typed``: a prompt to type into the TUI once its screen shows the mark, as ``(prompt, mark)``.
+
+        ``max_run_minutes``: counted from ``since`` (when the run started, also for one adopted after a restart).
+        """
         self.run_id, self.pid, self.probe, self.poll_s, self.since = run_id, pid, probe, poll_s, since
         self.name = tmux.run_session_name(run_id)
         self.typed, self.cli = typed, cli
+        self.max_run_minutes = max_run_minutes
+        self.deadline = None if max_run_minutes is None else since + timedelta(minutes=max_run_minutes)
 
     def _type_prompt(self, prompt: str, mark: str) -> int | None:
         """Type the prompt once the TUI is ready (or after ``READY_S``); the session's requests before it, if known."""
@@ -150,7 +158,8 @@ class _Terminal:
 
         The turn is over when the session is idle again after the agent answered (more requests than when it was
         first seen), on ``IDLE_CHECKS`` checks in a row: a TUI that starts idle, or a session stopped on a question
-        (``waiting``), stays open. A session on an error for ``ERROR_CHECKS`` checks in a row fails the run.
+        (``waiting``), stays open. A session on an error for ``ERROR_CHECKS`` checks in a row fails the run, and so
+        does a run still going at its deadline (``max_run_minutes``).
         """
         first, idle_checks, error_checks, started = None, 0, 0, time.monotonic()
         if self.typed is not None:
@@ -164,6 +173,10 @@ class _Terminal:
                 answer = self.probe.last_answer(self.run_id, self.pid, self.since)
                 tmux.close(self.name)
                 return pane.exit_status or 0, answer
+            if self.deadline is not None and now() >= self.deadline:
+                timed_out = TIMED_OUT.format(self.max_run_minutes, self._last_lines())
+                tmux.close(self.name)
+                return 1, timed_out
             turn = self.probe.turn(self.run_id, self.pid)
             if (turn is None or not turn.started) and (why := self._stuck(started)) is not None:
                 tmux.close(self.name)
@@ -268,7 +281,7 @@ class Runner:
             )
             # A template without the prompt (opencode resuming) has it typed into the TUI once it is ready.
             typed = None if launcher.PROMPT in template else (task.prompt, launcher.READY_MARK.get(task.cli or "", ""))
-            pid = self._start(task.id, task.cli or "", argv, workdir, typed)
+            pid = self._start(task.id, task.cli or "", argv, workdir, typed, task.max_run_minutes)
         except (OSError, InvalidOperationError, tmux.TerminalError) as exc:
             raise LaunchError(str(exc)) from exc
         return Launch(
@@ -277,13 +290,21 @@ class Runner:
             session_external_id=session_id if launcher.SESSION_ID in template else None,
         )
 
-    def _start(self, run_id: int, cli: str, argv: list[str], workdir: str, typed: tuple[str, str] | None = None) -> int:
+    def _start(  # ruff: ignore[too-many-arguments]
+        self,
+        run_id: int,
+        cli: str,
+        argv: list[str],
+        workdir: str,
+        typed: tuple[str, str] | None = None,
+        max_run_minutes: int | None = None,
+    ) -> int:
         """Start the run's CLI in its tmux session; its pid."""
         started = now()
         pid = tmux.start(
             tmux.run_session_name(run_id), argv, cwd=workdir, env=launcher.run_env(cli, run_id), keep_dead=True
         )
-        self._processes[run_id] = _Terminal(run_id, pid, self.probe, self.poll_s, started, typed, cli)
+        self._processes[run_id] = _Terminal(run_id, pid, self.probe, self.poll_s, started, typed, cli, max_run_minutes)
         return pid
 
     def watch(self, run_id: int, project_dir: str, launch: Launch) -> None:
@@ -314,7 +335,15 @@ class Runner:
         try:
             self._follow(
                 task.id,
-                _Terminal(task.id, task.pid, self.probe, self.poll_s, as_utc(task.claimed_at or now()), cli=task.cli),
+                _Terminal(
+                    task.id,
+                    task.pid,
+                    self.probe,
+                    self.poll_s,
+                    as_utc(task.claimed_at or now()),
+                    cli=task.cli,
+                    max_run_minutes=task.max_run_minutes,
+                ),
                 task.worktree_path,
                 task.project_dir,
             )

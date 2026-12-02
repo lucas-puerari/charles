@@ -10,6 +10,9 @@ a time outside them moves to the next opening.
 A schedule with a ``change_command`` skips a time when nothing changed: the caller runs the command and gives the
 fingerprint of what it printed (``change_key``); the same fingerprint as the last run's, after a run that ended
 well, skips. Any doubt runs: an unknown fingerprint, a last run that failed, and a last run 2 hours ago or more.
+
+A schedule with ``max_run_minutes`` gives its runs that long: past it, the runner closes the run as failed, so a
+run stuck on a hung CLI or network call does not keep the schedule busy (and skipping its times) for hours.
 """
 
 from dataclasses import dataclass
@@ -36,6 +39,8 @@ MAX_EVERY_MINUTES = 7 * 24 * 60
 SATURDAY = 5
 MAX_CHANGE_COMMAND = 1000
 FORCE_RUN_AFTER = timedelta(hours=2)
+MIN_RUN_MINUTES = 5
+MAX_RUN_MINUTES = 24 * 60
 _DAILY = re.compile(r"(?P<h>\d{2}):(?P<m>\d{2})")
 
 
@@ -125,6 +130,7 @@ class Schedule(BaseAggregateRoot):
         change_key: str | None = None,
         fired_at: datetime | None = None,
         skipped_at: datetime | None = None,
+        max_run_minutes: int | None = None,
     ) -> None:
         """A schedule as stored; use :meth:`create` for input to validate."""
         super().__init__()
@@ -134,6 +140,7 @@ class Schedule(BaseAggregateRoot):
         self.active_from, self.active_to, self.weekdays_only = active_from, active_to, weekdays_only
         self.change_command, self.change_key = change_command, change_key
         self.fired_at, self.skipped_at = fired_at, skipped_at
+        self.max_run_minutes = max_run_minutes
         self.next_run_at = next_run_at
         self.created_at, self.updated_at = created_at, updated_at
 
@@ -151,6 +158,7 @@ class Schedule(BaseAggregateRoot):
         active_to: str | None = None,
         weekdays_only: bool = False,
         change_command: str | None = None,
+        max_run_minutes: int | None = None,
     ) -> "Schedule":
         """A new schedule; its first run is at its first time, not now."""
         schedule = cls(agent_id=agent_id, created_at=at, updated_at=at)
@@ -165,6 +173,7 @@ class Schedule(BaseAggregateRoot):
             active_to=active_to,
             weekdays_only=weekdays_only,
             change_command=change_command,
+            max_run_minutes=max_run_minutes,
         )
         return schedule
 
@@ -181,11 +190,13 @@ class Schedule(BaseAggregateRoot):
         active_to: str | None = None,
         weekdays_only: bool = False,
         change_command: str | None = None,
+        max_run_minutes: int | None = None,
     ) -> None:
         """Replace the definition; the timing restarts from ``at`` (nothing runs right away).
 
-        Checked in this order: the agent exists (``NotFoundError``), then the timing and the change command
-        (``DomainValidationError``). A new change command forgets the last fingerprint, so its next time runs.
+        Checked in this order: the agent exists (``NotFoundError``), then the timing, the change command and the
+        longest run, ``MIN_RUN_MINUTES`` to ``MAX_RUN_MINUTES`` or ``None`` for no limit (``DomainValidationError``).
+        A new change command forgets the last fingerprint, so its next time runs.
         """
         if not agent_exists:
             raise NotFoundError("Agent not found")
@@ -193,8 +204,13 @@ class Schedule(BaseAggregateRoot):
         command = (change_command or "").strip() or None
         if command is not None and len(command) > MAX_CHANGE_COMMAND:
             raise DomainValidationError(f"The change command must be at most {MAX_CHANGE_COMMAND} characters")
+        if max_run_minutes is not None and not MIN_RUN_MINUTES <= max_run_minutes <= MAX_RUN_MINUTES:
+            raise DomainValidationError(
+                f"A run's longest time must be {MIN_RUN_MINUTES} to {MAX_RUN_MINUTES} minutes, or none for no limit"
+            )
         self.agent_id, self.every_minutes, self.daily_at, self.enabled = agent_id, every_minutes, daily_at, enabled
         self.active_from, self.active_to, self.weekdays_only = active_from, active_to, weekdays_only
+        self.max_run_minutes = max_run_minutes
         if command != self.change_command:
             self.change_command, self.change_key = command, None
         self.updated_at = at
@@ -346,6 +362,7 @@ class Schedule(BaseAggregateRoot):
                 prompt_version=agent.prompt_version,
                 workspace_folders=workspace_folders,
                 docs_page=docs_page,
+                max_run_minutes=self.max_run_minutes,
             )
         )
 

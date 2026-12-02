@@ -107,6 +107,7 @@ describe("api endpoints", () => {
       active_to: "20:00",
       weekdays_only: true,
       change_command: "glab api mrs",
+      max_run_minutes: 60,
     };
     await api.conversation(5);
     await api.conversation(5, 200, 50);

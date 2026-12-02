@@ -1,7 +1,8 @@
 """Schedules commands. ``agent_exists``: whether the agent is there, read by the caller.
 
 ``active_from``/``active_to`` (``HH:MM`` local, an interval only) and ``weekdays_only`` keep a schedule to active
-hours and days; ``change_command`` (a shell command, at most 1000 characters) has it run only when its output changed.
+hours and days; ``change_command`` (a shell command, at most 1000 characters) has it run only when its output changed;
+``max_run_minutes`` (``None``: no limit) is how long each of its runs may take.
 """
 
 from collections.abc import Mapping
@@ -26,6 +27,7 @@ class CreateSchedule(Command):
     active_to: str | None = None
     weekdays_only: bool = False
     change_command: str | None = None
+    max_run_minutes: int | None = None
 
 
 @dataclass(frozen=True)
@@ -42,6 +44,7 @@ class UpdateSchedule(Command):
     active_to: str | None = None
     weekdays_only: bool = False
     change_command: str | None = None
+    max_run_minutes: int | None = None
 
 
 @dataclass(frozen=True)

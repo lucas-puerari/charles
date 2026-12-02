@@ -584,6 +584,8 @@ export interface ScheduleIn {
   weekdays_only: boolean;
   /** A shell command whose output says what the agent works on: a time when it prints the same is skipped. */
   change_command: string | null;
+  /** How long each run may take, in minutes (5 to 1440): past it, Charles closes the run as failed. None: no limit. */
+  max_run_minutes: number | null;
 }
 
 export interface ScheduleOut extends ScheduleIn {

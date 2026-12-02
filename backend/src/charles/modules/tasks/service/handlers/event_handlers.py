@@ -41,6 +41,7 @@ def queue_scheduled_run(event: ScheduleFired, tasks_uow: TasksUnitOfWork) -> Non
         "schedule_id": event.schedule_id,
         "prompt_id": event.prompt_id,
         "prompt_version": event.prompt_version,
+        "max_run_minutes": event.max_run_minutes,
     }
     at = now()
     with tasks_uow:

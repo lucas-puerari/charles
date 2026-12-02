@@ -118,7 +118,8 @@ class Task(BaseAggregateRoot):
     """A run: a prompt for a CLI in a project, with its outcome.
 
     ``allowed_tools``: permission rules its CLI may use without asking. ``resume_external_id``: the CLI session a
-    run continuing a proposal resumes, in ``worktree_path``.
+    run continuing a proposal resumes, in ``worktree_path``. ``max_run_minutes``: how long it may take before the
+    runner closes it as failed (``None``: no limit).
     """
 
     id: int | None
@@ -152,6 +153,7 @@ class Task(BaseAggregateRoot):
         proposal_id: int | None = None,
         resume_external_id: str | None = None,
         clean_sha: str | None = None,
+        max_run_minutes: int | None = None,
     ) -> None:
         """A run as stored; use :meth:`queue` for a new one."""
         super().__init__()
@@ -166,7 +168,7 @@ class Task(BaseAggregateRoot):
         self.created_at, self.updated_at = created_at, updated_at
         self.claimed_at, self.finished_at = claimed_at, finished_at
         self.proposal_id, self.resume_external_id = proposal_id, resume_external_id
-        self.clean_sha = clean_sha
+        self.clean_sha, self.max_run_minutes = clean_sha, max_run_minutes
 
     @classmethod
     def queue(  # ruff: ignore[too-many-arguments]
@@ -187,6 +189,7 @@ class Task(BaseAggregateRoot):
         at: datetime,
         context: RunContext,
         rules: RunRules,
+        max_run_minutes: int | None = None,
     ) -> "Task":
         """A run waiting for the runner, inside the workspace.
 
@@ -217,6 +220,7 @@ class Task(BaseAggregateRoot):
             status="queued",
             created_at=at,
             updated_at=at,
+            max_run_minutes=max_run_minutes,
         )
 
     def start(self, *, pid: int, workdir: str, session_external_id: str | None, at: datetime) -> None:

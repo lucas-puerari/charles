@@ -279,6 +279,18 @@ class TestChangeCommand:
         assert not fire(s, at=self.LATER, busy=True, change_key=None, last_run_ok=True)
         assert (s.change_key, s.fired_at, s.skipped_at) == ("k", T0.replace(tzinfo=None), None)
 
+    def test_a_longest_run_time_is_checked_and_goes_with_each_run(self):
+        s = self.watched()
+        kw = {"agent_id": 3, "every_minutes": 15, "daily_at": None, "enabled": True, "at": T0, "agent_exists": True}
+        for bad in (4, 24 * 60 + 1):
+            with pytest.raises(DomainValidationError, match="5 to 1440 minutes"):
+                s.define(**kw, max_run_minutes=bad)
+        s.define(**kw, max_run_minutes=90)
+        assert s.max_run_minutes == 90
+        s.run_now(busy=False, agent=AGENT, workspace_folders=("/a",), docs_page=None)
+        assert s.events[-1].max_run_minutes == 90
+        assert Schedule.create(**kw).max_run_minutes is None
+
     def test_run_now_ignores_the_check(self):
         s = self.watched()
         s.run_now(busy=False, agent=AGENT, workspace_folders=("/a",), docs_page=None)

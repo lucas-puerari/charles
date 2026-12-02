@@ -11,7 +11,8 @@ class ScheduleFired(Event):
     """The schedule's time came: queue this run (``tasks`` records it as failed when it cannot be queued).
 
     ``workspace_folders`` and ``docs_page`` (``(title, url, how to read it)``) are where the run may go and the
-    documentation it points at, as read when the schedule fired.
+    documentation it points at, as read when the schedule fired. ``max_run_minutes``: how long the run may take
+    before the runner closes it as failed (``None``: no limit).
     """
 
     schedule_id: int
@@ -27,3 +28,4 @@ class ScheduleFired(Event):
     prompt_version: int | None
     workspace_folders: tuple[str, ...]
     docs_page: tuple[str, str, str] | None
+    max_run_minutes: int | None = None

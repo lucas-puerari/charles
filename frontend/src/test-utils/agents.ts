@@ -53,6 +53,7 @@ export const SCHEDULE: ScheduleOut = {
   active_to: null,
   weekdays_only: false,
   change_command: null,
+  max_run_minutes: null,
   next_run_at: "2026-11-17T12:00:00Z",
   fired_at: null,
   skipped_at: null,

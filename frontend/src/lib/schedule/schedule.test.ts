@@ -71,6 +71,7 @@ describe("schedule timing", () => {
       active_to: null,
       weekdays_only: true,
       change_command: null,
+      max_run_minutes: null,
     });
     expect(sameSchedule(back, { ...back })).toBe(true);
     expect(sameSchedule(back, { ...back, weekdays_only: false })).toBe(false);

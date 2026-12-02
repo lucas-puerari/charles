@@ -34,4 +34,5 @@ schedule_table = Table(
     Column("change_key", String(64)),
     Column("fired_at", DateTime(timezone=True)),
     Column("skipped_at", DateTime(timezone=True)),
+    Column("max_run_minutes", Integer),
 )

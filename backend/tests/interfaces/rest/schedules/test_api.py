@@ -58,6 +58,15 @@ class TestApi:
         overnight = body | {"active_from": "20:00", "active_to": "07:00"}
         assert client.post("/api/schedules", json=overnight).status_code == 400
 
+    def test_max_run_minutes_round_trip(self, client):
+        body = {"agent_id": make_agent(client), "every_minutes": 15}
+        plain = client.post("/api/schedules", json=body).json()
+        assert plain["max_run_minutes"] is None
+        updated = client.put(f"/api/schedules/{plain['id']}", json=body | {"max_run_minutes": 90}).json()
+        assert updated["max_run_minutes"] == 90
+        refused = client.put(f"/api/schedules/{plain['id']}", json=body | {"max_run_minutes": 2})
+        assert refused.status_code == 400
+
     def test_change_command_round_trip(self, client):
         agent_id = make_agent(client)
         body = {"agent_id": agent_id, "every_minutes": 15}

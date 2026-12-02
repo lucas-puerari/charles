@@ -20,6 +20,7 @@ Charles runs on your machine and puts merge requests, pull requests, Notion task
 
 - **Uses your CLIs:** it talks to each provider through its CLI and your existing login, so it never stores provider credentials.
 - **Isolated runs:** each agent run gets its own git worktree and its own tmux session (`tmux -L charles`), which you can attach to.
+- **Bounded scheduled runs:** a schedule can give its runs a longest time; a run still going past it is closed as failed with its last screen, so a hung CLI or network call does not hold the schedule for hours.
 - **Local storage:** inbox state, runs, schedules and prompts live in a local database; history and usage are read from the agents' session files, and each conversation is also kept there, compressed, so it outlives the CLI deleting its files (Claude Code does after 30 days). A session the console does not show loses its copy after 180 days (`CHARLES_TRANSCRIPT_RETENTION_DAYS`, 0 keeps all).
 - **Trusted repositories:** before a Claude Code run, Charles marks its repository trusted in `~/.claude.json` (`hasTrustDialogAccepted`), so the run never stops at "Do you trust this folder?". That lets the repository's Claude Code settings (hooks, MCP servers) run, as opening it with `claude` and answering yes would.
 - **Local token:** the API listens on `127.0.0.1:7777` behind a local token. Agents act with your permissions and are not sandboxed, so use Charles on a trusted, single-user machine.

@@ -58,4 +58,6 @@ task_table = Table(
         index=True,
     ),
     Column("resume_external_id", String(200)),
+    # How long the run may take before the runner closes it as failed (its schedule's limit; none: no limit).
+    Column("max_run_minutes", Integer),
 )

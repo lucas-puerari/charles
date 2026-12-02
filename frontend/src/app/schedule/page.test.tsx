@@ -44,7 +44,7 @@ describe("Schedule page", () => {
     expect(calls.filter((c) => c.method === "PUT")).toEqual([
       { method: "PUT", url: "/api/schedules/8", body: {
         agent_id: 3, every_minutes: null, daily_at: "02:00", enabled: false, active_from: null, active_to: null, weekdays_only: true,
-        change_command: "glab api mrs",
+        change_command: "glab api mrs", max_run_minutes: null,
       } },
     ]);
     await waitFor(() => expect(calls.filter((c) => c.url === "/api/schedules").length).toBe(listed + 1));

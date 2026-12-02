@@ -44,6 +44,7 @@ describe("ScheduleDialog", () => {
         active_to: null,
         weekdays_only: false,
         change_command: null,
+        max_run_minutes: null,
       },
     });
   });
@@ -129,6 +130,27 @@ describe("ScheduleDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(sent[0]?.body).toMatchObject({ change_command: "glab api mrs" });
+  });
+
+  it("limits how long a run may take, and refuses a limit out of range", async () => {
+    const sent = mockAgentsApi();
+    const onClose = vi.fn();
+    wrap(<ScheduleDialog schedule={SCHEDULE} onClose={onClose} />);
+    typeIn(/^Longest run/, "2");
+    expect(screen.getByText("5 to 1440 minutes, or empty for no limit")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    typeIn(/^Longest run/, "90");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(sent[0]?.body).toMatchObject({ max_run_minutes: 90 });
+  });
+
+  it("clears the limit back to none", () => {
+    mockAgentsApi();
+    wrap(<ScheduleDialog schedule={{ ...SCHEDULE, max_run_minutes: 60 }} onClose={() => {}} />);
+    typeIn(/^Longest run/, "");
+    expect(screen.getByLabelText(/^Longest run/)).toHaveValue(null);
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
   });
 
   it("clears the command back to none", () => {

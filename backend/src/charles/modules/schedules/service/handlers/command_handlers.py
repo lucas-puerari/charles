@@ -30,6 +30,7 @@ def create_schedule(cmd: CreateSchedule, schedules_uow: SchedulesUnitOfWork) -> 
             active_to=cmd.active_to,
             weekdays_only=cmd.weekdays_only,
             change_command=cmd.change_command,
+            max_run_minutes=cmd.max_run_minutes,
         )
         repository.add(schedule)
         repository.flush()
@@ -53,6 +54,7 @@ def update_schedule(cmd: UpdateSchedule, schedules_uow: SchedulesUnitOfWork) -> 
             active_to=cmd.active_to,
             weekdays_only=cmd.weekdays_only,
             change_command=cmd.change_command,
+            max_run_minutes=cmd.max_run_minutes,
         )
         schedules_uow.commit()
 

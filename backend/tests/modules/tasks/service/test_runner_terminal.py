@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from dataclasses import field
 from datetime import UTC
 from datetime import datetime
+from datetime import timedelta
 import json
 import threading
 from types import SimpleNamespace
@@ -164,6 +165,21 @@ def test_a_session_stuck_on_an_error_fails_the_run_with_its_screen(database, rep
     done = wait_done(database, tid)
     assert (done.status, done.exit_code) == ("failed", 1)
     assert done.result.startswith("The agent stopped on an error. Its terminal showed:\n\nworking\nError: Retry failed")
+    assert terminal.closed == [f"charles-run-{tid}"]
+
+
+def test_a_run_past_its_longest_time_fails_with_its_screen(database, repo, terminal, monkeypatch):
+    start = clock.now()
+    times = iter([start, start + timedelta(minutes=4)])
+    monkeypatch.setattr(runner_module, "now", lambda: next(times, start + timedelta(minutes=5)))
+    terminal.shown = "working\n\n$ glab api merge_requests\n"
+    tid = add(database, repo, cli="pi", max_run_minutes=5)
+    runner(database, Probe([Turn("running", 1)])).step()
+    done = wait_done(database, tid)
+    assert (done.status, done.exit_code) == ("failed", 1)
+    assert done.result.startswith(
+        "The run took longer than its 5 minutes, so Charles closed it. Its terminal showed:\n\nworking\n$ glab api"
+    )
     assert terminal.closed == [f"charles-run-{tid}"]
 
 
@@ -372,6 +388,17 @@ class TestAdopt:
         done = wait_done(database, task.id)
         assert (done.status, done.result) == ("done", "All done.")  # the project folder itself is never removed
         assert probe.since == [claimed]  # its answer is read from when it was claimed on
+
+    def test_its_longest_time_counts_from_when_it_was_claimed(self, database, repo, terminal):
+        claimed = clock.now() - timedelta(hours=2)
+        task = self.running(database, repo, pid=900, worktree_path=str(repo), claimed_at=claimed, max_run_minutes=60)
+        terminal.panes[f"charles-run-{task.id}"] = tmux.Pane(
+            f"charles-run-{task.id}", 900, dead=False, exit_status=None
+        )
+        runner(database, Probe([Turn("running", 1)])).reconcile_orphans()
+        done = wait_done(database, task.id)
+        assert (done.status, done.exit_code) == ("failed", 1)
+        assert done.result.startswith("The run took longer than its 60 minutes")
 
     def test_nothing_to_follow(self, database, repo, terminal):
         task = self.running(database, repo, pid=900, worktree_path=str(repo))

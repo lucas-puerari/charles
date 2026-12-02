@@ -47,7 +47,11 @@ class TestRunner:
     def test_fires_in_first_folder_across_the_workspace_then_skips_while_running(self, client, database, tmp_path):
         first, second = tmp_path / "a", tmp_path / "b"
         sid = self.make(
-            client, database, [first, second], agent={"model": "anthropic/claude-x", "allowed_tools": ["Bash(git:*)"]}
+            client,
+            database,
+            [first, second],
+            agent={"model": "anthropic/claude-x", "allowed_tools": ["Bash(git:*)"]},
+            max_run_minutes=45,
         )
         assert run_due(database, T0 - timedelta(minutes=1)) == 0
         assert run_due(database, T0 + timedelta(minutes=2)) == 1
@@ -61,6 +65,7 @@ class TestRunner:
                 ["Bash(git:*)"],
             )
             assert (task.prompt_id, task.prompt_version) == (db.get(Agent, task.agent_id).prompt_id, 1)
+            assert task.max_run_minutes == 45
         assert self.next_at(database, sid) == T0 + timedelta(hours=1)
         listed = client.get("/api/schedules").json()[0]
         assert (listed["last_run"]["status"], listed["runs"], listed["failed_runs"]) == ("queued", 1, 0)

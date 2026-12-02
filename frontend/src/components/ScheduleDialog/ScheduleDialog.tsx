@@ -22,6 +22,8 @@ import { RunScheduleButton } from "@/components/RunScheduleButton";
 import {
   hoursProblem,
   lastSkipped,
+  RUN_MINUTES,
+  runMinutesProblem,
   sameSchedule,
   scheduleIn,
   scheduleLabel,
@@ -40,6 +42,7 @@ const EMPTY: ScheduleIn = {
   active_to: null,
   weekdays_only: false,
   change_command: null,
+  max_run_minutes: null,
 };
 const MONO = "ui-monospace, SFMono-Regular, Menlo, monospace";
 /** The usual working day, offered when active hours are turned on. */
@@ -119,9 +122,8 @@ export function ScheduleDialog({
   const problem = timingProblem(timing);
   const every = timing.mode === "every";
   // Active hours belong to an interval: a daily time sends none.
-  const hours = every
-    ? hoursProblem(form.active_from, form.active_to)
-    : null;
+  const hours = every ? hoursProblem(form.active_from, form.active_to) : null;
+  const limit = runMinutesProblem(form.max_run_minutes);
   const noAgents = agents.data?.length === 0;
   const agent = agents.data?.find((a) => a.id === form.agent_id);
   const current: ScheduleIn = {
@@ -144,10 +146,12 @@ export function ScheduleDialog({
       }
       onClose={onClose}
       onSubmit={() => save.mutate(current)}
-      canSubmit={form.agent_id > 0 && !problem && !hours}
+      canSubmit={form.agent_id > 0 && !problem && !hours && !limit}
       submitting={save.isPending}
       dirty={dirty}
-      footerStart={schedule && <RunScheduleButton schedule={schedule} variant="button" />}
+      footerStart={
+        schedule && <RunScheduleButton schedule={schedule} variant="button" />
+      }
     >
       {/* The whole schedule in one sentence, kept up to date while you edit. */}
       <Box sx={{ bgcolor: "action.hover", borderRadius: 1.5, px: 2, py: 1.5 }}>
@@ -321,7 +325,9 @@ export function ScheduleDialog({
               onChange={(on) =>
                 setForm((f) => ({
                   ...f,
-                  ...(on ? DEFAULT_HOURS : { active_from: null, active_to: null }),
+                  ...(on
+                    ? DEFAULT_HOURS
+                    : { active_from: null, active_to: null }),
                 }))
               }
             />
@@ -384,6 +390,30 @@ export function ScheduleDialog({
             {skipped}
           </Typography>
         )}
+      </CardSection>
+
+      <CardSection title="Run limit">
+        <TextField
+          label="Longest run (minutes)"
+          type="number"
+          placeholder="No limit"
+          value={form.max_run_minutes ?? ""}
+          onChange={(e) =>
+            setForm((f) => ({
+              ...f,
+              max_run_minutes:
+                e.target.value === "" ? null : Number(e.target.value),
+            }))
+          }
+          error={limit !== null}
+          slotProps={{
+            htmlInput: { min: RUN_MINUTES.min, max: RUN_MINUTES.max, step: 5 },
+          }}
+          helperText={
+            limit ??
+            "Optional. A run still going after this long is closed as failed, with its last screen: a run stuck on a hung CLI or network call would otherwise keep this schedule busy and skip its times."
+          }
+        />
       </CardSection>
 
       <CardSection title="State">
