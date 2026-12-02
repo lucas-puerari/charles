@@ -56,7 +56,7 @@ class TestRunner:
         assert run_due(database, T0 - timedelta(minutes=1)) == 0
         assert run_due(database, T0 + timedelta(minutes=2)) == 1
         scope = f"You may work across the git repositories in all workspace folders: {first}, {second}."
-        assert runs_of(database, sid) == [("Triage (scheduled)", "queued", f"Triage the issues\n\n{scope}", "pi", None)]
+        assert runs_of(database, sid) == [("Triage", "queued", f"Triage the issues\n\n{scope}", "pi", None)]
         with database.session() as db:
             task = db.scalar(select(Task).where(Task.schedule_id == sid))
             assert (task.project_dir, task.model, task.allowed_tools) == (
@@ -108,7 +108,7 @@ class TestRunner:
             db.get(Agent, db.get(Schedule, sid).agent_id).cli = "gone"
         assert run_due(database, T0) == 1
         [(title, status, _, cli, result)] = runs_of(database, sid)
-        assert (title, status, cli) == ("Triage (scheduled)", "failed", "gone")
+        assert (title, status, cli) == ("Triage", "failed", "gone")
         assert "Charles can start" in result
         with database.session() as db:
             task = db.scalar(select(Task).where(Task.schedule_id == sid))

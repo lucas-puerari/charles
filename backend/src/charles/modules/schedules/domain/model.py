@@ -290,7 +290,7 @@ class Schedule(BaseAggregateRoot):
             return False
         assert agent is not None  # ruff: ignore[assert] - _cannot_run said why otherwise
         self.change_key, self.fired_at = change_key, at
-        self._ask_for_run(agent, workspace_folders, docs_page, how="scheduled")
+        self._ask_for_run(agent, workspace_folders, docs_page)
         return True
 
     def _nothing_changed(self, change_key: str | None, *, last_run_ok: bool, at: datetime) -> bool:
@@ -329,7 +329,7 @@ class Schedule(BaseAggregateRoot):
         if problem is not None:
             raise DomainValidationError(f"Cannot run it now: {problem}")
         assert agent is not None  # ruff: ignore[assert] - _cannot_run said why otherwise
-        self._ask_for_run(agent, workspace_folders, docs_page, how="manual")
+        self._ask_for_run(agent, workspace_folders, docs_page)
 
     @staticmethod
     def _cannot_run(*, busy: bool, agent: AgentRun | None, workspace_folders: tuple[str, ...]) -> str | None:
@@ -343,14 +343,14 @@ class Schedule(BaseAggregateRoot):
         return None
 
     def _ask_for_run(
-        self, agent: AgentRun, workspace_folders: tuple[str, ...], docs_page: tuple[str, str, str] | None, *, how: str
+        self, agent: AgentRun, workspace_folders: tuple[str, ...], docs_page: tuple[str, str, str] | None
     ) -> None:
         """Raise ``ScheduleFired``: the run starts in the first folder; the agent may work across all of them."""
         assert self.id is not None  # ruff: ignore[assert] - callers checked
         self.events.append(
             ScheduleFired(
                 schedule_id=self.id,
-                title=f"{agent.name} ({how})",
+                title=agent.name,
                 prompt=workspace_prompt(agent.prompt, list(workspace_folders)),
                 project_dir=workspace_folders[0],
                 cli=agent.cli,

@@ -152,7 +152,7 @@ class TestRunDue:
         assert uow.committed == 1
         [event] = uow.collect_new_events()
         assert isinstance(event, ScheduleFired)
-        assert (event.schedule_id, event.title, event.allowed_tools) == (due.id, "Triage (scheduled)", ("Read",))
+        assert (event.schedule_id, event.title, event.allowed_tools) == (due.id, "Triage", ("Read",))
 
     def test_a_gone_agent_skips_the_time(self):
         repository = InMemorySchedules()
@@ -195,4 +195,4 @@ class TestRunDue:
         assert schedule.next_run_at == T0
         assert uow.committed == 1
         [event] = uow.collect_new_events()
-        assert (event.schedule_id, event.title) == (schedule.id, "Triage (manual)")
+        assert (event.schedule_id, event.title) == (schedule.id, "Triage")

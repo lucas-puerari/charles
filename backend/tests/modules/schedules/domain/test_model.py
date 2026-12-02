@@ -185,7 +185,7 @@ class TestFire:
         [event] = s.events
         assert event == ScheduleFired(
             schedule_id=9,
-            title="Triage (scheduled)",
+            title="Triage",
             prompt=f"Triage the issues\n\n{scope}",
             project_dir="/a",
             cli="pi",
@@ -223,7 +223,7 @@ class TestFire:
         s = stored(enabled=False)
         s.run_now(busy=False, agent=AGENT, workspace_folders=("/a",), docs_page=None)
         [event] = s.events
-        assert (event.title, event.project_dir) == ("Triage (manual)", "/a")
+        assert (event.title, event.project_dir) == ("Triage", "/a")
         with pytest.raises(InvalidOperationError, match="still running"):
             s.run_now(busy=True, agent=AGENT, workspace_folders=("/a",), docs_page=None)
         with pytest.raises(DomainValidationError, match="no workspace folder"):

@@ -103,7 +103,7 @@ class TestApi:
         ran = client.post(f"/api/schedules/{s['id']}/run")
         assert ran.status_code == 200
         assert (ran.json()["next_run_at"], ran.json()["runs"]) == (None, 1)  # still paused; one run
-        assert runs_of(database, s["id"])[0][:2] == ("Triage (manual)", "queued")
+        assert runs_of(database, s["id"])[0][:2] == ("Triage", "queued")
         again = client.post(f"/api/schedules/{s['id']}/run")  # the first one has not ended
         assert again.status_code == 409
         assert "still running or queued" in again.json()["detail"]
