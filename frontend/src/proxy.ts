@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-import { DEFAULT_PLATFORM_URL, checkDevRequest } from "@/lib/devProxy";
+import { DEFAULT_DEV_PORT, DEFAULT_PLATFORM_URL, checkDevRequest } from "@/lib/devProxy";
 
 // Development only (`npm run dev`): guards the rewrites in next.config.ts. The production
 // build is a static export, where Next does not run this file at all.
@@ -11,7 +11,7 @@ export function proxy(request: NextRequest): NextResponse {
       origin: request.headers.get("origin"),
       secFetchSite: request.headers.get("sec-fetch-site"),
     },
-    process.env.PORT ?? "3000",
+    process.env.PORT ?? DEFAULT_DEV_PORT,
     process.env.CHARLES_URL ?? DEFAULT_PLATFORM_URL,
   );
   if (!verdict.allowed) {

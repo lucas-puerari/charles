@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev --hostname 127.0.0.1",
+    "dev": "PORT=${PORT:-6660} next dev --hostname 127.0.0.1",
     "build": "next build",
     "lint": "eslint . --max-warnings 0 && tsc --noEmit",
     "format": "eslint . --fix",

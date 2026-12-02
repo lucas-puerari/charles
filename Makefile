@@ -38,5 +38,5 @@ build: ## Export the console into the Python package, so `make serve` serves it
 serve: ## Run Charles on 127.0.0.1:7777
 	cd backend && uv run charles serve
 
-dev: ## Console with hot reload on 127.0.0.1:3000 (needs `make serve`)
+dev: ## Console with hot reload on 127.0.0.1:6660 (needs `make serve`)
 	cd frontend && npm run dev

@@ -11,7 +11,7 @@ locally for one user, and the platform does the authentication.
   copies it into `backend/src/charles/static`, and `charles serve` serves it on the same origin as the API. There is
   no Node server, no server components and no proxy. The API authenticates the browser with the `charles_token`
   HttpOnly cookie, which the platform sets when it serves the page.
-- **Development:** `npm run dev` runs `next dev --hostname 127.0.0.1`.
+- **Development:** `npm run dev` runs `next dev --hostname 127.0.0.1` on port 6660 (`PORT` overrides it).
   - `next.config.ts` rewrites `/api/*` and `/charles-session` to the platform (`CHARLES_URL`, default
     `http://127.0.0.1:7777`).
   - `src/proxy.ts` checks `Host`, `Origin` and `Sec-Fetch-Site` before those rewrites (`lib/devProxy`), then forwards

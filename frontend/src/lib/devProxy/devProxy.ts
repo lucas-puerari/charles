@@ -4,6 +4,9 @@
 // DNS-rebinding page (evil.example:3000 resolving to 127.0.0.1) or a LAN client:
 // this check must happen here, on the browser's own headers.
 
+/** The dev server's port when `PORT` is unset; `npm run dev` sets `PORT` to it (frontend/package.json). */
+export const DEFAULT_DEV_PORT = "6660";
+
 /** Where the dev server proxies the API (`CHARLES_URL`, default the platform's loopback bind). */
 export const DEFAULT_PLATFORM_URL = "http://127.0.0.1:7777";
 
