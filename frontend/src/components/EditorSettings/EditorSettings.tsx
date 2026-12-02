@@ -67,7 +67,7 @@ export function EditorSettings() {
         value={data.selected ?? NONE}
         disabled={save.isPending}
         onChange={(e) => save.mutate(e.target.value === NONE ? null : e.target.value)}
-        sx={{ mt: 1 }}
+        sx={{ mt: 2.5 }}
       >
         <MenuItem value={NONE}>None</MenuItem>
         {shown.map((e) => (
