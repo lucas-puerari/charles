@@ -14,3 +14,4 @@ frontend/tsconfig.tsbuildinfo
 *.egg-info/
 dist/
 .DS_Store
+frontend/next-env.d.ts
