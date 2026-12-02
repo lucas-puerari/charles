@@ -3,6 +3,8 @@
 import StopCircleOutlined from "@mui/icons-material/StopCircleOutlined";
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
+import IconButton from "@mui/material/IconButton";
+import Tooltip from "@mui/material/Tooltip";
 import Stack from "@mui/material/Stack";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
@@ -68,9 +70,11 @@ export function EndSessionButton({
   if (!session.controllable) return null;
   return (
     <>
-      <Button size="small" color="error" startIcon={<StopCircleOutlined />} onClick={() => setOpen(true)}>
-        End session
-      </Button>
+      <Tooltip title="End session">
+        <IconButton size="small" color="error" aria-label="End session" onClick={() => setOpen(true)}>
+          <StopCircleOutlined fontSize="small" />
+        </IconButton>
+      </Tooltip>
       <ConfirmDialog
         open={open}
         title="End this session?"
