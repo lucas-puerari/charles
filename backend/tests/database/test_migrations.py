@@ -359,3 +359,28 @@ def test_0018_structures_options_keys_threads_and_downgrades(tmp_path: Path):
         assert options[1] == '["A", "B"]'
         assert options[4] == '["A: fast", "B"]'
         assert conn.execute("SELECT thread_url FROM proposal WHERE id = 2").fetchone()[0].endswith("/7/diffs#note_1")
+
+
+def test_0027_drops_the_trigger_suffix_from_run_and_session_titles(tmp_path: Path):
+    path = tmp_path / "charles.db"
+    engine = make_engine(path)
+    _upgrade_to(engine, "0026")
+    engine.dispose()
+    titles = ["Reviewer (scheduled)", "Author (manual)", "Fix (manual) login", "Reviewer (Scheduled)", "Plain"]
+    with closing(sqlite3.connect(path)) as conn, conn:
+        conn.executemany(
+            "INSERT INTO task (id, title, prompt, project_dir, mode, status, created_at, updated_at)"
+            " VALUES (?, ?, 'p', '/w', 'auto', 'done', ?, ?)",
+            [(i, t, T, T) for i, t in enumerate(titles, 1)],
+        )
+        conn.executemany(
+            "INSERT INTO agent_session (id, cli, external_id, title, status, turns, requests, tokens_in, tokens_out,"
+            " cache_read, cache_write, cost) VALUES (?, 'claude', ?, ?, 'done', 0, 0, 0, 0, 0, 0, 0)",
+            [(i, f"x{i}", t) for i, t in enumerate(titles, 1)],
+        )
+    database = Database(path)  # migrates to head
+    database.dispose()
+    expected = ["Reviewer", "Author", "Fix (manual) login", "Reviewer (Scheduled)", "Plain"]
+    with closing(sqlite3.connect(path)) as conn:
+        for table in ("task", "agent_session"):
+            assert [r[0] for r in conn.execute(f"SELECT title FROM {table} ORDER BY id")] == expected
