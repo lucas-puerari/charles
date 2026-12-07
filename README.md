@@ -30,7 +30,6 @@ Open **Integrations** to enable providers and agents, then add your workspace fo
 
 Charles talks to each provider through its CLI and your existing login, so it stores no provider credentials. The API listens only on `127.0.0.1` behind a local token. Agents run with your permissions and are not sandboxed: use Charles on a trusted, single-user machine. Each run gets its own git worktree and tmux session (`tmux -L charles`). Before a Claude Code run, Charles marks the repository as trusted in `~/.claude.json`, so that repository's hooks and MCP servers run.
 
-
 ## Docs
 
 [Backend architecture](.doc/backend/architecture.md) · [Frontend architecture](.doc/frontend/architecture.md)
