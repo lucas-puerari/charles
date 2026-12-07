@@ -1,13 +1,25 @@
 version: 2
+# Weekly minor and patch updates, one PR per ecosystem. Major versions need code changes,
+# so they are left to a deliberate upgrade; security updates still arrive for any version.
 updates:
   - package-ecosystem: uv
     directory: /backend
     schedule: { interval: weekly }
+    ignore:
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]
+    groups:
+      backend: { patterns: ["*"] }
   - package-ecosystem: npm
     directory: /frontend
     schedule: { interval: weekly }
+    ignore:
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]
     groups:
-      minor-and-patch: { update-types: [minor, patch] }
+      frontend: { patterns: ["*"] }
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
+    groups:
+      actions: { patterns: ["*"] }
