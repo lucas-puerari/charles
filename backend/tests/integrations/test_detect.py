@@ -45,6 +45,40 @@ class TestDetect:
         assert not st["authenticated"]
         assert "hosts" not in st
 
+    def test_cli_that_hangs_is_asked_once(self, monkeypatch):
+        monkeypatch.setattr(cli, "which", lambda c: f"/bin/{c}")
+        monkeypatch.setattr(cli, "version", lambda _c: None)
+        calls = []
+
+        def hangs():
+            calls.append(1)
+            raise ProviderError("glab could not run: timed out after 30 seconds")
+
+        monkeypatch.setattr(gitlab, "logged_in_hosts", hangs)
+        st = detect.detect("gitlab", {})
+        assert (st["authenticated"], st["error"], len(calls)) == (
+            False,
+            "glab could not run: timed out after 30 seconds",
+            1,
+        )
+
+    def test_listing_hosts_after_a_refused_login_never_raises(self, monkeypatch):
+        monkeypatch.setattr(cli, "which", lambda c: f"/bin/{c}")
+        monkeypatch.setattr(cli, "version", lambda _c: None)
+        answers = iter([{"a.example": "me"}])
+
+        def logged_in_hosts():
+            try:
+                return next(answers)
+            except StopIteration:
+                raise ProviderError("glab could not run: timed out after 30 seconds") from None
+
+        monkeypatch.setattr(gitlab, "logged_in_hosts", logged_in_hosts)
+        st = detect.detect("gitlab", {"host": "c.example"})
+        assert not st["authenticated"]
+        assert "c.example" in st["error"]
+        assert "hosts" not in st
+
     def test_factory(self):
         assert isinstance(detect.default_factory("gitlab", {}), GitLab)
         assert isinstance(detect.default_factory("notion_tasks", {}), Notion)

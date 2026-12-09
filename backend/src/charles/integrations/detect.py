@@ -4,6 +4,7 @@ Both are the seams ``create_app`` takes (``integration_factory``, ``detector``);
 provider's adapter (``registry``).
 """
 
+import contextlib
 from datetime import UTC
 from datetime import datetime
 from typing import Any
@@ -33,7 +34,11 @@ def detect(kind: str, config: dict[str, Any]) -> dict[str, Any]:
         status |= adapter.identify(config)
     except ProviderError as exc:
         status["error"] = exc.message
-        status |= adapter.unauthenticated(config)
+        # Only a refused login is worth asking the CLI again (e.g. which hosts glab can use instead): a CLI that
+        # hung or crashed would only hang or crash again, doubling the wait.
+        if exc.code == "PROVIDER_AUTH":
+            with contextlib.suppress(ProviderError):  # the first error already says what is wrong
+                status |= adapter.unauthenticated(config)
         return status
     status["authenticated"] = True
     return status
