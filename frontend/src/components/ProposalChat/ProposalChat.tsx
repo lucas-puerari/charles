@@ -15,7 +15,7 @@ import { useState } from "react";
 import { ChatBubble } from "@/components/ChatBubble";
 import { api, type ProposalOut } from "@/lib/api";
 import { sessionsUrl } from "@/lib/urls";
-import { MessageComposer } from "@/ui-kit";
+import { MarkdownView, MessageComposer } from "@/ui-kit";
 
 /**
  * A decision an agent left to you: why, the options it proposes (the recommended one marked, each with what it
@@ -70,9 +70,10 @@ export function ProposalChat({
             )}
           </Stack>
         )}
-        <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: "pre-wrap" }}>
-          {proposal.reason}
-        </Typography>
+        {/* Agents write the reason in markdown: links to threads, quoted prompt text in code blocks. */}
+        <Box sx={{ color: "text.secondary" }}>
+          <MarkdownView source={proposal.reason} />
+        </Box>
 
         <Stack spacing={0.75} role="radiogroup" aria-label="Options">
           {proposal.options.map((opt, index) => {

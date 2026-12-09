@@ -25,6 +25,15 @@ describe("ProposalChat", () => {
     expect(options.every((o) => o.getAttribute("aria-checked") === "false")).toBe(true);
   });
 
+  it("renders the reason as markdown: links open in a new tab, code blocks keep their text", () => {
+    mockFetch();
+    const reason = "Asked again in the [same thread](https://gl/g/app/-/merge_requests/60#note_2).\n\n```\n- `Da decidere`: old text\n```";
+    wrap(<ProposalChat proposal={proposal({ reason })} header={false} />);
+    expect(chat().getByRole("link", { name: "same thread" })).toHaveAttribute("target", "_blank");
+    expect(chat().getByText("- `Da decidere`: old text").closest("pre")).not.toBeNull();
+    expect(chat().queryByText(/\]\(https/)).toBeNull();
+  });
+
   it("names a link of a run plainly, and leaves the header to a panel that has one", () => {
     mockFetch();
     const { unmount } = wrap(<ProposalChat proposal={proposal({ kind: "run", url: "https://docs/plan" })} />);
