@@ -113,8 +113,8 @@ function Panel({ title, action, children }: { title: string; action?: ReactNode;
 }
 
 /**
- * The Analytics page's trajectories: what the period's finished runs did step by step, per agent, the failures that
- * keep coming back, and the latest runs' steps. Picking an agent's row keeps the latest runs to that agent.
+ * The Analytics page's trajectories: the failures that keep coming back, what the period's finished runs did step by
+ * step per agent, and the latest runs' steps. Picking an agent's row keeps the latest runs to that agent.
  */
 export function RunTrajectories({ data, onOpenSession }: { data: TrajectoriesOut; onOpenSession: (id: number) => void }) {
   const [agent, setAgent] = useState<string | null>(null);
@@ -127,6 +127,16 @@ export function RunTrajectories({ data, onOpenSession }: { data: TrajectoriesOut
   return (
     <Section title="Trajectories" count={data.runs} note={note}>
       <Stack spacing={3}>
+        <Panel title="Recurring failures">
+          <DataTable
+            label="Recurring failures"
+            rows={data.signatures}
+            columns={SIGNATURE_COLUMNS}
+            rowKey={(s) => s.signature}
+            items="failures"
+            empty="No failed steps in this period."
+          />
+        </Panel>
         <Panel title="Patterns by agent">
           <DataTable
             label="Step patterns by agent"
@@ -137,16 +147,6 @@ export function RunTrajectories({ data, onOpenSession }: { data: TrajectoriesOut
             empty="No finished runs in this period."
             onRowClick={(a) => setAgent(agent === a.agent ? null : a.agent)}
             selectedKey={agent}
-          />
-        </Panel>
-        <Panel title="Recurring failures">
-          <DataTable
-            label="Recurring failures"
-            rows={data.signatures}
-            columns={SIGNATURE_COLUMNS}
-            rowKey={(s) => s.signature}
-            items="failures"
-            empty="No failed steps in this period."
           />
         </Panel>
         <Panel
