@@ -3,7 +3,9 @@
 from charles.integrations.agent_cli import launcher
 from charles.interfaces.cli import main as cli
 from charles.interfaces.cli.client import Client
+from tests.utils.proposals import APPROVE
 from tests.utils.proposals import OPTIONS
+from tests.utils.proposals import SHA
 from tests.utils.proposals import URL
 
 
@@ -90,3 +92,18 @@ def test_review_clean(settings, monkeypatch, capsys):
     monkeypatch.setenv(launcher.RUN_ENV, "")
     assert cli.main(["review-clean", "--sha", "abc123"]) == 2  # outside a run there is no review to mark
     assert len(sent) == 1
+
+
+def test_propose_an_option_that_approves(settings, monkeypatch, capsys):
+    monkeypatch.setattr(cli, "get_settings", lambda: settings)
+    sent = []
+    monkeypatch.setattr(Client, "request", lambda _self, method, path, payload=None: sent.append(payload) or {})
+    monkeypatch.setenv(launcher.RUN_ENV, "12")
+    args = ["propose", "--title", "Approve g/app!7?", "--reason", "clean", "--option", "Approve", "--option", "No"]
+    assert cli.main([*args, "--approve", "1", "g/app!7", SHA, "--json"]) == 0
+    assert sent[-1]["options"][0] == {"label": "Approve", "detail": None, "action": APPROVE}
+    assert "action" not in sent[-1]["options"][1]
+    for wrong in ("3", "x"):
+        assert cli.main([*args, "--approve", wrong, "g/app!7", SHA]) == 2
+    assert len(sent) == 1
+    assert "from 1 to 2" in capsys.readouterr().err

@@ -9,6 +9,7 @@ import pytest
 from charles.core.exceptions import DomainValidationError
 from charles.integrations import runner as cli
 from charles.integrations.base import ProviderError
+from charles.integrations.gitlab import actions as gitlab_actions
 from charles.modules.inbox.domain.commands import RunItemAction
 from charles.modules.inbox.domain.model import AttentionItem
 from charles.modules.inbox.service.handlers.command_handlers import run_item_action
@@ -219,3 +220,11 @@ def test_validation(calls):
     with pytest.raises(DomainValidationError, match="reply"):
         perform(item("notion_docs", "notion_comment", "d"), "reply", {}, {})
     assert calls == []
+
+
+def test_approve_at_a_head_names_it(monkeypatch):
+    calls = []
+    monkeypatch.setattr(cli, "run_json", lambda argv, **_k: {"user_has_approved": False})
+    monkeypatch.setattr(cli, "run", lambda argv, **_k: calls.append(argv[4:]))
+    gitlab_actions.approve("gitlab.example", "grp/app!3", sha="abc123")
+    assert calls == [["-X", "POST", "projects/grp%2Fapp/merge_requests/3/approve", "-f", "sha=abc123"]]

@@ -162,11 +162,18 @@ def cmd_propose(settings: Settings, args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 2
+    options: list[dict[str, Any]] = [_option(o) for o in args.option]
+    if args.approve:
+        number, ref, sha = args.approve
+        if not number.isdigit() or not 1 <= int(number) <= len(options):
+            print(f"--approve: the option number goes from 1 to {len(options)}", file=sys.stderr)
+            return 2
+        options[int(number) - 1]["action"] = {"kind": "approve", "ref": ref, "sha": sha}
     body = {
         "url": args.url,
         "title": args.title,
         "reason": args.reason,
-        "options": [_option(o) for o in args.option],
+        "options": options,
         "recommended": args.recommend,
         "run_id": run_id,
     }
@@ -239,6 +246,13 @@ def _add_proposal_commands(sub: Any) -> None:  # ruff: ignore[any-type]
         help=f"an option, 2 to 4: 'Label{OPTION_SEPARATOR}what choosing it means' (the detail is optional)",
     )
     propose.add_argument("--recommend", type=int, help="the option you recommend, from 1")
+    propose.add_argument(
+        "--approve",
+        nargs=3,
+        metavar=("OPTION", "REF", "SHA"),
+        help="picking OPTION (from 1) alone makes Charles approve the GitLab merge request REF "
+        "(group/project!iid) at SHA (the full head sha) and close the proposal, with no session",
+    )
     propose.add_argument("--json", action="store_true")
     propose.set_defaults(func=cmd_propose)
 

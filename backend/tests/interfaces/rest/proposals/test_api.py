@@ -4,14 +4,18 @@ import pytest
 
 from charles.integrations.agent_cli import launcher
 from charles.integrations.git import worktree
+from charles.integrations.gitlab import actions as gitlab_actions
 from charles.modules.inbox.domain.model import AttentionItem
 from charles.modules.proposals.domain.model import Proposal
 from charles.modules.tasks.domain.model import Task
 from charles.modules.tasks.repository import TaskRepository
 from tests.conftest import add_session
 from tests.conftest import allow_workspace
+from tests.utils.proposals import APPROVE
 from tests.utils.proposals import OPTIONS
+from tests.utils.proposals import SHA
 from tests.utils.proposals import URL
+from tests.utils.proposals import gitlab_on
 from tests.utils.proposals import item_row
 from tests.utils.proposals import propose
 from tests.utils.proposals import resolve
@@ -39,8 +43,8 @@ def test_api_flow(client, database, repo):
     assert (legacy["id"], legacy["title"]) == (p["id"], "Renamed")  # the former field name still works
     structured = body(options=[{"label": "A", "detail": "fast"}, "B"])
     assert client.post("/api/proposals", json=structured).json()["options"] == [
-        {"label": "A", "detail": "fast"},
-        {"label": "B", "detail": None},
+        {"label": "A", "detail": "fast", "action": None},
+        {"label": "B", "detail": None, "action": None},
     ]
     assert client.post("/api/proposals", json=body(options=["A", "a"])).status_code == 400
     client.post("/api/proposals", json=body(recommended=2))
@@ -100,3 +104,18 @@ def test_resolving_frees_the_worktree_kept_for_a_resume(client, database, repo, 
     assert not workdir.exists()
     branches = worktree._git("branch", "--list", worktree.run_branch(1), cwd=str(repo)).stdout
     assert branches.strip() == ""  # its branch held nothing new: gone with it
+
+
+def test_an_option_that_approves(client, database, monkeypatch):
+    approvals = []
+    monkeypatch.setattr(gitlab_actions, "approve", lambda host, ref, *, sha: approvals.append((host, ref, sha)))
+    options = [{"label": "Approve", "action": APPROVE}, "Not now"]
+    p = client.post("/api/proposals", json=body(options=options)).json()
+    assert p["options"][0]["action"] == APPROVE
+    wrong = body(options=[{"label": "Approve", "action": APPROVE | {"kind": "merge"}}, "No"])
+    assert client.post("/api/proposals", json=wrong).status_code == 422
+    assert client.post(f"/api/proposals/{p['id']}/answer", json={"option": 1}).status_code == 409  # GitLab off
+    gitlab_on(database)
+    done = client.post(f"/api/proposals/{p['id']}/answer", json={"option": 1}).json()
+    assert (done["status"], done["run"]) == ("resolved", None)
+    assert approvals == [("gitlab.example", "g/app!7", SHA)]

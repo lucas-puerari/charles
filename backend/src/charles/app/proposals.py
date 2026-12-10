@@ -91,6 +91,7 @@ def answer_context(session: Session, proposal_id: int) -> AnswerContext:
     item = inbox_views.open_item_for(session, row.ref)
     profile = profile_views.get_profile(session)
     context = run_context(session)
+    gitlab = provider_views.find_provider(session, "gitlab")
     return AnswerContext(
         origin=origin,
         item_id=item.id if item is not None else None,
@@ -100,4 +101,7 @@ def answer_context(session: Session, proposal_id: int) -> AnswerContext:
         provider_tools=provider_views.active_run_tools(session),
         workspace_folders=context.workspace_folders,
         docs_page=context.docs_page,
+        gitlab_host=str(gitlab.runtime_config().get("host") or "gitlab.com")
+        if gitlab is not None and gitlab.is_active()
+        else None,
     )

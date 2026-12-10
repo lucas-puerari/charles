@@ -1,6 +1,7 @@
 """Proposals command handlers.
 
-Answering asks for the run that acts on the answer (``ProposalAnswered``): ``tasks`` queues it. Resolving and
+Answering asks for the run that acts on the answer (``ProposalAnswered``): ``tasks`` queues it, unless the option
+picked carries an action Charles does itself (approving a merge request), then closes the proposal. Resolving and
 settling raise ``ProposalResolved``: ``tasks`` frees the worktrees nothing needs anymore.
 """
 
@@ -8,12 +9,16 @@ from dataclasses import asdict
 from pathlib import Path
 
 from charles.core.clock import now
+from charles.core.exceptions import DomainValidationError
 from charles.core.exceptions import InvalidOperationError
 from charles.core.exceptions import NotFoundError
 from charles.core.registry import command_handler
+from charles.integrations import ratelimit
 from charles.integrations import registry
 from charles.integrations.agent_cli import launcher
 from charles.integrations.agent_cli import rules as cli_rules
+from charles.integrations.base import ProviderError
+from charles.integrations.gitlab import actions as gitlab_actions
 from charles.modules.proposals.domain.commands import AnswerProposal
 from charles.modules.proposals.domain.commands import Propose
 from charles.modules.proposals.domain.commands import ResolveProposal
@@ -146,6 +151,8 @@ def _project_dir(row: Proposal, origin: OriginRun | None, clone: str | None) -> 
 def answer_proposal(cmd: AnswerProposal, proposals_uow: ProposalsUnitOfWork) -> None:
     """Record the user's answer and ask for the session that acts on it (``ProposalAnswered``).
 
+    An option that carries an action, picked alone (no words), is carried out here instead, with no session.
+
     Everything that may refuse runs before anything is written: ``NotFoundError`` for an unknown proposal,
     ``InvalidOperationError`` when it is not waiting for an answer or there is no folder to work on it,
     ``DomainValidationError`` for neither an option nor text, or an option out of range. ``tasks`` queues the
@@ -155,48 +162,89 @@ def answer_proposal(cmd: AnswerProposal, proposals_uow: ProposalsUnitOfWork) -> 
         InvalidOperationError: Another answer claimed it first (another tab, a double click).
     """
     context = cmd.context
-    origin = context.origin
     with proposals_uow:
         repository = proposals_uow.repository
         row = _get(repository, cmd.proposal_id)
         message = row.answer_message(text=cmd.text, option=cmd.option)
-        resume = origin.resume_external_id if origin is not None else None
-        cli = origin.cli if origin is not None and origin.cli in launcher.RUN_TEMPLATES else DEFAULT_CLI
-        project_dir = _project_dir(row, origin, context.clone)
-        # Claim it: two answers at once (two tabs, a double click) must not start two sessions.
-        if not repository.claim(row):
-            raise InvalidOperationError("This proposal is not waiting for an answer")
-        row.answered(message, option=cmd.option, at=now())
-        assert row.id is not None  # ruff: ignore[assert] - loaded from the database
-        row.events.append(
-            ProposalAnswered(
-                proposal_id=row.id,
-                title=row.answer_title,
-                prompt=answer_prompt(
-                    row,
-                    message,
-                    name=context.name,
-                    language=context.language,
-                    resumed=resume is not None,
-                    thread=_wording(row.kind),
-                ),
-                project_dir=project_dir,
-                cli=cli,
-                model=origin.model if origin is not None else None,
-                effort=origin.effort if origin is not None else None,
-                allowed_tools=(origin.allowed_tools if origin is not None else ())
-                or tuple(cli_rules.default_allowed_tools(cli, context.provider_tools)),
-                # The agent's run: the runner keeps it from overlapping the agent's other runs.
-                agent_id=origin.agent_id if origin is not None else None,
-                source_item_id=context.item_id,
-                resume_external_id=resume,
-                # The session lives in that folder: it must run there again.
-                worktree_path=origin.worktree_path if resume is not None and origin is not None else None,
-                workspace_folders=context.workspace_folders,
-                docs_page=context.docs_page,
-            )
-        )
+        action = row.action_of(text=cmd.text, option=cmd.option)
+        host = context.gitlab_host
+        if action is None:
+            _hand_to_session(row, message, cmd, repository)
+        else:
+            if host is None:
+                raise InvalidOperationError("Turn on GitLab in Settings: this option approves through it")
+            if not repository.claim(row):
+                raise InvalidOperationError("This proposal is not waiting for an answer")
+            row.answered(message, option=cmd.option, at=now())
         proposals_uow.commit()
+    if action is not None and host is not None:
+        _approve(cmd.proposal_id, action, host, proposals_uow)
+
+
+def _hand_to_session(row: Proposal, message: str, cmd: AnswerProposal, repository: ProposalRepository) -> None:
+    """Ask for the session that acts on the answer (``ProposalAnswered``), resumed when it can be.
+
+    Raises:
+        InvalidOperationError: No folder to work on it, or another answer claimed it first.
+    """
+    context = cmd.context
+    origin = context.origin
+    resume = origin.resume_external_id if origin is not None else None
+    cli = origin.cli if origin is not None and origin.cli in launcher.RUN_TEMPLATES else DEFAULT_CLI
+    project_dir = _project_dir(row, origin, context.clone)
+    # Claim it: two answers at once (two tabs, a double click) must not start two sessions.
+    if not repository.claim(row):
+        raise InvalidOperationError("This proposal is not waiting for an answer")
+    row.answered(message, option=cmd.option, at=now())
+    assert row.id is not None  # ruff: ignore[assert] - loaded from the database
+    row.events.append(
+        ProposalAnswered(
+            proposal_id=row.id,
+            title=row.answer_title,
+            prompt=answer_prompt(
+                row,
+                message,
+                name=context.name,
+                language=context.language,
+                resumed=resume is not None,
+                thread=_wording(row.kind),
+            ),
+            project_dir=project_dir,
+            cli=cli,
+            model=origin.model if origin is not None else None,
+            effort=origin.effort if origin is not None else None,
+            allowed_tools=(origin.allowed_tools if origin is not None else ())
+            or tuple(cli_rules.default_allowed_tools(cli, context.provider_tools)),
+            # The agent's run: the runner keeps it from overlapping the agent's other runs.
+            agent_id=origin.agent_id if origin is not None else None,
+            source_item_id=context.item_id,
+            resume_external_id=resume,
+            # The session lives in that folder: it must run there again.
+            worktree_path=origin.worktree_path if resume is not None and origin is not None else None,
+            workspace_folders=context.workspace_folders,
+            docs_page=context.docs_page,
+        )
+    )
+
+
+def _approve(proposal_id: int, action: dict[str, str], host: str, proposals_uow: ProposalsUnitOfWork) -> None:
+    """Approve outside any transaction (``glab`` takes seconds), then close the proposal saying what happened.
+
+    GitLab's refusal (head moved, already approved, not allowed) closes it too: the next watch run proposes again
+    on the new head. An unexpected error closes it as well, so it never stays answered with nobody on it.
+    """
+    ref, sha = action["ref"], action["sha"]
+    summary = f"Not approved: {ref} at {sha[:8]}, unexpected error (see Charles' log)."
+    try:
+        with ratelimit.for_provider("gitlab"):
+            gitlab_actions.approve(host, ref, sha=sha)
+        summary = f"Approved {ref} at {sha[:8]}."
+    except (ProviderError, DomainValidationError) as exc:
+        summary = f"Not approved: {exc.message}"
+    finally:
+        with proposals_uow:
+            _get(proposals_uow.repository, proposal_id).resolve(summary=summary, by="charles", at=now())
+            proposals_uow.commit()
 
 
 @command_handler(ResolveProposal)

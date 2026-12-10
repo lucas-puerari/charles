@@ -7,6 +7,8 @@ carry a link). The user answers in the console (an
 option, words, or both); Charles then continues the work: it resumes the CLI session that proposed it, in the
 same worktree, when it can, else it starts a new session with the proposal as context. The final message of that
 run goes back into the chat, and the agent closes the proposal with ``charles proposal resolve`` once done.
+An option may carry an action instead (``approve`` a merge request at a head): picked alone, Charles does it
+itself and closes the proposal, with no session.
 
 States: ``open`` (waiting for the user) -> ``answered`` (a run works on the answer) -> ``open`` again when that run
 ends, until ``resolved``. ``key`` is what it is about, canonical: at most one active (not resolved) proposal per
@@ -35,6 +37,10 @@ OPEN, ANSWERED, RESOLVED = "open", "answered", "resolved"
 ACTIVE = (OPEN, ANSWERED)
 _LINK = re.compile(r"^https?://\S+$")
 RUN = "run"
+# An option Charles carries out itself when picked alone (no words): approving a GitLab merge request at a head.
+APPROVE = "approve"
+_MR_REF = re.compile(r"^[\w.-]+(/[\w.-]+)+![1-9]\d*$")
+_FULL_SHA = re.compile(r"^[0-9a-f]{40}$")
 
 
 @dataclass(frozen=True)
@@ -56,15 +62,34 @@ def one_line(value: str) -> str:
     return " ".join(value.split())
 
 
-def clean_options(options: Sequence[str | Mapping[str, Any]], recommended: int | None) -> list[dict[str, str | None]]:
-    """``[{label, detail}]`` from strings or mappings; ``recommended`` is an index into them.
+def clean_action(raw: Mapping[str, Any] | None) -> dict[str, str] | None:
+    """``{kind, ref, sha}`` of an option's action: only ``approve`` a GitLab ``group/project!iid`` at a full sha.
+
+    Raises:
+        DomainValidationError: Another kind, or a ref or sha that is not one.
+    """
+    if raw is None:
+        return None
+    kind, ref, sha = (str(raw.get(k) or "").strip() for k in ("kind", "ref", "sha"))
+    if kind != APPROVE:
+        raise DomainValidationError(f"The only action an option can carry is {APPROVE!r}")
+    if not _MR_REF.match(ref) or not _FULL_SHA.match(sha):
+        raise DomainValidationError("Approve needs a merge request (group/project!iid) and its full head sha")
+    return {"kind": kind, "ref": ref, "sha": sha}
+
+
+def clean_options(options: Sequence[str | Mapping[str, Any]], recommended: int | None) -> list[dict[str, Any]]:
+    """``[{label, detail}]`` from strings or mappings, plus ``action`` when one carries it.
+
+    ``recommended`` is an index into them.
 
     Blank or repeated labels are refused, not dropped: dropping one would shift the recommended index.
 
     Raises:
-        DomainValidationError: Wrong count, a blank, long or repeated label, or ``recommended`` out of range.
+        DomainValidationError: Wrong count, a blank, long or repeated label, a wrong action, or ``recommended``
+            out of range.
     """
-    cleaned: list[dict[str, str | None]] = []
+    cleaned: list[dict[str, Any]] = []
     for raw in options:
         label = raw if isinstance(raw, str) else str(raw.get("label") or "")
         detail = None if isinstance(raw, str) else raw.get("detail")
@@ -73,7 +98,10 @@ def clean_options(options: Sequence[str | Mapping[str, Any]], recommended: int |
             raise DomainValidationError("Every option needs a label")
         if len(label) > LABEL_MAX or (detail is not None and len(detail) > DETAIL_MAX):
             raise DomainValidationError(f"Keep a label under {LABEL_MAX} characters and its detail under {DETAIL_MAX}")
-        cleaned.append({"label": label, "detail": detail})
+        option: dict[str, Any] = {"label": label, "detail": detail}
+        if not isinstance(raw, str) and (action := clean_action(raw.get("action"))) is not None:
+            option["action"] = action
+        cleaned.append(option)
     if not OPTIONS_MIN <= len(cleaned) <= OPTIONS_MAX:
         raise DomainValidationError(f"Give {OPTIONS_MIN} to {OPTIONS_MAX} options")
     labels = [o["label"].casefold() for o in cleaned if o["label"]]
@@ -191,6 +219,7 @@ class AnswerContext:
     provider_tools: tuple[str, ...]
     workspace_folders: tuple[str, ...]
     docs_page: tuple[str, str, str] | None
+    gitlab_host: str | None = None
 
 
 class Proposal(BaseAggregateRoot):
@@ -242,7 +271,7 @@ class Proposal(BaseAggregateRoot):
         *,
         title: str,
         reason: str,
-        options: list[dict[str, str | None]],
+        options: list[dict[str, Any]],
         recommended: int | None,
         task_id: int | None,
         at: datetime,
@@ -289,7 +318,7 @@ class Proposal(BaseAggregateRoot):
         *,
         title: str,
         reason: str,
-        options: list[dict[str, str | None]],
+        options: list[dict[str, Any]],
         recommended: int | None,
         run: tuple[int, str] | None,
         url: str | None,
@@ -327,6 +356,16 @@ class Proposal(BaseAggregateRoot):
             raise DomainValidationError("Pick an option or write an answer")
         picked = f"Option {option + 1}: {self.options[option]['label']}" if option is not None else ""
         return "\n".join(part for part in (picked, words) if part)
+
+    def action_of(self, *, text: str | None, option: int | None) -> dict[str, str] | None:
+        """The action Charles carries out for this answer: the picked option's, when no words came with it.
+
+        Words mean the user wants more than the option says: a session reads them instead.
+        """
+        if option is None or (text or "").strip() or not 0 <= option < len(self.options):
+            return None
+        action = self.options[option].get("action")
+        return dict(action) if action else None
 
     def answered(self, message: str, *, option: int | None, at: datetime) -> None:
         """The user's answer goes into the chat."""

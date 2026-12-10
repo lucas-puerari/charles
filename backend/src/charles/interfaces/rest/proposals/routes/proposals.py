@@ -59,7 +59,7 @@ def create_proposal(body: ProposalIn, bus: MessageBusDep, database: DatabaseDep)
             url=body.url or body.thread_url,
             title=body.title,
             reason=body.reason,
-            options=[o if isinstance(o, str) else o.model_dump() for o in body.options],
+            options=[o if isinstance(o, str) else o.model_dump(exclude_none=True) for o in body.options],
             recommended=body.recommended - 1 if body.recommended is not None else None,
             run=run,
         )

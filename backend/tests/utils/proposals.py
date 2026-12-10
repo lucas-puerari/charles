@@ -10,6 +10,8 @@ from charles.modules.proposals.domain.commands import Propose
 from charles.modules.proposals.domain.commands import ResolveProposal
 from charles.modules.proposals.domain.commands import SettleProposals
 from charles.modules.proposals.domain.model import Proposal
+from charles.modules.providers import views as provider_views
+from charles.modules.providers.domain.model import Provider
 from charles.modules.tasks.domain.model import Task
 from tests.conftest import add_session
 
@@ -85,3 +87,15 @@ def proposed_by_run(database, repo, cli_name="claude"):
     )
     pid = propose(database, title="Rollout", recommended=1, run_id=tid)
     return pid, tid, workdir
+
+
+SHA = "0123456789abcdef0123456789abcdef01234567"
+APPROVE = {"kind": "approve", "ref": "g/app!7", "sha": SHA}
+
+
+def gitlab_on(database, host="gitlab.example") -> None:
+    """The GitLab provider turned on and ready, its host learned at login."""
+    with database.session() as db:
+        row = provider_views.find_provider(db, "gitlab") or Provider(kind="gitlab", created_at=clock.now())
+        row.enabled, row.status = True, {"installed": True, "authenticated": True, "host": host}
+        db.add(row)

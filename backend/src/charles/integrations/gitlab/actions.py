@@ -39,12 +39,13 @@ def _target(host: str, ref: str) -> tuple[list[str], str, str]:
     return ["glab", "api", "--hostname", host], encoded, f"projects/{encoded}/merge_requests/{iid}"
 
 
-def _approve(glab: list[str], base: str, *, required: bool) -> None:
+def _approve(glab: list[str], base: str, *, required: bool, sha: str | None = None) -> None:
     """Approve unless already done.
 
     GitLab answers a second approval, or one you may not give, with 401: check first, so the action is
     idempotent and a refusal says why instead of looking like a login problem.
     ``required``: refusing is an error (an approval); otherwise (a merge) it is skipped.
+    ``sha``: approve only that head (GitLab answers 409 when the branch moved since).
     """
     approvals = runner.run_json([*glab, f"{base}/approvals"])
     if approvals.get("user_has_approved"):
@@ -55,16 +56,17 @@ def _approve(glab: list[str], base: str, *, required: bool) -> None:
                 "GitLab does not let you approve this merge request (yours, or not an eligible approver)"
             )
         return
-    runner.run([*glab, "-X", "POST", f"{base}/approve"])
+    runner.run([*glab, "-X", "POST", f"{base}/approve", *(["-f", f"sha={sha}"] if sha else [])])
 
 
-def approve(host: str, ref: str) -> None:
-    """Approve the merge request (nothing to do when you already have).
+def approve(host: str, ref: str, *, sha: str | None = None) -> None:
+    """Approve the merge request (nothing to do when you already have); ``sha``: only while that is its head.
 
     A ``ref`` that is not a merge request, or an approval GitLab does not let you give, is a ``DomainValidationError``.
+    A head that moved past ``sha`` is GitLab's refusal, a ``ProviderError``.
     """
     glab, _, base = _target(host, ref)
-    _approve(glab, base, required=True)
+    _approve(glab, base, required=True, sha=sha)
 
 
 def merge(host: str, ref: str, *, approve_first: bool) -> None:

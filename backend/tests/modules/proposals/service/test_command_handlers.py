@@ -12,7 +12,9 @@ from charles.core.exceptions import NotFoundError
 from charles.database.orm.tables.proposal import proposal_table
 from charles.integrations.agent_cli import launcher
 from charles.integrations.agent_cli import rules as cli_rules
+from charles.integrations.base import ProviderError
 from charles.integrations.git import worktree
+from charles.integrations.gitlab import actions as gitlab_actions
 from charles.integrations.gitlab.adapter import parse_thread
 from charles.modules.inbox.domain.model import AttentionItem
 from charles.modules.profile.domain.commands import SaveProfile
@@ -25,10 +27,13 @@ from charles.modules.tasks.domain.model import Task
 from charles.modules.tasks.repository import TaskRepository
 from tests.conftest import add_session
 from tests.conftest import allow_workspace
+from tests.utils.proposals import APPROVE
 from tests.utils.proposals import OPTIONS
+from tests.utils.proposals import SHA
 from tests.utils.proposals import URL
 from tests.utils.proposals import answer
 from tests.utils.proposals import get
+from tests.utils.proposals import gitlab_on
 from tests.utils.proposals import item_row
 from tests.utils.proposals import propose
 from tests.utils.proposals import proposed_by_run
@@ -347,3 +352,83 @@ class TestRaces:
         pid = propose(database, url=URL.replace("/7#", "/11#"), run_id=tid)
         assert settle(database) == 1
         assert get(database, pid).status == "resolved"
+
+
+class TestApproveOption:
+    """An option that approves a merge request: Charles approves it itself, with no session."""
+
+    OPTIONS = ({"label": "Approve", "action": APPROVE}, "Not now")
+
+    @pytest.fixture
+    def approvals(self, monkeypatch):
+        calls = []
+        monkeypatch.setattr(gitlab_actions, "approve", lambda host, ref, *, sha: calls.append((host, ref, sha)))
+        return calls
+
+    def test_picked_alone_it_approves_and_closes_with_no_session(self, database, repo, approvals):
+        gitlab_on(database)
+        pid, tid, _workdir = proposed_by_run(database, repo)
+        propose(database, title="Approve?", options=self.OPTIONS, run_id=tid)
+        answer(database, pid, option=0)
+        assert approvals == [("gitlab.example", "g/app!7", SHA)]
+        row = get(database, pid)
+        assert row.status == "resolved"
+        assert [(m["role"], m["text"]) for m in row.messages] == [
+            ("user", "Option 1: Approve"),
+            ("charles", "Approved g/app!7 at 01234567."),
+        ]
+        with database.session() as db:
+            assert db.query(Task).filter_by(proposal_id=pid).count() == 0
+
+    def test_gitlab_refusing_closes_it_with_the_reason(self, database, repo, monkeypatch):
+        gitlab_on(database)
+        pid = propose(database, options=self.OPTIONS)
+
+        def refused(host, ref, *, sha):
+            raise ProviderError("glab: 409 Conflict")
+
+        monkeypatch.setattr(gitlab_actions, "approve", refused)
+        answer(database, pid, option=0)
+        row = get(database, pid)
+        assert (row.status, row.messages[-1]["text"]) == ("resolved", "Not approved: glab: 409 Conflict")
+
+    def test_an_unexpected_error_still_closes_it(self, database, repo, monkeypatch):
+        gitlab_on(database)
+        pid = propose(database, options=self.OPTIONS)
+        monkeypatch.setattr(gitlab_actions, "approve", lambda host, ref, *, sha: 1 / 0)
+        with pytest.raises(ZeroDivisionError):
+            answer(database, pid, option=0)
+        row = get(database, pid)
+        assert row.status == "resolved"
+        assert row.messages[-1]["text"].startswith("Not approved: g/app!7 at 01234567, unexpected error")
+
+    def test_without_gitlab_turned_on_nothing_happens(self, database, repo, approvals):
+        pid = propose(database, options=self.OPTIONS)
+        with pytest.raises(InvalidOperationError, match="Turn on GitLab"):
+            answer(database, pid, option=0)
+        assert (approvals, get(database, pid).status) == ([], "open")
+
+    def test_another_answer_claimed_it_first(self, database, repo, approvals, monkeypatch):
+        gitlab_on(database)
+        pid = propose(database, options=self.OPTIONS)
+        monkeypatch.setattr(ProposalRepository, "claim", lambda self, row: False)
+        with pytest.raises(InvalidOperationError, match="not waiting for an answer"):
+            answer(database, pid, option=0)
+        assert approvals == []
+
+    def test_words_or_another_option_go_to_a_session(self, database, repo, approvals):
+        gitlab_on(database)
+        pid, tid, _workdir = proposed_by_run(database, repo)
+        propose(database, title="Approve?", options=self.OPTIONS, run_id=tid)
+        assert answer(database, pid, option=0, text="approve, then merge it") != tid
+        assert approvals == []
+        assert get(database, pid).status == "answered"
+
+    def test_a_wrong_action_is_refused(self, database):
+        with pytest.raises(DomainValidationError, match="only action"):
+            propose(database, options=[{"label": "Merge", "action": {"kind": "merge"}}, "No"])
+        bad_sha = APPROVE | {"sha": "abc1234"}
+        with pytest.raises(DomainValidationError, match="full head sha"):
+            propose(database, options=[{"label": "Approve", "action": bad_sha}, "No"])
+        with pytest.raises(DomainValidationError, match="full head sha"):
+            propose(database, options=[{"label": "Approve", "action": APPROVE | {"ref": "g/app#7"}}, "No"])

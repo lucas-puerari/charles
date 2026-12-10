@@ -15,11 +15,20 @@ from charles.modules.providers.domain.catalog import BY_KIND
 from charles.modules.tasks.domain.model import Task
 
 
+class ActionIn(BaseModel):
+    """What Charles does itself when the option is picked alone: approve the merge request ``ref`` at ``sha``."""
+
+    kind: Literal["approve"]
+    ref: str = Field(min_length=1, max_length=domain.PROJECT_MAX)
+    sha: str = Field(min_length=40, max_length=40)
+
+
 class OptionIn(BaseModel):
-    """An option: a short label, and optionally what choosing it means (its consequence)."""
+    """An option: a short label, optionally what choosing it means (its consequence) and an action."""
 
     label: str = Field(min_length=1, max_length=domain.LABEL_MAX)
     detail: str | None = Field(default=None, max_length=domain.DETAIL_MAX)
+    action: ActionIn | None = None
 
 
 class ProposalIn(BaseModel):
@@ -53,11 +62,20 @@ class ResolveIn(BaseModel):
     by: Literal["agent", "user"] = "agent"  # "charles" is Charles' own (``SettleProposals``), never the API
 
 
+class ActionOut(BaseModel):
+    """The action Charles carries out when the option is picked alone."""
+
+    kind: str
+    ref: str
+    sha: str
+
+
 class OptionOut(BaseModel):
-    """An option as shown: its label and what choosing it means."""
+    """An option as shown: its label, what choosing it means and the action it carries, if any."""
 
     label: str
     detail: str | None
+    action: ActionOut | None = None
 
 
 class ProposalOut(BaseModel):
@@ -100,7 +118,7 @@ def proposal_out(row: Proposal, run: Task | None, anchor: tuple[str, str] | None
         url=row.url,
         title=row.title,
         reason=row.reason,
-        options=[OptionOut(label=o["label"], detail=o.get("detail")) for o in row.options],
+        options=[OptionOut(label=o["label"], detail=o.get("detail"), action=o.get("action")) for o in row.options],
         recommended=row.recommended + 1 if row.recommended is not None else None,
         source=anchor[0] if anchor else None,
         item_kind=anchor[1] if anchor else None,
