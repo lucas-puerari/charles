@@ -742,7 +742,9 @@ export const api = {
   proposals: () => getJson<ProposalOut[]>("/api/proposals"),
   answerProposal: (id: number, body: { option?: number; text?: string }) =>
     requestJson<ProposalOut>("POST", `/api/proposals/${id}/answer`, body),
-  dismissProposal: (id: number) => requestJson<ProposalOut>("POST", `/api/proposals/${id}/resolve`, { by: "user" }),
+  /** Close a proposal as the user: no session starts; ``summary`` (why) goes into its chat. */
+  dismissProposal: (id: number, summary?: string) =>
+    requestJson<ProposalOut>("POST", `/api/proposals/${id}/resolve`, { by: "user", ...(summary && { summary }) }),
   profile: () => getJson<Profile>("/api/profile"),
   setProfile: (body: Profile) => requestJson<Profile>("PUT", "/api/profile", body),
   providers: () => getJson<ProviderCategory[]>("/api/providers"),

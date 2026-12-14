@@ -117,6 +117,7 @@ describe("api endpoints", () => {
     await api.proposals();
     await api.answerProposal(4, { option: 1 });
     await api.dismissProposal(4);
+    await api.dismissProposal(4, "Not needed");
     await api.profile();
     await api.setProfile({ name: "Lucas", language: "en" });
     await api.runCliStatus();
@@ -148,6 +149,7 @@ describe("api endpoints", () => {
       { method: "GET", url: "/api/proposals", body: undefined },
       { method: "POST", url: "/api/proposals/4/answer", body: { option: 1 } },
       { method: "POST", url: "/api/proposals/4/resolve", body: { by: "user" } },
+      { method: "POST", url: "/api/proposals/4/resolve", body: { by: "user", summary: "Not needed" } },
       { method: "GET", url: "/api/profile", body: undefined },
       { method: "PUT", url: "/api/profile", body: { name: "Lucas", language: "en" } },
       { method: "GET", url: "/api/runs/cli-status", body: undefined },

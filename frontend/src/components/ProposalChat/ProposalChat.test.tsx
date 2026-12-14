@@ -96,6 +96,23 @@ describe("ProposalChat", () => {
     expect(chat().getByLabelText("Your answer or a question")).toHaveValue("Go");
   });
 
+  it("declines with none of the options: closes it, with the words written as why, and says so", async () => {
+    const calls = mockFetch(() => proposal({ status: "resolved" }));
+    const onAnswered = vi.fn();
+    const { unmount } = wrap(<ProposalChat proposal={proposal()} onAnswered={onAnswered} />);
+    fireEvent.click(chat().getByRole("radio", { name: /Hard cutover/ }));
+    fireEvent.click(chat().getByRole("button", { name: "Decline" }));
+    // A picked option is no answer when declining: only the close goes out.
+    await waitFor(() => expect(calls).toEqual([{ url: "/api/proposals/5/resolve", method: "POST", body: { by: "user" } }]));
+    await waitFor(() => expect(onAnswered).toHaveBeenCalledOnce());
+    unmount();
+    calls.length = 0;
+    wrap(<ProposalChat proposal={proposal()} />);
+    fireEvent.change(chat().getByLabelText("Your answer or a question"), { target: { value: "  Not needed anymore  " } });
+    fireEvent.click(chat().getByRole("button", { name: "Decline" }));
+    await waitFor(() => expect(calls).toEqual([{ url: "/api/proposals/5/resolve", method: "POST", body: { by: "user", summary: "Not needed anymore" } }]));
+  });
+
   it("has no Mark resolved, and says when the answer is sent", async () => {
     mockFetch();
     const onAnswered = vi.fn();
@@ -130,6 +147,7 @@ describe("ProposalChat", () => {
     expect(chat().getAllByRole("radio").every((r) => (r as HTMLButtonElement).disabled)).toBe(true);
     expect(chat().queryByRole("button", { name: "Send" })).toBeNull();
     expect(chat().queryByRole("button", { name: "Mark resolved" })).toBeNull();
+    expect(chat().queryByRole("button", { name: "Decline" })).toBeNull();
     unmount();
     // Before the session exists there is nothing to open yet.
     wrap(<ProposalChat proposal={proposal({ status: "answered", run: run({ session_id: null }) })} />);

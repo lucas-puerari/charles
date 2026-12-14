@@ -7,6 +7,7 @@ import Chip from "@mui/material/Chip";
 import Link from "@mui/material/Link";
 import Paper from "@mui/material/Paper";
 import Stack from "@mui/material/Stack";
+import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import NextLink from "next/link";
@@ -20,8 +21,9 @@ import { MarkdownView, MessageComposer } from "@/ui-kit";
 /**
  * A decision an agent left to you: why, the options it proposes (the recommended one marked, each with what it
  * means), the chat so far, and the answer box. Sending starts a session that acts on the answer; its reply comes
- * back here. ``header`` (title and link) is left out where the surrounding panel already shows them;
- * ``onAnswered`` runs once the answer is sent (a panel that holds only this decision closes).
+ * back here. Declining closes it with none of the options: no session starts, the words written (if any) go
+ * into its chat as why. ``header`` (title and link) is left out where the surrounding panel already shows them;
+ * ``onAnswered`` runs once the answer is sent or the decision declined (a panel that holds only it closes).
  */
 export function ProposalChat({
   proposal,
@@ -46,6 +48,16 @@ export function ProposalChat({
   const send = useMutation({
     mutationFn: () => api.answerProposal(proposal.id, { ...(option !== null && { option }), ...(text.trim() && { text: text.trim() }) }),
     meta: { success: "Answer sent" },
+    onSuccess: () => {
+      setOption(null);
+      setText("");
+      refresh();
+      onAnswered?.();
+    },
+  });
+  const decline = useMutation({
+    mutationFn: () => api.dismissProposal(proposal.id, text.trim() || undefined),
+    meta: { success: "Declined" },
     onSuccess: () => {
       setOption(null);
       setText("");
@@ -124,14 +136,24 @@ export function ProposalChat({
             )}
           </Stack>
         ) : (
-          <MessageComposer
-            label={option !== null ? `Option ${option}, and anything to add` : "Your answer or a question"}
-            value={text}
-            onChange={setText}
-            onSend={() => send.mutate()}
-            canSend={option !== null || text.trim() !== ""}
-            sending={send.isPending}
-          />
+          <Stack spacing={0.75}>
+            <MessageComposer
+              label={option !== null ? `Option ${option}, and anything to add` : "Your answer or a question"}
+              value={text}
+              onChange={setText}
+              onSend={() => send.mutate()}
+              canSend={option !== null || text.trim() !== ""}
+              sending={send.isPending}
+              disabled={decline.isPending}
+            />
+            <Box>
+              <Tooltip describeChild title="None of these: close it without starting a session. What you wrote goes into the chat as why.">
+                <Button size="small" color="inherit" loading={decline.isPending} disabled={send.isPending} onClick={() => decline.mutate()}>
+                  Decline
+                </Button>
+              </Tooltip>
+            </Box>
+          </Stack>
         )}
       </Stack>
     </Paper>
