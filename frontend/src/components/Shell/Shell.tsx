@@ -43,6 +43,8 @@ const TRIAGE = new Set(["author", "reviewer", "bots", "reply"]);
 export const DRAWER_WIDTH = 232;
 /** The desktop sidebar collapsed to its icons. */
 export const COLLAPSED_WIDTH = 64;
+/** The logo's side: centred in the collapsed rail too. */
+const LOGO_SIZE = 32;
 const SIDEBAR_KEY = "charles.sidebar";
 
 /** The menu by purpose: the daily work, what the agents do, then what they work with and how you work. */
@@ -130,9 +132,9 @@ function NavList({
   const setup = useSetupCounts();
   return (
     <>
-      <Toolbar disableGutters sx={{ pl: `${(COLLAPSED_WIDTH - 24) / 2}px`, gap: 1.25 }}>
+      <Toolbar disableGutters sx={{ pl: `${(COLLAPSED_WIDTH - LOGO_SIZE) / 2}px`, gap: 1.25 }}>
         {/* The name beside it says what it is: the picture is decoration (empty alt). */}
-        <Box component="img" src="/logo.png" alt="" sx={{ width: 24, height: 24, flexShrink: 0, display: "block" }} />
+        <Box component="img" src="/logo.png" alt="" sx={{ width: LOGO_SIZE, height: LOGO_SIZE, flexShrink: 0, display: "block" }} />
         <Typography variant="subtitle1" fontWeight={600} letterSpacing="-0.01em" sx={fade(collapsed)}>
           Charles
         </Typography>
