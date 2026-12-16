@@ -19,13 +19,13 @@ class _Notion(Adapter):
 
     cli = "ntn"
 
-    def identify(self, config: dict[str, Any]) -> dict[str, Any]:  # ruff: ignore[unused-method-argument]
+    def identify(self, config: dict[str, Any]) -> dict[str, Any]:  # ruff: ignore[unused-method-parameter]
         """The owner and workspace of the ``ntn`` login (shared by both Notion providers)."""
         me = client.whoami()
         account = f"{me['name']} · {me['workspace']}" if me["workspace"] else me["name"]
         return {"account": account, "user_id": me["user_id"]}
 
-    def actions(self, kind: str, payload: Mapping[str, Any]) -> list[str]:  # ruff: ignore[unused-method-argument]
+    def actions(self, kind: str, payload: Mapping[str, Any]) -> list[str]:  # ruff: ignore[unused-method-parameter]
         """Reply to a comment thread."""
         return ["reply"] if kind == "notion_comment" else []
 
@@ -74,7 +74,7 @@ class NotionTasksAdapter(_Notion):
         schema = client.source_schema(str(source_id))
         return next((list(p["options"]) for p in schema if p["name"] == prop), [])
 
-    def present(self, kind: str, ref: str, payload: Mapping[str, Any]) -> Presentation:  # ruff: ignore[unused-method-argument]
+    def present(self, kind: str, ref: str, payload: Mapping[str, Any]) -> Presentation:  # ruff: ignore[unused-method-parameter]
         """A task by its ID ("MRCV2-3"), when the database has one."""
         task_id = payload.get("task_id")
         return Presentation(short_ref=task_id if kind == "notion_task" and isinstance(task_id, str) else None)

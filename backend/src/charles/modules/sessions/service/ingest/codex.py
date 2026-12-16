@@ -269,7 +269,7 @@ def _fingerprint(path: Path, offset: int) -> str:
     return fingerprint(data[:size], data[offset - size : offset])
 
 
-def ingest_file(  # ruff: ignore[too-many-arguments]
+def ingest_file(  # ruff: ignore[too-many-parameters]
     database: Database,
     path: Path,
     sid: str,

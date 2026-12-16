@@ -5,7 +5,7 @@ from charles.core.module.domain.model import BaseAggregateRoot
 
 
 class Thing(BaseAggregateRoot):
-    def __init__(self, id: int | None = None) -> None:  # ruff: ignore[builtin-argument-shadowing]
+    def __init__(self, id: int | None = None) -> None:  # ruff: ignore[builtin-parameter-shadowing]
         super().__init__()
         self.id = id
 

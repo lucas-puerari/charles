@@ -48,7 +48,7 @@ def run_context(session: Session) -> RunContext:
     return RunContext(workspace_folders=tuple(workspace_views.get_folders(session)), docs_page=docs_page(session))
 
 
-def queue_run_command(  # ruff: ignore[too-many-arguments]
+def queue_run_command(  # ruff: ignore[too-many-parameters]
     session: Session,
     *,
     title: str,

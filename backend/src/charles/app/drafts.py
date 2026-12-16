@@ -64,7 +64,7 @@ def _redraft(messages: list[dict[str, Any]], current: str | None, feedback: str 
     return "\n\n".join(parts) + "\n\n" if parts else ""
 
 
-def draft_prompt(  # ruff: ignore[too-many-arguments]
+def draft_prompt(  # ruff: ignore[too-many-parameters]
     page: str,
     url: str | None,
     payload: dict[str, Any],

@@ -63,7 +63,7 @@ class GitLabAdapter(Adapter):
             raise ProviderError(f"glab is not logged in to {host or 'any host'}", "PROVIDER_AUTH")
         return {"hosts": sorted(hosts), "host": host, "account": hosts[host]}
 
-    def unauthenticated(self, config: dict[str, Any]) -> dict[str, Any]:  # ruff: ignore[unused-method-argument]
+    def unauthenticated(self, config: dict[str, Any]) -> dict[str, Any]:  # ruff: ignore[unused-method-parameter]
         """The hosts ``glab`` is logged in to, to pick another one."""
         return {"hosts": sorted(client.logged_in_hosts())}
 
@@ -89,7 +89,7 @@ class GitLabAdapter(Adapter):
         else:
             super().perform(item, action, config, status=status, text=text)
 
-    def present(self, kind: str, ref: str, payload: Mapping[str, Any]) -> Presentation:  # ruff: ignore[unused-method-argument]
+    def present(self, kind: str, ref: str, payload: Mapping[str, Any]) -> Presentation:  # ruff: ignore[unused-method-parameter]
         """``!12`` or ``#7``; the items of one merge request share a row."""
         return Presentation(short_ref=short_ref(ref), group_key=f"gitlab:{ref}" if _MR.search(ref) else None)
 

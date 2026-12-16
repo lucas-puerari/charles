@@ -170,7 +170,7 @@ class IngestCursor(BaseModel):
 
     _id_field = "key"
 
-    def __init__(  # ruff: ignore[too-many-arguments] - one keyword per stored column
+    def __init__(  # ruff: ignore[too-many-parameters] - one keyword per stored column
         self,
         *,
         source: str,
@@ -211,7 +211,7 @@ class AgentSession(BaseAggregateRoot):
 
     id: int | None
 
-    def __init__(  # ruff: ignore[too-many-arguments] - one keyword per stored column
+    def __init__(  # ruff: ignore[too-many-parameters] - one keyword per stored column
         self,
         *,
         cli: str,

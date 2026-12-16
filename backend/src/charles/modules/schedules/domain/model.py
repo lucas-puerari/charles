@@ -113,7 +113,7 @@ class Schedule(BaseAggregateRoot):
 
     id: int | None
 
-    def __init__(  # ruff: ignore[too-many-arguments]
+    def __init__(  # ruff: ignore[too-many-parameters]
         self,
         *,
         agent_id: int,
@@ -145,7 +145,7 @@ class Schedule(BaseAggregateRoot):
         self.created_at, self.updated_at = created_at, updated_at
 
     @classmethod
-    def create(  # ruff: ignore[too-many-arguments]
+    def create(  # ruff: ignore[too-many-parameters]
         cls,
         *,
         agent_id: int,
@@ -177,7 +177,7 @@ class Schedule(BaseAggregateRoot):
         )
         return schedule
 
-    def define(  # ruff: ignore[too-many-arguments]
+    def define(  # ruff: ignore[too-many-parameters]
         self,
         *,
         agent_id: int,
@@ -257,7 +257,7 @@ class Schedule(BaseAggregateRoot):
             opening, _ = self._hours_on(self._allowed_day(day + timedelta(days=1)))
         return max(candidate, opening)
 
-    def fire(  # ruff: ignore[too-many-arguments]
+    def fire(  # ruff: ignore[too-many-parameters]
         self,
         *,
         at: datetime,

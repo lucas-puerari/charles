@@ -124,7 +124,7 @@ class Task(BaseAggregateRoot):
 
     id: int | None
 
-    def __init__(  # ruff: ignore[too-many-arguments]
+    def __init__(  # ruff: ignore[too-many-parameters]
         self,
         *,
         title: str,
@@ -171,7 +171,7 @@ class Task(BaseAggregateRoot):
         self.clean_sha, self.max_run_minutes = clean_sha, max_run_minutes
 
     @classmethod
-    def queue(  # ruff: ignore[too-many-arguments]
+    def queue(  # ruff: ignore[too-many-parameters]
         cls,
         *,
         title: str,

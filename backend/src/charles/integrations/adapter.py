@@ -61,35 +61,35 @@ class Adapter:
         """
         raise NotImplementedError
 
-    def unauthenticated(self, config: dict[str, Any]) -> dict[str, Any]:  # ruff: ignore[unused-method-argument] - for subclasses
+    def unauthenticated(self, config: dict[str, Any]) -> dict[str, Any]:  # ruff: ignore[unused-method-parameter] - for subclasses
         """What the CLI status shows when the login failed (the hosts it is logged in to, if any)."""
         return {}
 
-    def actions(self, kind: str, payload: Mapping[str, Any]) -> list[str]:  # ruff: ignore[unused-method-argument] - for subclasses
+    def actions(self, kind: str, payload: Mapping[str, Any]) -> list[str]:  # ruff: ignore[unused-method-parameter] - for subclasses
         """Fast actions that apply to an item of ``kind`` in the state its payload describes."""
         return []
 
     def perform(
         self,
-        item: ItemRef,  # ruff: ignore[unused-method-argument] - for subclasses
+        item: ItemRef,  # ruff: ignore[unused-method-parameter] - for subclasses
         action: str,
-        config: dict[str, Any],  # ruff: ignore[unused-method-argument]
+        config: dict[str, Any],  # ruff: ignore[unused-method-parameter]
         *,
-        status: str | None,  # ruff: ignore[unused-method-argument]
-        text: str | None,  # ruff: ignore[unused-method-argument]
+        status: str | None,  # ruff: ignore[unused-method-parameter]
+        text: str | None,  # ruff: ignore[unused-method-parameter]
     ) -> None:
         """Run ``action`` (one of :meth:`actions`) on the item through the CLI, as the user."""
         raise DomainValidationError(f"{action!r} is not available for this item")
 
-    def statuses(self, config: dict[str, Any]) -> list[str]:  # ruff: ignore[unused-method-argument] - for subclasses
+    def statuses(self, config: dict[str, Any]) -> list[str]:  # ruff: ignore[unused-method-parameter] - for subclasses
         """The statuses ``set_status`` can move an item to."""
         return []
 
-    def present(self, kind: str, ref: str, payload: Mapping[str, Any]) -> Presentation:  # ruff: ignore[unused-method-argument]
+    def present(self, kind: str, ref: str, payload: Mapping[str, Any]) -> Presentation:  # ruff: ignore[unused-method-parameter]
         """How the item reads in the inbox."""
         return Presentation()
 
-    def parse_thread(self, url: str) -> Thread | None:  # ruff: ignore[unused-method-argument] - for subclasses
+    def parse_thread(self, url: str) -> Thread | None:  # ruff: ignore[unused-method-parameter] - for subclasses
         """The discussion thread ``url`` points to, canonical, when it is one of this provider's."""
         return None
 

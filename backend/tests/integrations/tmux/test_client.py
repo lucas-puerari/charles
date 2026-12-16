@@ -22,7 +22,7 @@ class Tmux:
         self.calls: list[tuple[list[str], str | None]] = []
         self.replies = replies or {}
 
-    def __call__(self, argv, *, input=None, **_kw):  # ruff: ignore[builtin-argument-shadowing] - subprocess.run's keyword
+    def __call__(self, argv, *, input=None, **_kw):  # ruff: ignore[builtin-parameter-shadowing] - subprocess.run's keyword
         self.calls.append((argv, input))
         code, out, err = self.replies.get(argv[3], (0, "", ""))
         if isinstance(code, BaseException):

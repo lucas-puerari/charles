@@ -26,7 +26,7 @@ class Provider(BaseAggregateRoot):
 
     id: int | None
 
-    def __init__(  # ruff: ignore[too-many-arguments] - one argument per column, as stored
+    def __init__(  # ruff: ignore[too-many-parameters] - one argument per column, as stored
         self,
         *,
         kind: str,

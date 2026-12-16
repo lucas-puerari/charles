@@ -75,7 +75,7 @@ class Agent(BaseAggregateRoot):
 
     id: int | None
 
-    def __init__(  # ruff: ignore[too-many-arguments]
+    def __init__(  # ruff: ignore[too-many-parameters]
         self,
         *,
         name: str,
@@ -100,7 +100,7 @@ class Agent(BaseAggregateRoot):
         self.updated_at = updated_at
 
     @classmethod
-    def create(  # ruff: ignore[too-many-arguments]
+    def create(  # ruff: ignore[too-many-parameters]
         cls,
         *,
         name: str,
@@ -138,7 +138,7 @@ class Agent(BaseAggregateRoot):
         agent.events.append(AgentCreated(agent_id=None, name=agent.name))
         return agent
 
-    def update(  # ruff: ignore[too-many-arguments]
+    def update(  # ruff: ignore[too-many-parameters]
         self,
         *,
         name: str,
@@ -179,7 +179,7 @@ class Agent(BaseAggregateRoot):
         self.events.append(AgentDeleted(agent_id=self.id, name=self.name))
 
 
-def _check(  # ruff: ignore[too-many-arguments]
+def _check(  # ruff: ignore[too-many-parameters]
     current: Agent | None,
     *,
     name: str,
