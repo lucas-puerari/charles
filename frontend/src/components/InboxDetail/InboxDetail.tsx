@@ -129,7 +129,8 @@ export function InboxDetail({
       title={displayTitle(item)}
       chips={
         <>
-          <Chip size="small" variant="outlined" label={kindLabel(item)} />
+          {/* A task's kind is its status: the picker under the title already shows it. */}
+          {!item.actions.includes("set_status") && <Chip size="small" variant="outlined" label={kindLabel(item)} />}
           {item.unread && <Chip size="small" color="info" label="New" />}
           {snoozed && <Chip size="small" color="warning" variant="outlined" label="Snoozed" />}
           {isBot(item) && <Chip size="small" variant="outlined" label="Dependency bot" />}
@@ -212,7 +213,7 @@ export function InboxDetail({
               : null,
             filesOf(item) !== null ? { label: "Changed files", value: filesOf(item) } : null,
             labelsOf(item).length ? { label: "Labels", value: labelsOf(item).join(", ") } : null,
-            typeof p.task_id === "string" ? { label: "Task", value: p.task_id } : null,
+            typeof p.task_id === "string" && p.task_id !== ref ? { label: "Task", value: p.task_id } : null,
             priorityOf(item) ? { label: "Priority", value: priorityOf(item) } : null,
             epicOf(item) ? { label: "Epic", value: epicOf(item) } : null,
             dueOf(item) ? { label: "Due", value: new Date(`${String(dueOf(item)).slice(0, 10)}T00:00:00`).toLocaleDateString() } : null,

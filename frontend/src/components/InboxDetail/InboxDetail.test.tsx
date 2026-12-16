@@ -125,13 +125,20 @@ describe("InboxDetail", () => {
       "Depends on": "OPS-0",
       "Created by": "Ana Rossi",
       Sprint: "Current sprint",
-      Task: "OPS-1",
       Priority: "High",
       Epic: "Docs",
       Due: new Date("2026-12-01T00:00:00").toLocaleDateString(),
       "Merge requests": "!3 feat: docs (OPS-1)",
     });
     expect(panel().getByRole("link", { name: "!3 feat: docs (OPS-1)" })).toHaveAttribute("href", "https://gl/mr/3");
+    // The overline already names the task.
+    expect(Object.keys(facts())).not.toContain("Task");
+  });
+
+  it("names the task of a merge request, which its overline does not", () => {
+    mockFetch();
+    renderDetail(checksItem({ payload: { ref: "o/v2!3", task_id: "OPS-1" } }));
+    expect(facts().Task).toBe("OPS-1");
   });
 
   it("links the task of a merge request", () => {

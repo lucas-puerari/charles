@@ -1097,6 +1097,7 @@ export function ConversationDrawer({
                   />
                 }
                 label="Tools"
+                slotProps={{ typography: { variant: "body2" } }}
               />
               <FormControlLabel
                 control={
@@ -1107,6 +1108,7 @@ export function ConversationDrawer({
                   />
                 }
                 label="Thinking"
+                slotProps={{ typography: { variant: "body2" } }}
               />
             </Stack>
           </>

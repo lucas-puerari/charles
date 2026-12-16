@@ -2,7 +2,6 @@
 
 import TerminalOutlined from "@mui/icons-material/TerminalOutlined";
 import Box from "@mui/material/Box";
-import Button from "@mui/material/Button";
 import Link from "@mui/material/Link";
 import ListSubheader from "@mui/material/ListSubheader";
 import MenuItem from "@mui/material/MenuItem";
@@ -116,9 +115,9 @@ function StartForm({ initial, item, onClose }: { initial: RunIn; item?: ItemOut;
         </Box>
         <Stack direction="row" spacing={2} alignItems="center">
           {long && (
-            <Button size="small" onClick={() => setShowAll((v) => !v)}>
+            <Link component="button" type="button" variant="body2" onClick={() => setShowAll((v) => !v)}>
               {showAll ? "Show less" : `Show all (${lines.length} lines)`}
-            </Button>
+            </Link>
           )}
           {chosen && (
             <Link component={NextLink} href={`/prompts?id=${chosen.id}`} variant="body2" sx={{ ml: "auto !important" }}>
