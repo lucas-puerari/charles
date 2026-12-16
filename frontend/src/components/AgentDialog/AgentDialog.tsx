@@ -212,7 +212,7 @@ export function AgentDialog({
             helperText={null}
           />
         </Box>
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" color="text.secondary" sx={{ px: 1.75, mt: "3px !important" }}>
           Leave model or effort empty to use the defaults of {form.cli}.
         </Typography>
       </CardSection>

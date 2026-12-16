@@ -14,7 +14,7 @@ import Typography from "@mui/material/Typography";
 import NextLink from "next/link";
 import { Fragment, useState, type ReactNode } from "react";
 
-import { CardSection, Section, SidePanel } from "@/ui-kit";
+import { Section, SidePanel } from "@/ui-kit";
 import type { ItemOut, ProposalOut, SessionOut } from "@/lib/api";
 import { LocalPath } from "@/components/LocalPath";
 import { modelName, relativeTime, sessionName, shortPath } from "@/lib/format";
@@ -105,11 +105,7 @@ function YourCallDetail({ proposal, item, onOpenItem, onClose }: { proposal: Pro
       title={proposal.title}
       chips={<References proposal={proposal} item={item} onOpenItem={onOpenItem} />}
     >
-      {(close) => (
-        <CardSection title="Decide">
-          <ProposalChat proposal={proposal} header={false} onAnswered={close} />
-        </CardSection>
-      )}
+      {(close) => <ProposalChat proposal={proposal} header={false} onAnswered={close} />}
     </SidePanel>
   );
 }

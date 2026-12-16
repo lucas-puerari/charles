@@ -23,9 +23,9 @@ import { PROMPT_FIELDS } from "@/lib/items";
 export const EDITOR_ROWS = 22;
 /**
  * The box takes the panel's height: the window minus the panel header and footer and the fields around
- * it (about 400px), never less than the 22 rows. Edit and Preview have the same height.
+ * it (about 430px), never less than the 22 rows. Edit and Preview have the same height.
  */
-const EDITOR_HEIGHT = `max(${EDITOR_ROWS * 20 + 34}px, calc(100dvh - 400px))`;
+const EDITOR_HEIGHT = `max(${EDITOR_ROWS * 20 + 34}px, calc(100dvh - 430px))`;
 
 const EMPTY: PromptIn = { name: "", body: "", use_for: null };
 const NO_KIND = "";
@@ -132,13 +132,11 @@ export function PromptEditor({
           value={form.name}
           onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
           required
-          size="small"
           slotProps={{ htmlInput: { maxLength: 100 } }}
         />
         <TextField
           select
           label="Start sessions for"
-          size="small"
           value={form.use_for ?? NO_KIND}
           onChange={(e) => setForm((f) => ({ ...f, use_for: e.target.value || null }))}
           helperText={

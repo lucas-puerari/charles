@@ -68,7 +68,11 @@ export function ProposalChat({
   const working = proposal.status === "answered";
 
   return (
-    <Paper variant="outlined" sx={{ p: 1.5 }} aria-label={`Proposal: ${proposal.title}`} component="section">
+    <Paper
+      variant="outlined"
+      // Inside a panel that already shows title and link, it is the panel's body: no second frame.
+      sx={header ? { p: 1.5 } : { p: 0, border: 0, bgcolor: "transparent" }}
+      aria-label={`Proposal: ${proposal.title}`} component="section">
       <Stack spacing={1.25}>
         {header && (
           <Stack direction="row" spacing={1} alignItems="center">
@@ -101,7 +105,7 @@ export function ProposalChat({
                 onClick={() => setOption(picked ? null : number)}
                 sx={{ justifyContent: "flex-start", alignItems: "flex-start", textAlign: "left", textTransform: "none", gap: 1 }}
               >
-                <Box component="span" sx={{ fontWeight: 600 }}>
+                <Box component="span" sx={{ fontWeight: 600, minWidth: "1.25em", fontVariantNumeric: "tabular-nums" }}>
                   {number}.
                 </Box>
                 <Box component="span" sx={{ flex: 1, display: "flex", flexDirection: "column" }}>
