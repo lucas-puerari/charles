@@ -131,23 +131,8 @@ function NavList({
   return (
     <>
       <Toolbar disableGutters sx={{ pl: `${(COLLAPSED_WIDTH - 24) / 2}px`, gap: 1.25 }}>
-        <Box
-          aria-hidden
-          sx={{
-            width: 24,
-            height: 24,
-            flexShrink: 0,
-            borderRadius: 1,
-            bgcolor: "primary.main",
-            color: "primary.contrastText",
-            display: "grid",
-            placeItems: "center",
-            fontWeight: 700,
-            fontSize: 14,
-          }}
-        >
-          C
-        </Box>
+        {/* The name beside it says what it is: the picture is decoration (empty alt). */}
+        <Box component="img" src="/logo.png" alt="" sx={{ width: 24, height: 24, flexShrink: 0, display: "block" }} />
         <Typography variant="subtitle1" fontWeight={600} letterSpacing="-0.01em" sx={fade(collapsed)}>
           Charles
         </Typography>
