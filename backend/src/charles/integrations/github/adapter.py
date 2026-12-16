@@ -63,7 +63,7 @@ class GitHubAdapter(Adapter):
             raise ProviderError(f"gh is not logged in to {host or 'any host'}", "PROVIDER_AUTH")
         return {"hosts": sorted(hosts), "host": host, "account": hosts[host]}
 
-    def unauthenticated(self, config: dict[str, Any]) -> dict[str, Any]:  # ruff: ignore[unused-method-argument]
+    def unauthenticated(self, config: dict[str, Any]) -> dict[str, Any]:  # ruff: ignore[unused-method-parameter]
         """The hosts ``gh`` is logged in to, to pick another one."""
         return {"hosts": sorted(client.logged_in_hosts())}
 
@@ -87,7 +87,7 @@ class GitHubAdapter(Adapter):
         else:
             super().perform(item, action, config, status=status, text=text)
 
-    def present(self, kind: str, ref: str, payload: Mapping[str, Any]) -> Presentation:  # ruff: ignore[unused-method-argument]
+    def present(self, kind: str, ref: str, payload: Mapping[str, Any]) -> Presentation:  # ruff: ignore[unused-method-parameter]
         """``#12``; the items of one pull request share a row (issues and mentions do not)."""
         is_pr = kind != "issue_assigned" and not ref.startswith("notification:")
         return Presentation(short_ref=short_ref(ref), group_key=f"github:{ref}" if is_pr and short_ref(ref) else None)

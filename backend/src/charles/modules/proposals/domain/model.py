@@ -232,7 +232,7 @@ class Proposal(BaseAggregateRoot):
 
     id: int | None
 
-    def __init__(  # ruff: ignore[too-many-arguments] - one argument per column, as stored
+    def __init__(  # ruff: ignore[too-many-parameters] - one argument per column, as stored
         self,
         *,
         kind: str,
@@ -265,7 +265,7 @@ class Proposal(BaseAggregateRoot):
         self.created_at, self.updated_at, self.resolved_at = created_at, updated_at, resolved_at
 
     @classmethod
-    def open(  # ruff: ignore[too-many-arguments]
+    def open(  # ruff: ignore[too-many-parameters]
         cls,
         subject: Subject,
         *,
@@ -313,7 +313,7 @@ class Proposal(BaseAggregateRoot):
 
     # ----------------------------------------------------------------- writes
 
-    def revise(  # ruff: ignore[too-many-arguments]
+    def revise(  # ruff: ignore[too-many-parameters]
         self,
         *,
         title: str,

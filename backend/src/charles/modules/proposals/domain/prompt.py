@@ -48,7 +48,7 @@ def _instructions(row: Proposal, name: str, language: str, thread: ThreadWording
     )
 
 
-def answer_prompt(  # ruff: ignore[too-many-arguments]
+def answer_prompt(  # ruff: ignore[too-many-parameters]
     row: Proposal, answer: str, *, name: str, language: str, resumed: bool, thread: ThreadWording = GENERIC_THREAD
 ) -> str:
     """What the run acting on ``answer`` is told; a resumed session already has the context.

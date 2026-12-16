@@ -108,7 +108,7 @@ def _pi_entries(data: dict[str, Any]) -> list[Entry]:
 
 
 @lru_cache(maxsize=4)
-def _read(path: Path, mtime_ns: int, size: int) -> tuple[Entry, ...]:  # ruff: ignore[unused-function-argument]
+def _read(path: Path, mtime_ns: int, size: int) -> tuple[Entry, ...]:  # ruff: ignore[unused-function-parameter]
     """A catalog's ``(provider, model, window, price)`` entries; ``mtime_ns`` and ``size`` key the cache."""
     try:
         data = json.loads(path.read_bytes())

@@ -77,7 +77,7 @@ class Prompt(BaseAggregateRoot):
     id: int | None
     revisions: list[PromptRevision]
 
-    def __init__(  # ruff: ignore[too-many-arguments]
+    def __init__(  # ruff: ignore[too-many-parameters]
         self,
         name: str,
         body: str,
@@ -106,7 +106,7 @@ class Prompt(BaseAggregateRoot):
         prompt._new_version(edit.name, edit.body, reason=None, at=at)
         return prompt
 
-    def update(  # ruff: ignore[too-many-arguments]
+    def update(  # ruff: ignore[too-many-parameters]
         self,
         *,
         name: str,

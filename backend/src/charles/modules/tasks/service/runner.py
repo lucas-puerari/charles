@@ -93,7 +93,7 @@ class SessionProbe(Protocol):
 class _Terminal:
     """A run in a tmux session: its CLI's TUI, closed once its turn ends (or by whoever closes it first)."""
 
-    def __init__(  # ruff: ignore[too-many-arguments]
+    def __init__(  # ruff: ignore[too-many-parameters]
         self,
         run_id: int,
         pid: int,
@@ -231,7 +231,7 @@ class Runner:
     ``probe`` reads each run's session, so the run ends with its turn.
     """
 
-    def __init__(  # ruff: ignore[too-many-arguments]
+    def __init__(  # ruff: ignore[too-many-parameters]
         self,
         database: Database,
         bus: BusFactory,
@@ -314,7 +314,7 @@ class Runner:
             session_external_id=session_id if launcher.SESSION_ID in template else None,
         )
 
-    def _start(  # ruff: ignore[too-many-arguments]
+    def _start(  # ruff: ignore[too-many-parameters]
         self,
         run_id: int,
         cli: str,

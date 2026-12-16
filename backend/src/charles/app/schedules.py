@@ -48,7 +48,7 @@ def agent_run(session: Session, agent_id: int) -> AgentRun | None:
     try:
         body = prompt_views.expand_includes(session, prompt_views.get_prompt(session, agent.prompt_id).body)
     except DomainValidationError as exc:
-        log.error("agent %s: its prompt cannot be expanded: %s", agent_id, exc.message)  # ruff: ignore[error-instead-of-exception] - an expected refusal, no traceback
+        log.error("agent %s: its prompt cannot be expanded: %s", agent_id, exc.message)  # ruff: ignore[logging-error-instead-of-exception] - an expected refusal, no traceback
         return None
     prompt_id, prompt_version = prompt_views.attribution(session, agent_id=agent_id, source_item_id=None)
     return AgentRun(
