@@ -103,14 +103,17 @@ class _Terminal:
         typed: tuple[str, str] | None = None,
         cli: str | None = None,
         max_run_minutes: int | None = None,
+        *,
+        resumed: bool = False,
     ) -> None:
         """``typed``: a prompt to type into the TUI once its screen shows the mark, as ``(prompt, mark)``.
 
         ``max_run_minutes``: counted from ``since`` (when the run started, also for one adopted after a restart).
+        ``resumed``: the run continues a session that already has requests; a new session starts from none.
         """
         self.run_id, self.pid, self.probe, self.poll_s, self.since = run_id, pid, probe, poll_s, since
         self.name = tmux.run_session_name(run_id)
-        self.typed, self.cli = typed, cli
+        self.typed, self.cli, self.resumed = typed, cli, resumed
         self.max_run_minutes = max_run_minutes
         self.deadline = None if max_run_minutes is None else since + timedelta(minutes=max_run_minutes)
 
@@ -156,14 +159,19 @@ class _Terminal:
     def wait(self) -> tuple[int, str | None]:
         """Exit code and the agent's last answer once the CLI exits, the session is closed, or its turn is over.
 
-        The turn is over when the session is idle again after the agent answered (more requests than when it was
-        first seen), on ``IDLE_CHECKS`` checks in a row: a TUI that starts idle, or a session stopped on a question
-        (``waiting``), stays open. A session on an error for ``ERROR_CHECKS`` checks in a row fails the run, and so
-        does a run still going at its deadline (``max_run_minutes``).
+        The turn is over when the session is idle again after the agent answered (more requests than before its
+        turn: none for a new session; for a resumed one, as many as when the prompt was typed or the session first
+        seen), on ``IDLE_CHECKS`` checks in a row: a TUI that starts idle, or a session stopped on a question
+        (``waiting``), stays open. Counting a new session from none matters when it is first seen late (the Mac
+        asleep, the sessions read late): its turn may be over already. A session on an error for ``ERROR_CHECKS``
+        checks in a row fails the run, and so does a run still going at its deadline (``max_run_minutes``); one
+        whose turn is over by then (the Mac woke past it) ends as done.
         """
-        first, idle_checks, error_checks, started = None, 0, 0, time.monotonic()
+        first: int | None = None if self.resumed else 0
+        idle_checks, error_checks, started = 0, 0, time.monotonic()
         if self.typed is not None:
-            first = self._type_prompt(*self.typed)
+            before = self._type_prompt(*self.typed)
+            first = before if self.resumed else first
         while True:
             pane = tmux.pane(self.name)
             if pane is None:  # closed by someone else (the console, the user's terminal)
@@ -173,28 +181,44 @@ class _Terminal:
                 answer = self.probe.last_answer(self.run_id, self.pid, self.since)
                 tmux.close(self.name)
                 return pane.exit_status or 0, answer
-            if self.deadline is not None and now() >= self.deadline:
-                timed_out = TIMED_OUT.format(self.max_run_minutes, self._last_lines())
-                tmux.close(self.name)
-                return 1, timed_out
             turn = self.probe.turn(self.run_id, self.pid)
             if (turn is None or not turn.started) and (why := self._stuck(started)) is not None:
                 tmux.close(self.name)
                 return 1, why
+            over = False
             if turn is not None:
                 first = turn.requests if first is None else first
                 over = turn.status == "idle" and turn.requests > first
                 idle_checks = idle_checks + 1 if over else 0
-                if idle_checks >= IDLE_CHECKS:
-                    answer = self.probe.last_answer(self.run_id, self.pid, self.since)
-                    tmux.close(self.name)
-                    return 0, answer
+            late = self.deadline is not None and now() >= self.deadline
+            if idle_checks >= IDLE_CHECKS or (late and over):
+                answer = self.probe.last_answer(self.run_id, self.pid, self.since)
+                tmux.close(self.name)
+                return 0, answer
+            if late:
+                log.warning(
+                    "run %s: past its %s minutes; its session was %s with %s requests (%s before its turn)",
+                    self.run_id,
+                    self.max_run_minutes,
+                    "unknown" if turn is None else turn.status,
+                    "no" if turn is None else turn.requests,
+                    first,
+                )
+                timed_out = TIMED_OUT.format(self.max_run_minutes, self._last_lines())
+                tmux.close(self.name)
+                return 1, timed_out
+            if turn is not None:
                 error_checks = error_checks + 1 if turn.status == "error" else 0
                 if error_checks >= ERROR_CHECKS:
                     why = FAILED.format(self._last_lines())
                     tmux.close(self.name)
                     return 1, why
             time.sleep(self.poll_s)
+
+
+def _resumes(task: Task) -> bool:
+    """Whether the run continues its session (one Charles can resume) rather than starting a new one."""
+    return bool(task.resume_external_id) and task.cli in launcher.RESUME_TEMPLATES
 
 
 # Why a run cannot start without tmux (installed and at least ``tmux.MIN_VERSION``).
@@ -265,8 +289,8 @@ class Runner:
         if not tmux.available():  # checked at each start: tmux removed while Charles runs
             raise LaunchError(NO_TMUX.format(".".join(map(str, tmux.MIN_VERSION))))
         session_id = str(uuid.uuid4())
-        if task.resume_external_id and task.cli in launcher.RESUME_TEMPLATES:
-            template, session_id = launcher.RESUME_TEMPLATES[task.cli or ""], task.resume_external_id
+        if resumed := _resumes(task):
+            template, session_id = launcher.RESUME_TEMPLATES[task.cli or ""], task.resume_external_id or session_id
         try:
             workdir = worktree.prepare_workdir(task.id, task.project_dir, task.worktree_path)
             launcher.prepare_folder(task.cli or "", workdir)
@@ -281,7 +305,7 @@ class Runner:
             )
             # A template without the prompt (opencode resuming) has it typed into the TUI once it is ready.
             typed = None if launcher.PROMPT in template else (task.prompt, launcher.READY_MARK.get(task.cli or "", ""))
-            pid = self._start(task.id, task.cli or "", argv, workdir, typed, task.max_run_minutes)
+            pid = self._start(task.id, task.cli or "", argv, workdir, typed, task.max_run_minutes, resumed=resumed)
         except (OSError, InvalidOperationError, tmux.TerminalError) as exc:
             raise LaunchError(str(exc)) from exc
         return Launch(
@@ -298,13 +322,17 @@ class Runner:
         workdir: str,
         typed: tuple[str, str] | None = None,
         max_run_minutes: int | None = None,
+        *,
+        resumed: bool = False,
     ) -> int:
         """Start the run's CLI in its tmux session; its pid."""
         started = now()
         pid = tmux.start(
             tmux.run_session_name(run_id), argv, cwd=workdir, env=launcher.run_env(cli, run_id), keep_dead=True
         )
-        self._processes[run_id] = _Terminal(run_id, pid, self.probe, self.poll_s, started, typed, cli, max_run_minutes)
+        self._processes[run_id] = _Terminal(
+            run_id, pid, self.probe, self.poll_s, started, typed, cli, max_run_minutes, resumed=resumed
+        )
         return pid
 
     def watch(self, run_id: int, project_dir: str, launch: Launch) -> None:
@@ -343,6 +371,7 @@ class Runner:
                     as_utc(task.claimed_at or now()),
                     cli=task.cli,
                     max_run_minutes=task.max_run_minutes,
+                    resumed=_resumes(task),
                 ),
                 task.worktree_path,
                 task.project_dir,

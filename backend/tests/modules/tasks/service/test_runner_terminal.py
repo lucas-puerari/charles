@@ -183,6 +183,32 @@ def test_a_run_past_its_longest_time_fails_with_its_screen(database, repo, termi
     assert terminal.closed == [f"charles-run-{tid}"]
 
 
+def test_a_run_whose_turn_is_over_when_the_mac_wakes_past_its_time_is_done(database, repo, terminal, monkeypatch):
+    start = clock.now()
+    times = iter([start])
+    monkeypatch.setattr(runner_module, "now", lambda: next(times, start + timedelta(minutes=40)))
+    tid = add(database, repo, cli="pi", max_run_minutes=20)
+    runner(database, Probe([Turn("idle", 4)])).step()
+    done = wait_done(database, tid)
+    assert (done.status, done.exit_code) == ("done", 0)
+    assert done.result.startswith("All done.")
+
+
+def test_a_new_session_first_seen_after_its_turn_ended_ends_the_run(database, repo, terminal):
+    # Seen only once the agent answered (the Mac asleep, the sessions read late): its requests count from none.
+    tid = add(database, repo, cli="pi")
+    runner(database, Probe([None, Turn("idle", 4)])).step()
+    assert wait_done(database, tid).status == "done"
+
+
+def test_a_resumed_session_counts_from_when_it_was_first_seen(database, repo, terminal):
+    tid = add(database, repo, resume_external_id="sess-1")
+    probe = Probe([Turn("idle", 5), Turn("idle", 5), Turn("idle", 5), Turn("running", 5), Turn("idle", 6)])
+    runner(database, probe).step()
+    assert wait_done(database, tid).status == "done"
+    assert len(probe.asked) >= 6  # its earlier requests never ended it
+
+
 def test_an_error_screen_that_cannot_be_read(database, repo, terminal, monkeypatch):
     monkeypatch.setattr(runner_module, "ERROR_CHECKS", 1)
 
