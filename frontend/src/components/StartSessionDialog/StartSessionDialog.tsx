@@ -113,7 +113,7 @@ function StartForm({ initial, item, onClose }: { initial: RunIn; item?: ItemOut;
         >
           <MarkdownView source={showAll || !long ? instructions : `${lines.slice(0, PREVIEW_LINES).join("\n")}\n\n…`} />
         </Box>
-        <Stack direction="row" spacing={2} alignItems="center">
+        <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}>
           {long && (
             <Link component="button" type="button" variant="body2" onClick={() => setShowAll((v) => !v)}>
               {showAll ? "Show less" : `Show all (${lines.length} lines)`}
@@ -154,7 +154,7 @@ function StartForm({ initial, item, onClose }: { initial: RunIn; item?: ItemOut;
         </TextField>
       </CardSection>
 
-      <Typography variant="caption" color="text.secondary">
+      <Typography variant="caption" sx={{ color: "text.secondary" }}>
         Runs now, headless; follow it in Sessions.
       </Typography>
     </FormPanel>

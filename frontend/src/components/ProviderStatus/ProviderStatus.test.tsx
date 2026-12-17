@@ -7,7 +7,7 @@ import { mockFetch, requestUrl } from "@/test-utils/fetch";
 import { wrap } from "@/test-utils/render";
 
 const provider = (over: Partial<ProviderOut> = {}): ProviderOut =>
-  ({
+  (({
     kind: "gitlab",
     name: "GitLab",
     category: "code_host",
@@ -15,8 +15,8 @@ const provider = (over: Partial<ProviderOut> = {}): ProviderOut =>
     poll_seconds: 120,
     last_sync_at: "2026-11-17T10:00:00Z",
     last_error: null,
-    ...over,
-  }) as ProviderOut;
+    ...over
+  }) as ProviderOut);
 
 const groups = () => [
   { key: "code", label: "Code", providers: [provider(), provider({ kind: "notion_tasks", name: "Notion", category: "tasks", active: false })] },

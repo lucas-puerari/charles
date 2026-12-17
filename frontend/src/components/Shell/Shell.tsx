@@ -135,7 +135,12 @@ function NavList({
       <Toolbar disableGutters sx={{ pl: `${(COLLAPSED_WIDTH - LOGO_SIZE) / 2}px`, gap: 1.25 }}>
         {/* The name beside it says what it is: the picture is decoration (empty alt). */}
         <Box component="img" src="/logo.png" alt="" sx={{ width: LOGO_SIZE, height: LOGO_SIZE, flexShrink: 0, display: "block" }} />
-        <Typography variant="subtitle1" fontWeight={600} letterSpacing="-0.01em" sx={fade(collapsed)}>
+        <Typography
+          variant="subtitle1"
+          sx={[{
+            fontWeight: 600,
+            letterSpacing: "-0.01em"
+          }, fade(collapsed)]}>
           Charles
         </Typography>
       </Toolbar>
@@ -148,9 +153,7 @@ function NavList({
                 component="li"
                 aria-hidden
                 variant="overline"
-                color="text.disabled"
-                sx={{ display: "block", px: ICON_INSET, lineHeight: 2.5, fontWeight: 600, letterSpacing: "0.08em", ...fade(collapsed) }}
-              >
+                sx={{ color: "text.disabled", display: "block", px: ICON_INSET, lineHeight: 2.5, fontWeight: 600, letterSpacing: "0.08em", ...fade(collapsed) }}>
                 {group.label}
               </Typography>
               {group.items.map(({ href, label, icon: Icon }) => {
@@ -203,7 +206,7 @@ function NavList({
                       <ListItemText
                         primary={label}
                         sx={{ my: 0, ...fade(collapsed) }}
-                        slotProps={{ primary: { variant: "body2", fontWeight: active ? 600 : 400 } }}
+                        slotProps={{ primary: { variant: "body2", sx: { fontWeight: active ? 600 : 400 } } }}
                       />
                       {toSetUp > 0 && (
                         <Box component="span" aria-hidden={collapsed} sx={{ ml: "auto", display: "inline-flex", ...fade(collapsed) }}>
@@ -332,11 +335,15 @@ function TitledPage({ title, status, onOpenMenu, children }: { title: string; st
       {/* The page title sits in the page itself, with no bar around it. */}
       {/* Flex gap, not margins: the menu button is hidden on desktop and must not push the title right. */}
       {/* A fixed height (the menu button's, 40px): a page's actions never make the row taller, so every page starts at the same line. */}
-      <Stack direction="row" alignItems="center" spacing={1} useFlexGap sx={{ mb: 3, minHeight: TITLE_ROW_HEIGHT }}>
+      <Stack
+        direction="row"
+        spacing={1}
+        useFlexGap
+        sx={{ alignItems: "center", mb: 3, minHeight: TITLE_ROW_HEIGHT }}>
         <IconButton edge="start" aria-label="Open menu" onClick={onOpenMenu} sx={{ display: { md: "none" } }}>
           <MenuIcon />
         </IconButton>
-        <Typography variant="h5" component="h1" fontWeight={600}>
+        <Typography variant="h5" component="h1" sx={{ fontWeight: 600 }}>
           {title}
         </Typography>
         {status}

@@ -122,7 +122,7 @@ export function SidePanel({
         sx={{ height: "100%" }}
       >
         <Box sx={{ px: 2.5, pt: 2, pb: actions ? 2 : 1.5 }}>
-          <Stack direction="row" spacing={1} alignItems="center">
+          <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
             {icon && (
               <Avatar
                 variant="rounded"
@@ -138,10 +138,8 @@ export function SidePanel({
             )}
             <Typography
               variant="overline"
-              color="text.secondary"
               noWrap
-              sx={{ flex: 1, minWidth: 0, lineHeight: 1.6 }}
-            >
+              sx={{ color: "text.secondary", flex: 1, minWidth: 0, lineHeight: 1.6 }}>
               {overline}
             </Typography>
             {typeof headerActions === "function" ? headerActions(close) : headerActions}
@@ -167,9 +165,7 @@ export function SidePanel({
               direction="row"
               spacing={0.75}
               useFlexGap
-              flexWrap="wrap"
-              sx={{ mt: 1.25 }}
-            >
+              sx={{ flexWrap: "wrap", mt: 1.25 }}>
               {chips}
             </Stack>
           )}
@@ -178,10 +174,7 @@ export function SidePanel({
               direction="row"
               spacing={1}
               useFlexGap
-              flexWrap="wrap"
-              alignItems="center"
-              sx={{ mt: 2 }}
-            >
+              sx={{ flexWrap: "wrap", alignItems: "center", mt: 2 }}>
               {actions}
             </Stack>
           )}
@@ -214,10 +207,8 @@ export function SidePanel({
             <Stack
               direction="row"
               spacing={1}
-              alignItems="center"
               useFlexGap
-              flexWrap="wrap"
-            >
+              sx={{ alignItems: "center", flexWrap: "wrap" }}>
               {toolbar}
             </Stack>
           </Box>

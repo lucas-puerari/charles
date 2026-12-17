@@ -3,7 +3,7 @@
 import CancelOutlined from "@mui/icons-material/CancelOutlined";
 import CheckCircle from "@mui/icons-material/CheckCircle";
 import ChecklistOutlined from "@mui/icons-material/ChecklistOutlined";
-import PlayCircleOutline from "@mui/icons-material/PlayCircleOutline";
+import PlayCircleOutline from "@mui/icons-material/PlayCircleOutlineOutlined";
 import RadioButtonUnchecked from "@mui/icons-material/RadioButtonUnchecked";
 import Box from "@mui/material/Box";
 import Stack from "@mui/material/Stack";
@@ -37,20 +37,29 @@ export function TaskChecklist({ todos }: { todos: Todo[] }) {
         "& > summary::-webkit-details-marker": { display: "none" },
       }}
     >
-      <Stack component="summary" direction="row" spacing={0.75} alignItems="center" sx={{ minWidth: 0 }}>
+      <Stack
+        component="summary"
+        direction="row"
+        spacing={0.75}
+        sx={{ alignItems: "center", minWidth: 0 }}>
         <ChecklistOutlined sx={{ fontSize: 18, color: "text.secondary" }} />
-        <Typography variant="caption" fontWeight={700} sx={{ flexShrink: 0 }}>
+        <Typography
+          variant="caption"
+          sx={{ fontWeight: 700, flexShrink: 0 }}>
           {`Tasks ${done} of ${todos.length} done`}
         </Typography>
         {current && (
-          <Typography variant="caption" color="text.secondary" noWrap sx={{ minWidth: 0 }}>
+          <Typography
+            variant="caption"
+            noWrap
+            sx={{ color: "text.secondary", minWidth: 0 }}>
             {`· ${current.text}`}
           </Typography>
         )}
       </Stack>
       <Stack component="ul" spacing={0.25} sx={{ m: 0, mt: 0.75, p: 0, listStyle: "none", maxHeight: 220, overflow: "auto" }}>
         {todos.map((t) => (
-          <Stack component="li" key={t.id} direction="row" spacing={0.75} alignItems="flex-start">
+          <Stack component="li" key={t.id} direction="row" spacing={0.75} sx={{ alignItems: "flex-start" }}>
             <Box component="span" role="img" aria-label={STATUS[t.status].label} sx={{ display: "flex", pt: "2px" }}>
               {STATUS[t.status].icon}
             </Box>

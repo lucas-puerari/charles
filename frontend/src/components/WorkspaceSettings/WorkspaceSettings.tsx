@@ -49,7 +49,10 @@ export function FolderPicker({
         {listing.error && (
           <Alert severity="error">{listing.error.message}</Alert>
         )}
-        <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1 }}>
+        <Stack
+          direction="row"
+          spacing={1}
+          sx={{ alignItems: "center", mb: 1 }}>
           <IconButton
             size="small"
             aria-label="Parent folder"
@@ -79,7 +82,9 @@ export function FolderPicker({
               </ListItemButton>
             ))}
             {current?.dirs.length === 0 && (
-              <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>
+              <Typography
+                variant="body2"
+                sx={{ color: "text.secondary", p: 2 }}>
                 No sub-folders.
               </Typography>
             )}
@@ -142,7 +147,7 @@ export function WorkspaceSettings() {
       {ready && (
         <CardSection title="Folders">
           {folders.map((f) => (
-            <Stack key={f} direction="row" spacing={1} alignItems="center">
+            <Stack key={f} direction="row" spacing={1} sx={{ alignItems: "center" }}>
               <FolderOutlined fontSize="small" color="action" />
               <Box sx={{ flex: 1, minWidth: 0 }}>
                 <Box sx={{ wordBreak: "break-all" }}>
@@ -150,7 +155,9 @@ export function WorkspaceSettings() {
                     <LocalPath path={f}>{f}</LocalPath>
                   </Code>
                 </Box>
-                <Typography variant="caption" color="text.secondary" display="block">
+                <Typography
+                  variant="caption"
+                  sx={{ color: "text.secondary", display: "block" }}>
                   {countIn(f)} repositories
                 </Typography>
               </Box>

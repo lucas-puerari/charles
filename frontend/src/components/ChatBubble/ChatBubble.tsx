@@ -18,7 +18,7 @@ export function ChatBubble({ role, text, at, plain = false }: { role: ChatRole; 
   const mine = role === "user";
   const asText = mine || plain;
   return (
-    <Stack alignItems={mine ? "flex-end" : "flex-start"}>
+    <Stack sx={{ alignItems: mine ? "flex-end" : "flex-start" }}>
       <Box
         sx={{
           maxWidth: "90%",
@@ -34,7 +34,9 @@ export function ChatBubble({ role, text, at, plain = false }: { role: ChatRole; 
       >
         {asText ? text : <MarkdownView source={text} />}
       </Box>
-      <Typography variant="caption" color="text.secondary" sx={{ mt: 0.25 }}>
+      <Typography
+        variant="caption"
+        sx={{ color: "text.secondary", mt: 0.25 }}>
         {AUTHOR[role]}
         {at ? ` · ${relativeTime(at)}` : ""}
       </Typography>

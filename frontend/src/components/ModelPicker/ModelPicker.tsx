@@ -48,7 +48,7 @@ export function ModelPicker({
       getOptionLabel={(m) => (typeof m === "string" ? m : m.id)}
       filterOptions={filter}
       // ``selected`` is the listed model for a listed id; a typed id that is not listed matches no option.
-      isOptionEqualToValue={(a, b) => a.id === b.id}
+      isOptionEqualToValue={(a, b) => typeof b !== "string" && a.id === b.id}
       renderOption={(props, m) => {
         const { key, ...rest } = props as typeof props & { key: string };
         return (

@@ -101,8 +101,11 @@ const RUN_COLUMNS: Column<RunTrajectoryOut>[] = [
 function Panel({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return (
     <Box sx={{ minWidth: 0 }}>
-      <Stack direction="row" alignItems="center" spacing={1}>
-        <Typography variant="overline" component="h3" color="text.secondary" sx={{ flex: 1 }}>
+      <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+        <Typography
+          variant="overline"
+          component="h3"
+          sx={{ color: "text.secondary", flex: 1 }}>
           {title}
         </Typography>
         {action}
@@ -121,7 +124,7 @@ export function RunTrajectories({ data, onOpenSession }: { data: TrajectoriesOut
   const recent = agent === null ? data.recent : data.recent.filter((r) => (r.agent ?? NO_AGENT) === agent);
   const note =
     data.unreadable > 0 ? (
-      <Typography variant="body2" color="text.secondary">{`${formatFull(data.unreadable)} could not be read`}</Typography>
+      <Typography variant="body2" sx={{ color: "text.secondary" }}>{`${formatFull(data.unreadable)} could not be read`}</Typography>
     ) : undefined;
 
   return (

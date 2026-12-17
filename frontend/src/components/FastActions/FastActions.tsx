@@ -208,13 +208,13 @@ function useItemActions(item: ItemOut) {
           onSubmit={() => run.mutate({ action: "reply", body: { text }, done: "Reply sent" })}
           onClose={() => setReplying(false)}
         >
-          <Stack direction={{ xs: "column", md: "row" }} spacing={3} alignItems="stretch">
+          <Stack direction={{ xs: "column", md: "row" }} spacing={3} sx={{ alignItems: "stretch" }}>
             <Stack spacing={1.5} sx={{ flex: 1, minWidth: 0 }} component="section" aria-label="Thread and reply">
               <Typography variant="subtitle2">{typeof item.payload.page === "string" ? item.payload.page : item.title}</Typography>
               {thread.length > 0 ? (
                 <CommentThread comments={thread} />
               ) : (
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{ color: "text.secondary" }}>
                   {item.title}
                 </Typography>
               )}
@@ -250,19 +250,22 @@ function useItemActions(item: ItemOut) {
                   ))}
                 </Stack>
               ) : lastRun && newComments > 0 ? (
-                <Typography variant="body2" color="text.secondary" role="note">
+                <Typography variant="body2" role="note" sx={{ color: "text.secondary" }}>
                   {newComments === 1 ? "A new comment" : `${newComments} new comments`} since the agent&apos;s last
                   draft: draft again to answer {newComments === 1 ? "it" : "them"}.
                 </Typography>
               ) : (
                 !busyDrafting && (
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" sx={{ color: "text.secondary" }}>
                     Ask the agent for a draft, with instructions if you like; then tell it what to change.
                   </Typography>
                 )
               )}
               {lastRun && newComments === 0 && (
-                <Typography variant="caption" color="text.secondary" role="note" sx={{ whiteSpace: "pre-line" }}>
+                <Typography
+                  variant="caption"
+                  role="note"
+                  sx={{ color: "text.secondary", whiteSpace: "pre-line" }}>
                   The agent&apos;s last run ended without a draft
                   {lastRun.result && lastRun.result.length <= RESULT_SHOWN ? `: ${lastRun.result.trim()}` : "."}
                   {lastRun.session_id !== null && (
@@ -278,7 +281,7 @@ function useItemActions(item: ItemOut) {
               {busyDrafting && (
                 <Stack spacing={0.5} role="status" aria-label="Drafting">
                   <LinearProgress />
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography variant="caption" sx={{ color: "text.secondary" }}>
                     An agent reads the page and, when the thread asks, the code; it never posts. The draft lands in your reply.
                   </Typography>
                 </Stack>

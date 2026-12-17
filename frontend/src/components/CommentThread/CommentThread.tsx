@@ -10,8 +10,11 @@ export function CommentThread({ comments }: { comments: ThreadComment[] }) {
     <Stack component="ol" aria-label="Thread" spacing={1.25} sx={{ m: 0, p: 0, listStyle: "none" }}>
       {comments.map((c, i) => (
         <Stack key={i} component="li" spacing={0.25} sx={{ borderLeft: 2, borderColor: "divider", pl: 1.25 }}>
-          <Typography variant="caption" color="text.secondary">
-            <Typography component="span" variant="caption" fontWeight={600} color="text.primary">
+          <Typography variant="caption" sx={{ color: "text.secondary" }}>
+            <Typography
+              component="span"
+              variant="caption"
+              sx={{ fontWeight: 600, color: "text.primary" }}>
               {c.author ?? "Someone"}
             </Typography>
             {c.at ? ` · ${relativeTime(c.at)}` : ""}

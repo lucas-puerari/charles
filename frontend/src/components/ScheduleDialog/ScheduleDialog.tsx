@@ -75,12 +75,12 @@ function SwitchRow({
   onChange: (checked: boolean) => void;
 }) {
   return (
-    <Stack direction="row" spacing={2} alignItems="center">
+    <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}>
       <Box sx={{ flex: 1 }}>
-        <Typography variant="body2" fontWeight={600}>
+        <Typography variant="body2" sx={{ fontWeight: 600 }}>
           {title}
         </Typography>
-        <Typography variant="caption" color="text.secondary" component="div">
+        <Typography variant="caption" component="div" sx={{ color: "text.secondary" }}>
           {caption}
         </Typography>
       </Box>
@@ -155,7 +155,7 @@ export function ScheduleDialog({
     >
       {/* The whole schedule in one sentence, kept up to date while you edit. */}
       <Box sx={{ bgcolor: "action.hover", borderRadius: 1.5, px: 2, py: 1.5 }}>
-        <Stack direction="row" spacing={1} alignItems="center">
+        <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
           <Typography variant="body1" sx={{ flex: 1 }}>
             {agent ? (
               <>
@@ -176,7 +176,7 @@ export function ScheduleDialog({
             label={form.enabled ? "Active" : "Paused"}
           />
         </Stack>
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" sx={{ color: "text.secondary" }}>
           The first run is at the first time after saving, never right away.
         </Typography>
       </Box>
@@ -209,10 +209,8 @@ export function ScheduleDialog({
             direction="row"
             spacing={0.75}
             useFlexGap
-            flexWrap="wrap"
-            alignItems="center"
             aria-label="Agent setup"
-          >
+            sx={{ flexWrap: "wrap", alignItems: "center" }}>
             <LinkChip
               href={`/prompts?id=${agent.prompt_id}`}
               label={`Open prompt ${agent.prompt_name}`}
@@ -250,7 +248,7 @@ export function ScheduleDialog({
         </ToggleButtonGroup>
         {timing.mode === "every" ? (
           <>
-            <Stack direction="row" spacing={1.5} alignItems="flex-start">
+            <Stack direction="row" spacing={1.5} sx={{ alignItems: "flex-start" }}>
               <TextField
                 label="Interval"
                 type="number"
@@ -274,7 +272,7 @@ export function ScheduleDialog({
                 <MenuItem value="hours">hours</MenuItem>
               </TextField>
             </Stack>
-            <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap">
+            <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: "wrap" }}>
               {EVERY_PRESETS.map((p) => (
                 <Chip
                   key={p.label}
@@ -298,7 +296,7 @@ export function ScheduleDialog({
               error={problem !== null}
               helperText={problem ?? "Local time of this computer"}
             />
-            <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap">
+            <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: "wrap" }}>
               {DAILY_PRESETS.map((t) => (
                 <Chip
                   key={t}
@@ -332,7 +330,7 @@ export function ScheduleDialog({
               }
             />
             {form.active_from !== null && (
-              <Stack direction="row" spacing={1.5} alignItems="flex-start">
+              <Stack direction="row" spacing={1.5} sx={{ alignItems: "flex-start" }}>
                 <TextField
                   label="From"
                   type="time"
@@ -386,7 +384,7 @@ export function ScheduleDialog({
           helperText="Optional. It runs in the first workspace folder before each scheduled time, and its output is compared with the one before the last run: the same output after a run that went well skips this time. If it fails, the run happens. At least one run every 2 hours. Run now ignores it."
         />
         {skipped && (
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" sx={{ color: "text.secondary" }}>
             {skipped}
           </Typography>
         )}
@@ -417,15 +415,15 @@ export function ScheduleDialog({
       </CardSection>
 
       <CardSection title="State">
-        <Stack direction="row" spacing={2} alignItems="center">
+        <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}>
           <Box sx={{ flex: 1 }}>
-            <Typography variant="body2" fontWeight={600}>
+            <Typography variant="body2" sx={{ fontWeight: 600 }}>
               {form.enabled ? "Active" : "Paused"}
             </Typography>
             <Typography
               variant="caption"
-              color="text.secondary"
               component="div"
+              sx={{ color: "text.secondary" }}
             >
               One run at a time: if the previous run is still going when the
               next one is due, that one is skipped.

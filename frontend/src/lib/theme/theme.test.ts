@@ -110,12 +110,11 @@ describe("theme", () => {
 
   it("pads a multiline field's textarea, so its scrollbar sits against the border", () => {
     const overrides = theme.components?.MuiOutlinedInput?.styleOverrides as {
-      multiline: Record<string, unknown>;
-      inputMultiline: (p: { ownerState: { size?: string } }) => Record<string, unknown>;
+      multiline: (p: { ownerState: { size?: string } }) => Record<string, unknown>;
     };
-    expect(overrides.multiline).toEqual({ padding: 0 });
-    expect(overrides.inputMultiline({ ownerState: {} })).toEqual({ padding: "16.5px 14px" });
-    expect(overrides.inputMultiline({ ownerState: { size: "small" } })).toEqual({ padding: "8.5px 14px" });
+    const textarea = "& .MuiOutlinedInput-input";
+    expect(overrides.multiline({ ownerState: {} })).toEqual({ padding: 0, [textarea]: { padding: "16.5px 14px" } });
+    expect(overrides.multiline({ ownerState: { size: "small" } })).toEqual({ padding: 0, [textarea]: { padding: "8.5px 14px" } });
   });
 
   it("sets table headers and list subheaders as small monospace labels", () => {

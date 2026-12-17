@@ -112,7 +112,9 @@ export function ScreenPrompt({ session }: { session: Pick<SessionOut, "id" | "st
       spacing={1.25}
       sx={{ border: 1, borderColor: "warning.main", borderRadius: 1, px: 1.5, py: 1.25 }}
     >
-      <Typography variant="caption" fontWeight={700} color="warning.main">
+      <Typography
+        variant="caption"
+        sx={{ fontWeight: 700, color: "warning.main" }}>
         Waiting for your answer
       </Typography>
       {screen.error && <Alert severity="warning">{screen.error.message}</Alert>}
@@ -140,14 +142,14 @@ export function ScreenPrompt({ session }: { session: Pick<SessionOut, "id" | "st
               sx={{ justifyContent: "flex-start", textAlign: "left", textTransform: "none" }}
             >
               <Box component="span">
-                <Box component="span" fontWeight={600}>{`${o.number}. ${o.label}`}</Box>
+                <Box component="span" sx={{ fontWeight: 600 }}>{`${o.number}. ${o.label}`}</Box>
                 {o.detail && <Box component="span" sx={{ color: "text.secondary" }}>{`: ${o.detail}`}</Box>}
               </Box>
             </Button>
           ))}
         </Stack>
       )}
-      <Typography variant="caption" color="text.secondary">
+      <Typography variant="caption" sx={{ color: "text.secondary" }}>
         Pick an option, or write your answer below.
       </Typography>
     </Stack>

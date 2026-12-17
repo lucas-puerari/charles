@@ -154,10 +154,11 @@ export function DataTable<T>({
         <Stack
           direction={{ xs: "column", sm: "row" }}
           spacing={1}
-          alignItems={{ sm: "center" }}
           useFlexGap
-          flexWrap="wrap"
-        >
+          sx={{
+            alignItems: { sm: "center" },
+            flexWrap: "wrap"
+          }}>
           {searchText && (
             <SearchField
               value={search}
@@ -188,11 +189,12 @@ export function DataTable<T>({
           <Stack
             direction="row"
             spacing={1}
-            sx={{ ml: { sm: "auto" } }}
-            alignItems="center"
-          >
+            sx={{
+              alignItems: "center",
+              ml: { sm: "auto" }
+            }}>
             {narrowed && (
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{ color: "text.secondary" }}>
                 {shown.length} of {rows.length}
               </Typography>
             )}
@@ -246,7 +248,11 @@ export function DataTable<T>({
                   <TableRow>
                     <TableCell colSpan={span} sx={{ py: 3, color: "text.secondary" }}>
                       {rows.length > 0 ? (
-                        <Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap">
+                        <Stack
+                          direction="row"
+                          spacing={1}
+                          useFlexGap
+                          sx={{ alignItems: "center", flexWrap: "wrap" }}>
                           <span>{`No ${items} match the search or filters.`}</span>
                           <Button size="small" onClick={reset}>
                             Clear search and filters

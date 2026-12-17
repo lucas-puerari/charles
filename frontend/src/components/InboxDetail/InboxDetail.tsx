@@ -1,6 +1,6 @@
 "use client";
 
-import ChatBubbleOutline from "@mui/icons-material/ChatBubbleOutline";
+import ChatBubbleOutline from "@mui/icons-material/ChatBubbleOutlineOutlined";
 import OpenInNewOutlined from "@mui/icons-material/OpenInNewOutlined";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
@@ -71,9 +71,11 @@ export function runOutcome(result: string): string {
 function RunBlock({ run }: { run: RunOut }) {
   return (
     <Stack spacing={1.25}>
-      <Stack direction="row" spacing={1} alignItems="center">
+      <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
         <Chip size="small" label={RUN_LABEL[run.status]} color={RUN_COLOR[run.status]} />
-        <Typography variant="body2" color="text.secondary" sx={{ flex: 1 }}>
+        <Typography
+          variant="body2"
+          sx={{ color: "text.secondary", flex: 1 }}>
           {run.cli ?? "agent"} · {relativeTime(run.finished_at ?? run.created_at)}
         </Typography>
         <Button component={NextLink} href={sessionsUrl(run.session_id)} size="small">

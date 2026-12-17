@@ -82,7 +82,11 @@ function References({ proposal, item, onOpenItem }: { proposal: ProposalOut; ite
   }
   parts.push({ key: "time", node: relativeTime(proposal.updated_at) });
   return (
-    <Typography variant="caption" color="text.secondary" component="div" sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: 0.75 }} aria-label="References">
+    <Typography
+      variant="caption"
+      component="div"
+      aria-label="References"
+      sx={{ color: "text.secondary", display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: 0.75 }}>
       {parts.map((p, i) => (
         <Fragment key={p.key}>
           {i > 0 && <span aria-hidden>·</span>}
@@ -116,17 +120,27 @@ type Call = { kind: "proposal"; proposal: ProposalOut; at: string } | { kind: "s
 function SessionCall({ session, onOpen }: { session: SessionOut; onOpen: () => void }) {
   const title = sessionName(session).text;
   return (
-    <Stack direction="row" spacing={1.5} alignItems="center" sx={{ px: 2, py: 0.75 }} aria-label={`Decision: ${title}`} role="group">
+    <Stack
+      direction="row"
+      spacing={1.5}
+      aria-label={`Decision: ${title}`}
+      role="group"
+      sx={{ alignItems: "center", px: 2, py: 0.75 }}>
       <Tooltip title="Agent session">
         <Box sx={{ display: "flex", color: "text.secondary" }}>
           <TerminalOutlined sx={{ fontSize: 16 }} />
         </Box>
       </Tooltip>
       <Box sx={{ flex: 1, minWidth: 0 }}>
-        <Link component="button" type="button" color="text.primary" underline="hover" onClick={onOpen} sx={{ display: "block", maxWidth: "100%", textAlign: "left", fontSize: 14, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        <Link
+          component="button"
+          type="button"
+          underline="hover"
+          onClick={onOpen}
+          sx={{ color: "text.primary", display: "block", maxWidth: "100%", textAlign: "left", fontSize: 14, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {title}
         </Link>
-        <Typography variant="caption" color="text.secondary" component="div" noWrap aria-label="References">
+        <Typography variant="caption" component="div" noWrap aria-label="References" sx={{ color: "text.secondary" }}>
           Session waiting for you · {session.cli}
           {session.model ? ` · ${modelName(session.model)}` : ""} ·{" "}
           <LocalPath path={session.project_dir}>{shortPath(session.project_dir)}</LocalPath>
@@ -186,7 +200,7 @@ export function YourCall({
       title="Needs you"
       count={calls.length}
       note={
-        <Typography variant="caption" color="warning.main">
+        <Typography variant="caption" sx={{ color: "warning.main" }}>
           {calls.length} waiting for you
         </Typography>
       }
@@ -224,10 +238,20 @@ function ProposalCall({
   onOpenItem: (item: ItemOut) => void;
 }) {
   return (
-    <Stack direction="row" spacing={1.5} alignItems="center" sx={{ px: 2, py: 0.75, bgcolor: active ? "action.selected" : undefined }} aria-label={`Decision: ${p.title}`} role="group">
+    <Stack
+      direction="row"
+      spacing={1.5}
+      aria-label={`Decision: ${p.title}`}
+      role="group"
+      sx={{ alignItems: "center", px: 2, py: 0.75, bgcolor: active ? "action.selected" : undefined }}>
       <SourceIcon proposal={p} />
       <Box sx={{ flex: 1, minWidth: 0 }}>
-        <Link component="button" type="button" color="text.primary" underline="hover" onClick={onOpen} sx={{ display: "block", maxWidth: "100%", textAlign: "left", fontSize: 14, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        <Link
+          component="button"
+          type="button"
+          underline="hover"
+          onClick={onOpen}
+          sx={{ color: "text.primary", display: "block", maxWidth: "100%", textAlign: "left", fontSize: 14, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {p.title}
         </Link>
         <References proposal={p} item={item} onOpenItem={onOpenItem} />

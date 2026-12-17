@@ -94,7 +94,7 @@ export function AgentDialog({
       />
 
       <CardSection title="Prompt">
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{ color: "text.secondary" }}>
           What the agent does on every run. The instructions of a session or
           schedule come after it.
         </Typography>
@@ -129,14 +129,10 @@ export function AgentDialog({
             <Stack
               direction="row"
               spacing={1}
-              alignItems="center"
-              sx={{ px: 1.5, py: 0.75, bgcolor: "action.hover" }}
-            >
+              sx={{ alignItems: "center", px: 1.5, py: 0.75, bgcolor: "action.hover" }}>
               <Typography
                 variant="caption"
-                color="text.secondary"
-                sx={{ flex: 1 }}
-              >
+                sx={{ color: "text.secondary", flex: 1 }}>
                 {chosen.used_by.length > 1
                   ? `Shared with ${chosen.used_by.length - 1} more agent${chosen.used_by.length > 2 ? "s" : ""}`
                   : "Preview"}
@@ -212,7 +208,9 @@ export function AgentDialog({
             helperText={null}
           />
         </Box>
-        <Typography variant="caption" color="text.secondary" sx={{ px: 1.75, mt: "3px !important" }}>
+        <Typography
+          variant="caption"
+          sx={{ color: "text.secondary", px: 1.75, mt: "3px !important" }}>
           Leave model or effort empty to use the defaults of {form.cli}.
         </Typography>
       </CardSection>

@@ -1,7 +1,7 @@
 "use client";
 
 import CheckCircle from "@mui/icons-material/CheckCircle";
-import ErrorOutline from "@mui/icons-material/ErrorOutline";
+import ErrorOutline from "@mui/icons-material/ErrorOutlineOutlined";
 import ExpandLess from "@mui/icons-material/ExpandLess";
 import ExpandMore from "@mui/icons-material/ExpandMore";
 import OpenInNewOutlined from "@mui/icons-material/OpenInNewOutlined";
@@ -88,7 +88,7 @@ export function Requirement({ ok, children, detail }: { ok: boolean; children: R
     children
   );
   return (
-    <Stack direction="row" spacing={1} alignItems="flex-start">
+    <Stack direction="row" spacing={1} sx={{ alignItems: "flex-start" }}>
       {ok ? (
         <CheckCircle fontSize="small" color="success" aria-label="ok" />
       ) : (
@@ -120,8 +120,13 @@ export function CardSection({ title, children, summary }: { title: string; child
   const folded = summary !== undefined && !open;
   return (
     <Box component="section" aria-label={title} sx={{ mt: 2.5 }}>
-      <Stack direction="row" alignItems="center" sx={{ minHeight: 24 }}>
-        <Typography variant="overline" color="text.secondary" component="h4" sx={{ display: "block", lineHeight: 2, flex: 1 }}>
+      <Stack
+        direction="row"
+        sx={{ alignItems: "center", minHeight: 24 }}>
+        <Typography
+          variant="overline"
+          component="h4"
+          sx={{ color: "text.secondary", display: "block", lineHeight: 2, flex: 1 }}>
           {title}
         </Typography>
         {summary !== undefined && (
@@ -137,7 +142,9 @@ export function CardSection({ title, children, summary }: { title: string; child
         )}
       </Stack>
       {folded ? (
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+        <Typography
+          variant="body2"
+          sx={{ color: "text.secondary", mt: 0.5 }}>
           {summary}
         </Typography>
       ) : (
@@ -244,16 +251,19 @@ export function SettingsCard({
       }}
     >
       <CardContent sx={{ flex: 1 }}>
-        <Stack direction="row" spacing={1.5} alignItems="center" sx={{ mb: 1.5 }}>
+        <Stack
+          direction="row"
+          spacing={1.5}
+          sx={{ alignItems: "center", mb: 1.5 }}>
           <Avatar variant="rounded" sx={{ bgcolor: "action.hover", color: "text.primary", width: 40, height: 40 }}>
             {icon}
           </Avatar>
           <Box sx={{ flex: 1, minWidth: 0 }}>
-            <Typography fontWeight={600} component="h3">
+            <Typography component="h3" sx={{ fontWeight: 600 }}>
               {title}
             </Typography>
             {subtitle && (
-              <Typography variant="caption" color="text.secondary" component="div">
+              <Typography variant="caption" component="div" sx={{ color: "text.secondary" }}>
                 {subtitle}
               </Typography>
             )}
@@ -262,7 +272,7 @@ export function SettingsCard({
           {status && <Chip size="small" label={status.label} color={status.tone} variant={filled ? "filled" : "outlined"} />}
         </Stack>
         {description && (
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{ color: "text.secondary" }}>
             {description}
           </Typography>
         )}
@@ -277,7 +287,7 @@ export function SettingsCard({
         <>
           <Divider />
           <CardActions sx={{ px: 2, minHeight: 52, justifyContent: "space-between", flexWrap: "wrap", gap: 1 }}>
-            <Stack direction="row" spacing={1.5} alignItems="center">
+            <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
               {guide && (
                 <Button
                   size="small"
@@ -291,7 +301,7 @@ export function SettingsCard({
               )}
               {footerStart}
             </Stack>
-            <Stack direction="row" spacing={1} alignItems="center">
+            <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
               {footerEnd}
               {onCheck && <CheckAgain onCheck={onCheck} checking={checking} quiet={status?.tone !== "warning"} />}
             </Stack>

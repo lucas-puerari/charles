@@ -41,7 +41,7 @@ export function MessageComposer({
     if (ready) onSend();
   };
   return (
-    <Stack direction="row" spacing={1} alignItems="flex-end">
+    <Stack direction="row" spacing={1} sx={{ alignItems: "flex-end" }}>
       <TextField
         multiline
         minRows={2}

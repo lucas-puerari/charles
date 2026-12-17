@@ -34,8 +34,8 @@ const GRID = { display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", md: "r
 function Panel({ title, info, children }: { title: string; info?: string; children: ReactNode }) {
   return (
     <Box sx={{ minWidth: 0 }}>
-      <Stack direction="row" spacing={0.5} alignItems="center">
-        <Typography variant="overline" component="h3" color="text.secondary">
+      <Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
+        <Typography variant="overline" component="h3" sx={{ color: "text.secondary" }}>
           {title}
         </Typography>
         {info && <InfoTip text={info} />}
@@ -77,7 +77,7 @@ const FAILURE_COLUMNS: Column<FailedRunOut>[] = [
         <Typography variant="body2" noWrap>
           {r.title}
         </Typography>
-        <Typography variant="caption" color="text.secondary" noWrap component="p">
+        <Typography variant="caption" noWrap component="p" sx={{ color: "text.secondary" }}>
           {r.result ?? "No reason recorded"}
         </Typography>
       </>
@@ -192,7 +192,7 @@ export function AnalyticsDashboard({
         </Stack>
       </Section>
 
-      <Section title="Runs" count={runs.runs} note={runs.active ? <Typography variant="body2" color="text.secondary">{`${String(runs.active)} in progress`}</Typography> : undefined}>
+      <Section title="Runs" count={runs.runs} note={runs.active ? <Typography variant="body2" sx={{ color: "text.secondary" }}>{`${String(runs.active)} in progress`}</Typography> : undefined}>
         <Stack spacing={3}>
           <Panel title="Runs per day">
             <ColumnChart
@@ -224,7 +224,7 @@ export function AnalyticsDashboard({
       <Section
         title="Inbox"
         note={
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{ color: "text.secondary" }}>
             {`Median ${formatDuration(inbox.median_open_seconds)} from arrival to leaving the inbox`}
           </Typography>
         }

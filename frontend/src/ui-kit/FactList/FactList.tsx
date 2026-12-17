@@ -16,7 +16,7 @@ export function FactList({ facts }: { facts: (Fact | false | null | undefined)[]
     <Box component="dl" sx={{ m: 0, display: "grid", gridTemplateColumns: "minmax(110px, max-content) 1fr", columnGap: 2, rowGap: 0.75 }}>
       {shown.map((f) => (
         <Box key={f.label} sx={{ display: "contents" }}>
-          <Typography component="dt" variant="body2" color="text.secondary">
+          <Typography component="dt" variant="body2" sx={{ color: "text.secondary" }}>
             {f.label}
           </Typography>
           <Typography component="dd" variant="body2" sx={{ m: 0, minWidth: 0, overflowWrap: "anywhere" }}>

@@ -43,7 +43,11 @@ function FileRow({ file }: { file: FileChangeOut }) {
         "& > summary::-webkit-details-marker": { display: "none" },
       }}
     >
-      <Stack component="summary" direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
+      <Stack
+        component="summary"
+        direction="row"
+        spacing={1}
+        sx={{ alignItems: "center", minWidth: 0 }}>
         <Chip size="small" variant="outlined" color={status.color} label={status.label} />
         <Typography variant="body2" noWrap sx={{ minWidth: 0, flex: 1, fontFamily: MONO, fontSize: 13 }}>
           {file.path}
@@ -58,7 +62,7 @@ function FileRow({ file }: { file: FileChangeOut }) {
         {file.patch !== null ? (
           <DiffView lines={patchLines(file.patch)} maxHeight={480} />
         ) : (
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" sx={{ color: "text.secondary" }}>
             {file.binary ? "Binary file." : "Too large to show here: open it in your editor."}
           </Typography>
         )}
@@ -81,7 +85,10 @@ export function SessionChanges({ session }: { session: Pick<SessionOut, "id" | "
   });
   if (changes.isPending) {
     return (
-      <Stack role="status" aria-label="Reading the changes" alignItems="center" sx={{ py: 4 }}>
+      <Stack
+        role="status"
+        aria-label="Reading the changes"
+        sx={{ alignItems: "center", py: 4 }}>
         <CircularProgress size={24} />
       </Stack>
     );
@@ -93,14 +100,16 @@ export function SessionChanges({ session }: { session: Pick<SessionOut, "id" | "
   const removed = data.files.reduce((n, f) => n + f.removed, 0);
   return (
     <Stack spacing={1.5}>
-      <Stack direction="row" spacing={1} alignItems="center">
-        <Typography variant="body2" fontWeight={700}>
+      <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+        <Typography variant="body2" sx={{ fontWeight: 700 }}>
           {`${data.files.length} ${data.files.length === 1 ? "file" : "files"} changed`}
         </Typography>
         <Typography variant="body2">
           <DiffStat added={added} removed={removed} />
         </Typography>
-        <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>
+        <Typography
+          variant="caption"
+          sx={{ color: "text.secondary", flex: 1 }}>
           {data.base && BASE[data.base]}
         </Typography>
         <Tooltip title="Read the changes again">
@@ -113,7 +122,7 @@ export function SessionChanges({ session }: { session: Pick<SessionOut, "id" | "
       </Stack>
       {data.truncated && <Alert severity="warning">More files changed than shown here: see them in your editor.</Alert>}
       {data.files.length === 0 && (
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{ color: "text.secondary" }}>
           Nothing changed.
         </Typography>
       )}

@@ -75,7 +75,7 @@ export function ProposalChat({
       aria-label={`Proposal: ${proposal.title}`} component="section">
       <Stack spacing={1.25}>
         {header && (
-          <Stack direction="row" spacing={1} alignItems="center">
+          <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
             <Typography variant="subtitle2" sx={{ flex: 1 }}>
               {proposal.title}
             </Typography>
@@ -131,7 +131,7 @@ export function ProposalChat({
         )}
 
         {working ? (
-          <Stack direction="row" spacing={1} alignItems="center">
+          <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
             <Chip size="small" color="info" label="An agent is working on your answer" />
             {proposal.run?.session_id && (
               <Button component={NextLink} href={sessionsUrl(proposal.run.session_id)} size="small">

@@ -64,7 +64,7 @@ function SectionHeader({
   return (
     <TableRow sx={{ bgcolor: "action.hover" }}>
       <TableCell colSpan={columns} sx={{ py: 0.5 }}>
-        <Stack direction="row" spacing={1} alignItems="center">
+        <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
           <IconButton
             size="small"
             aria-label={`${collapsed ? "Expand" : "Collapse"} ${section.label}`}
@@ -85,15 +85,23 @@ function SectionHeader({
           <Typography variant="subtitle2" component="h3">
             {section.label}
           </Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{ color: "text.secondary" }}>
             {section.items.length}
           </Typography>
           {unread > 0 && (
-            <Typography variant="caption" color="info.main" fontWeight={600}>
+            <Typography
+              variant="caption"
+              sx={{ color: "info.main", fontWeight: 600 }}>
               {unread} new
             </Typography>
           )}
-          <Typography variant="caption" color="text.secondary" noWrap sx={{ display: { xs: "none", sm: "block" } }}>
+          <Typography
+            variant="caption"
+            noWrap
+            sx={{
+              color: "text.secondary",
+              display: { xs: "none", sm: "block" }
+            }}>
             {section.hint}
           </Typography>
         </Stack>
@@ -245,14 +253,12 @@ export function InboxList({
               key={t.key}
               value={t.key}
               label={
-                <Stack direction="row" spacing={0.75} alignItems="center">
+                <Stack direction="row" spacing={0.75} sx={{ alignItems: "center" }}>
                   <span>{t.label}</span>
                   <Typography
                     component="span"
                     variant="caption"
-                    color="text.primary"
-                    sx={{ position: "relative", display: "inline-flex", alignItems: "center", justifyContent: "center", width: 22, height: 22, borderRadius: "50%", bgcolor: "action.selected" }}
-                  >
+                    sx={{ color: "text.primary", position: "relative", display: "inline-flex", alignItems: "center", justifyContent: "center", width: 22, height: 22, borderRadius: "50%", bgcolor: "action.selected" }}>
                     {rows.length}
                     {fresh > 0 && (
                       <Box
@@ -269,7 +275,11 @@ export function InboxList({
           );
         })}
       </Tabs>
-      <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+      <Stack
+        direction="row"
+        spacing={1}
+        useFlexGap
+        sx={{ alignItems: "center", flexWrap: "wrap" }}>
         <SearchField value={filter.q} onChange={(q) => setFilter({ ...filter, q })} label="Search the inbox" />
         <FilterSelect
           label="Project"
@@ -288,8 +298,12 @@ export function InboxList({
 
       {selected.size > 0 && (
         <Paper variant="outlined" sx={{ px: 2, py: 1 }}>
-          <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
-            <Typography variant="body2" fontWeight={600}>
+          <Stack
+            direction="row"
+            spacing={1}
+            useFlexGap
+            sx={{ alignItems: "center", flexWrap: "wrap" }}>
+            <Typography variant="body2" sx={{ fontWeight: 600 }}>
               {selected.size} selected
             </Typography>
             <Button size="small" onClick={() => done([...selected])}>
@@ -322,7 +336,11 @@ export function InboxList({
                   <TableRow>
                     <TableCell colSpan={FIXED_CELLS + TAB_COLUMNS[tab].length} sx={{ py: 3, color: "text.secondary" }}>
                       {isFiltered(filter) ? (
-                        <Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap">
+                        <Stack
+                          direction="row"
+                          spacing={1}
+                          useFlexGap
+                          sx={{ alignItems: "center", flexWrap: "wrap" }}>
                           <span>{`No ${TAB_ITEMS[tab].items} match the search or filters.`}</span>
                           <Button size="small" onClick={() => setFilter(NO_FILTER)}>
                             Clear search and filters

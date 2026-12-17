@@ -81,7 +81,7 @@ describe("ProviderCard", () => {
     expect(screen.getByText(/12 of 1000\/h calls used/)).toBeInTheDocument();
     // The variable that sets the limit shows on hover; the bar shows how much is used.
     expect(screen.getByLabelText("Rate limit, set with CHARLES_RATE_LIMIT_GITLAB")).toBeInTheDocument();
-    expect(screen.getByRole("progressbar", { name: "Calls used" })).toHaveAttribute("aria-valuenow", "1");
+    expect(screen.getByRole("progressbar", { name: "Calls used" })).toHaveAttribute("aria-valuenow", "1.2");
     fireEvent.click(screen.getByRole("switch", { name: "Activate Code · GitLab" }));
     await waitFor(() =>
       expect(calls[0]).toMatchObject({

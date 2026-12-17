@@ -2,7 +2,7 @@
 
 import CheckCircle from "@mui/icons-material/CheckCircle";
 import ChevronRight from "@mui/icons-material/ChevronRight";
-import ErrorOutline from "@mui/icons-material/ErrorOutline";
+import ErrorOutline from "@mui/icons-material/ErrorOutlineOutlined";
 import Card from "@mui/material/Card";
 import Divider from "@mui/material/Divider";
 import List from "@mui/material/List";
@@ -19,9 +19,9 @@ import { AttentionCount } from "@/ui-kit";
 /** One quiet line: all set, or not everything could be checked. */
 function Line({ ok, children }: { ok: boolean; children: string }) {
   return (
-    <Stack direction="row" spacing={1} alignItems="center" role="status">
+    <Stack direction="row" spacing={1} role="status" sx={{ alignItems: "center" }}>
       {ok ? <CheckCircle fontSize="small" color="success" /> : <ErrorOutline fontSize="small" color="disabled" />}
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" sx={{ color: "text.secondary" }}>
         {children}
       </Typography>
     </Stack>
@@ -45,8 +45,11 @@ export function SetupSummary({ items, loaded, failed }: { items: SetupItem[]; lo
   }
   return (
     <Card variant="outlined" component="section" aria-label="Needs setup">
-      <Stack direction="row" spacing={1} alignItems="center" sx={{ px: 2, py: 1.5 }}>
-        <Typography fontWeight={600} component="h2" variant="body1">
+      <Stack
+        direction="row"
+        spacing={1}
+        sx={{ alignItems: "center", px: 2, py: 1.5 }}>
+        <Typography component="h2" variant="body1" sx={{ fontWeight: 600 }}>
           Needs setup
         </Typography>
         <AttentionCount count={missing.length} />
@@ -61,13 +64,15 @@ export function SetupSummary({ items, loaded, failed }: { items: SetupItem[]; lo
                   primary={item.title}
                   secondary={item.problem}
                   slotProps={{
-                    primary: { variant: "body2", fontWeight: 500 },
+                    primary: { variant: "body2", sx: { fontWeight: 500 } },
                     secondary: { variant: "body2" },
                   }}
                   sx={{ my: 0, display: "flex", flexDirection: { xs: "column", sm: "row" }, columnGap: 2, alignItems: { sm: "baseline" }, "& .MuiListItemText-primary": { minWidth: 160 } }}
                 />
-                <Stack direction="row" alignItems="center" sx={{ color: "text.secondary", flexShrink: 0 }}>
-                  <Typography variant="body2" color="inherit">
+                <Stack
+                  direction="row"
+                  sx={{ alignItems: "center", color: "text.secondary", flexShrink: 0 }}>
+                  <Typography variant="body2" sx={{ color: "inherit" }}>
                     Fix
                   </Typography>
                   <ChevronRight fontSize="small" />

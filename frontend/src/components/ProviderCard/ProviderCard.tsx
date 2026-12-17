@@ -75,7 +75,7 @@ function AutoMergeBots({ provider, onSave }: { provider: ProviderOut; onSave: (c
         }
         label="Rebase and merge dependency updates on their own"
       />
-      <Typography variant="caption" color="text.secondary" component="div">
+      <Typography variant="caption" component="div" sx={{ color: "text.secondary" }}>
         As you, after each sync: rebase when behind, merge once the pipeline passes.{" "}
         <Tooltip title="Only updates by an access-token bot or exactly one of the bots above. With conflicts it asks Renovate to recreate the branch; a failed pipeline waits for you.">
           <InfoOutlined tabIndex={0} aria-label="Which updates, and what happens on conflicts" sx={{ fontSize: 14, verticalAlign: "text-bottom", cursor: "help" }} />
@@ -126,7 +126,7 @@ function RateLimit({ p }: { p: ProviderOut }) {
             sx={{ height: 4, borderRadius: 2 }}
           />
         )}
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" sx={{ color: "text.secondary" }}>
           {p.rate_limit ? `${p.rate_used} of ${p.rate_limit} calls used` : "No rate limit"}
         </Typography>
       </Stack>
@@ -208,7 +208,9 @@ export function ProviderCard({ p }: { p: ProviderOut }) {
               <>
                 Not logged in: run <Code>{p.login_hint}</Code>
                 {st.error && st.installed && (
-                  <Typography variant="caption" color="text.secondary" display="block">
+                  <Typography
+                    variant="caption"
+                    sx={{ color: "text.secondary", display: "block" }}>
                     {st.error}
                   </Typography>
                 )}
@@ -222,7 +224,7 @@ export function ProviderCard({ p }: { p: ProviderOut }) {
       }
       footerStart={
         p.active && (
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" sx={{ color: "text.secondary" }}>
             {openItems(p)} ·{" "}
             {p.last_sync_at ? `synced ${relativeTime(p.last_sync_at)}` : "not synced yet"}
           </Typography>

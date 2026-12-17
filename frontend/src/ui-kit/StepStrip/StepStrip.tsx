@@ -98,7 +98,7 @@ export function StepLegend({ items }: { items: readonly { tone: StepTone; label:
       {items.map((item) => (
         <Box component="li" key={item.tone} sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
           <Cell tone={item.tone} />
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" sx={{ color: "text.secondary" }}>
             {item.label}
           </Typography>
         </Box>

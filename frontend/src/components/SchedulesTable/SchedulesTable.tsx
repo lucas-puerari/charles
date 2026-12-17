@@ -50,7 +50,7 @@ function lastResult(s: ScheduleOut) {
       label={RUN[s.last_run.status].label}
     />
   ) : (
-    <Typography variant="body2" color="text.secondary">
+    <Typography variant="body2" sx={{ color: "text.secondary" }}>
       Not run yet
     </Typography>
   );
@@ -120,9 +120,7 @@ export function SchedulesTable({
           <Stack
             direction="row"
             spacing={1}
-            alignItems="center"
-            justifyContent="flex-end"
-          >
+            sx={{ alignItems: "center", justifyContent: "flex-end" }}>
             <LinkChip
               href={`/sessions?schedule=${s.id}`}
               label={`${s.runs} runs: see their sessions`}
@@ -131,7 +129,7 @@ export function SchedulesTable({
             </LinkChip>
           </Stack>
         ) : (
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{ color: "text.secondary" }}>
             0
           </Typography>
         ),
@@ -144,10 +142,10 @@ export function SchedulesTable({
       // With a session, the result opens it: a failed run is one click from why it failed. A time skipped
       // because nothing changed shows under it, so an idle check is told apart from one that always runs.
       render: (s) => (
-        <Stack spacing={0.25} alignItems="flex-start">
+        <Stack spacing={0.25} sx={{ alignItems: "flex-start" }}>
           {lastResult(s)}
           {lastSkipped(s) && (
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{ color: "text.secondary" }}>
               {lastSkipped(s)}
             </Typography>
           )}

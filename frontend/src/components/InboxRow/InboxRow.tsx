@@ -1,7 +1,7 @@
 "use client";
 
 import CallSplit from "@mui/icons-material/CallSplit";
-import ChatBubbleOutline from "@mui/icons-material/ChatBubbleOutline";
+import ChatBubbleOutline from "@mui/icons-material/ChatBubbleOutlineOutlined";
 import DragHandle from "@mui/icons-material/DragHandle";
 import History from "@mui/icons-material/History";
 import KeyboardArrowDown from "@mui/icons-material/KeyboardArrowDown";
@@ -134,9 +134,12 @@ export function Threads({ item }: { item: ItemOut }) {
   if (!threads) return <Muted>-</Muted>;
   return (
     <Tooltip title={`${threads} unresolved thread${threads > 1 ? "s" : ""}`}>
-      <Stack direction="row" spacing={0.4} alignItems="center" sx={{ color: "warning.main" }}>
+      <Stack
+        direction="row"
+        spacing={0.4}
+        sx={{ alignItems: "center", color: "warning.main" }}>
         <ChatBubbleOutline sx={{ fontSize: 15 }} />
-        <Typography variant="body2" fontWeight={600}>
+        <Typography variant="body2" sx={{ fontWeight: 600 }}>
           {threads}
         </Typography>
       </Stack>
@@ -162,7 +165,7 @@ export function Approvals({ item }: { item: ItemOut }) {
   const people = names.length > 0 && <AvatarStack names={names} max={3} size={20} />;
   if (done) return people;
   return (
-    <Stack direction="row" spacing={0.75} alignItems="center">
+    <Stack direction="row" spacing={0.75} sx={{ alignItems: "center" }}>
       <Tooltip title={names.length ? "" : "No approvals yet"}>
         <Typography variant="body2" noWrap>{`${left} left`}</Typography>
       </Tooltip>
@@ -189,7 +192,10 @@ export function BranchState({ item }: { item: ItemOut }) {
   const problems = branchProblems(item);
   if (!name && !problems.length) return <Muted>-</Muted>;
   return (
-    <Stack direction="row" spacing={0.5} alignItems="center" sx={{ minWidth: 0 }}>
+    <Stack
+      direction="row"
+      spacing={0.5}
+      sx={{ alignItems: "center", minWidth: 0 }}>
       <Box sx={{ minWidth: 0, flexShrink: 1 }}>
         <Muted title={name ?? undefined}>{name ?? "-"}</Muted>
       </Box>
@@ -279,7 +285,7 @@ function Tag({ children }: { children: ReactNode }) {
 
 function Muted({ children, title }: { children: ReactNode; title?: string }) {
   return (
-    <Typography variant="body2" color="text.secondary" noWrap title={title}>
+    <Typography variant="body2" noWrap title={title} sx={{ color: "text.secondary" }}>
       {children}
     </Typography>
   );
@@ -310,7 +316,12 @@ export function ThreadLength({ item }: { item: ItemOut }) {
   const label = `${n} message${n === 1 ? "" : "s"}`;
   return (
     <Tooltip title={label}>
-      <Stack direction="row" spacing={0.4} alignItems="center" role="img" aria-label={label} sx={{ color: "text.secondary" }}>
+      <Stack
+        direction="row"
+        spacing={0.4}
+        role="img"
+        aria-label={label}
+        sx={{ alignItems: "center", color: "text.secondary" }}>
         <ChatBubbleOutline sx={{ fontSize: 15 }} />
         <Typography variant="body2">{n}</Typography>
       </Stack>
@@ -334,7 +345,7 @@ export function DependsOn({ item }: { item: ItemOut }) {
   const deps = dependsOnOf(item);
   if (deps.length === 0) return <Muted>-</Muted>;
   return (
-    <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap onClick={(e) => e.stopPropagation()}>
+    <Stack direction="row" spacing={0.75} useFlexGap onClick={(e) => e.stopPropagation()} sx={{ flexWrap: "wrap" }}>
       {deps.map((d, n) => {
         const label = d.task_id ?? d.title;
         return (
@@ -488,7 +499,11 @@ export function InboxRow({ item, tab, active, checked, onOpen, onCheck, onUnsnoo
       {/* The title takes whatever the fixed columns leave. */}
       <TableCell sx={{ maxWidth: 0, width: "100%" }}>
         {/* A flex line, so the unread dot is centered on the title's line; the text after it truncates on its own. */}
-        <Typography variant="body2" component="div" title={title} fontWeight={item.unread ? 700 : 400} sx={{ display: "flex", alignItems: "center", minWidth: 0 }}>
+        <Typography
+          variant="body2"
+          component="div"
+          title={title}
+          sx={{ fontWeight: item.unread ? 700 : 400, display: "flex", alignItems: "center", minWidth: 0 }}>
           {item.unread && (
             <Box component="span" aria-label="Unread" sx={{ flexShrink: 0, width: 7, height: 7, borderRadius: "50%", bgcolor: "info.main", mr: 0.75 }} />
           )}
@@ -504,7 +519,7 @@ export function InboxRow({ item, tab, active, checked, onOpen, onCheck, onUnsnoo
           </Box>
         </Typography>
         {/* Who, where the tab's Author column is hidden (small screens), and when (a snoozed item: when it comes back); a task also its sprint and merge requests. */}
-        <Typography variant="caption" color="text.secondary" noWrap component="div">
+        <Typography variant="caption" noWrap component="div" sx={{ color: "text.secondary" }}>
           {tab !== "code" && author && <Box component="span" sx={{ display: { xs: "inline", sm: "none" } }}>{`${author} · `}</Box>}
           <Tooltip title={snoozed ? "Back then" : new Date(itemTime(item)).toLocaleString()}>
             <span>{snoozed ? `Back ${snoozedUntil(item)}` : relativeTime(itemTime(item))}</span>

@@ -25,7 +25,9 @@ export function ContextGauge({ session }: { session: Pick<SessionOut, "context_t
   if (!window) {
     return (
       <Tooltip title={`${formatFull(tokens)} tokens in the context; the model's context size is unknown`}>
-        <Typography variant="caption" color="text.secondary" sx={{ alignSelf: "center" }}>
+        <Typography
+          variant="caption"
+          sx={{ color: "text.secondary", alignSelf: "center" }}>
           {`${formatCompact(tokens)} context`}
         </Typography>
       </Tooltip>
@@ -35,7 +37,10 @@ export function ContextGauge({ session }: { session: Pick<SessionOut, "context_t
   const percent = Math.round(share * 100);
   return (
     <Tooltip title={`${formatFull(tokens)} of ${formatFull(window)} tokens in the context, as of the last request`}>
-      <Stack direction="row" spacing={0.75} alignItems="center" sx={{ alignSelf: "center" }}>
+      <Stack
+        direction="row"
+        spacing={0.75}
+        sx={{ alignItems: "center", alignSelf: "center" }}>
         <Box sx={{ width: 56 }}>
           <LinearProgress
             variant="determinate"
@@ -45,7 +50,7 @@ export function ContextGauge({ session }: { session: Pick<SessionOut, "context_t
             sx={{ height: 6, borderRadius: 3 }}
           />
         </Box>
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" sx={{ color: "text.secondary" }}>
           {`${percent}% context`}
         </Typography>
       </Stack>

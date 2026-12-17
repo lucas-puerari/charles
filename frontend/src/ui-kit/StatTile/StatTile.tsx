@@ -27,8 +27,11 @@ export function StatTile({
 }) {
   return (
     <Paper role="group" aria-label={label} variant="outlined" sx={{ p: 1.5, minWidth: 0 }}>
-      <Stack direction="row" spacing={0.5} alignItems="center">
-        <Typography variant="overline" component="p" color="text.secondary" sx={{ lineHeight: 1.6 }}>
+      <Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
+        <Typography
+          variant="overline"
+          component="p"
+          sx={{ color: "text.secondary", lineHeight: 1.6 }}>
           {label}
         </Typography>
         {info && <InfoTip text={info} />}
@@ -37,12 +40,12 @@ export function StatTile({
         {value}
       </Typography>
       {delta && (
-        <Typography variant="caption" component="p" color="text.secondary">
+        <Typography variant="caption" component="p" sx={{ color: "text.secondary" }}>
           {delta}
         </Typography>
       )}
       {hint && (
-        <Typography variant="caption" component="p" color="text.secondary" noWrap>
+        <Typography variant="caption" component="p" noWrap sx={{ color: "text.secondary" }}>
           {hint}
         </Typography>
       )}

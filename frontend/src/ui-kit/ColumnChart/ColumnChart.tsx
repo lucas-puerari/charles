@@ -73,7 +73,7 @@ export function ColumnChart({
                 sx={{ width: 10, height: 10, borderRadius: "2px" }}
                 style={{ background: s.color }}
               />
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{ color: "text.secondary" }}>
                 {s.label}
               </Typography>
             </Box>
@@ -94,16 +94,8 @@ export function ColumnChart({
             <Typography
               key={t}
               variant="caption"
-              color="text.secondary"
-              sx={{
-                position: "absolute",
-                right: 8,
-                transform: "translateY(50%)",
-                lineHeight: 1,
-                fontVariantNumeric: "tabular-nums",
-              }}
               style={{ bottom: px(t) }}
-            >
+              sx={{ color: "text.secondary", position: "absolute", right: 8, transform: "translateY(50%)", lineHeight: 1, fontVariantNumeric: "tabular-nums" }}>
               {format(t)}
             </Typography>
           ))}
@@ -203,7 +195,7 @@ export function ColumnChart({
                 left: `${String(((active + 0.5) / data.length) * 100)}%`,
               }}
             >
-              <Typography variant="caption" component="p" fontWeight={600}>
+              <Typography variant="caption" component="p" sx={{ fontWeight: 600 }}>
                 {shown.label}
               </Typography>
               {series.map((s, j) => (
@@ -226,16 +218,10 @@ export function ColumnChart({
                 <Typography
                   key={d.key}
                   variant="caption"
-                  color="text.secondary"
-                  sx={{
-                    position: "absolute",
-                    transform: "translateX(-50%)",
-                    whiteSpace: "nowrap",
-                  }}
                   style={{
                     left: `${String(((i + 0.5) / data.length) * 100)}%`,
                   }}
-                >
+                  sx={{ color: "text.secondary", position: "absolute", transform: "translateX(-50%)", whiteSpace: "nowrap" }}>
                   {d.label}
                 </Typography>
               ) : null,

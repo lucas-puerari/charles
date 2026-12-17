@@ -62,7 +62,7 @@ export function FormPanel({
         icon={icon}
         title={title}
         footer={
-          <Stack direction="row" spacing={1} justifyContent="flex-end">
+          <Stack direction="row" spacing={1} sx={{ justifyContent: "flex-end" }}>
             {footerStart && <Box sx={{ mr: "auto" }}>{footerStart}</Box>}
             <Button onClick={requestClose} disabled={submitting}>
               Cancel

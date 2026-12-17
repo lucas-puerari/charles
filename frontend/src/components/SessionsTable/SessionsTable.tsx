@@ -41,9 +41,8 @@ export function StatusChip({
 }) {
   if (activity === "offline") {
     return (
-      <Typography variant="caption" color="text.secondary">
-        Offline
-      </Typography>
+      <Typography variant="caption" sx={{ color: "text.secondary" }}>Offline
+              </Typography>
     );
   }
   const color = STATUS_COLOR[status] ?? "default";

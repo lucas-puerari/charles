@@ -1,7 +1,7 @@
 "use client";
 
 import BuildOutlined from "@mui/icons-material/BuildOutlined";
-import PersonOutline from "@mui/icons-material/PersonOutline";
+import PersonOutline from "@mui/icons-material/PersonOutlineOutlined";
 import SettingsOutlined from "@mui/icons-material/SettingsOutlined";
 import SmartToyOutlined from "@mui/icons-material/SmartToyOutlined";
 import SubdirectoryArrowRight from "@mui/icons-material/SubdirectoryArrowRight";
@@ -286,7 +286,9 @@ function EntryPlaceholder({ lines }: { lines: number[] }) {
   return (
     <Box data-testid="entry-placeholder" aria-hidden="true">
       <EntryFrame bgcolor="background.paper" header={
-        <Stack direction="row" alignItems="center" sx={{ minHeight: 20 }}>
+        <Stack
+          direction="row"
+          sx={{ alignItems: "center", minHeight: 20 }}>
           {bar(10)}
           <Box sx={{ ml: "auto", width: "14%" }}>{bar(100, 9)}</Box>
         </Stack>
@@ -320,29 +322,25 @@ function EntryBox({
     <Stack
       direction="row"
       spacing={0.75}
-      alignItems="center"
-      sx={{ minWidth: 0, color: tone.text }}
-    >
+      sx={{ alignItems: "center", minWidth: 0, color: tone.text }}>
       {kind.icon}
-      <Typography variant="caption" fontWeight={700} sx={{ flexShrink: 0 }}>
+      <Typography
+        variant="caption"
+        sx={{ fontWeight: 700, flexShrink: 0 }}>
         {label ?? kind.label}
       </Typography>
       {extra && (
         <Typography
           variant="caption"
-          color="text.secondary"
           noWrap
-          sx={{ minWidth: 0, flex: 1, fontFamily: MONO }}
-        >
+          sx={{ color: "text.secondary", minWidth: 0, flex: 1, fontFamily: MONO }}>
           {extra}
         </Typography>
       )}
       {entry.ts && (
         <Typography
           variant="caption"
-          color="text.secondary"
-          sx={{ ml: "auto !important", flexShrink: 0 }}
-        >
+          sx={{ color: "text.secondary", ml: "auto !important", flexShrink: 0 }}>
           {time(entry.ts)}
         </Typography>
       )}
@@ -352,10 +350,7 @@ function EntryBox({
   const cut = entry.truncated && (
     <Typography
       variant="caption"
-      color="text.secondary"
-      display="block"
-      sx={{ mt: 0.5 }}
-    >
+      sx={{ color: "text.secondary", display: "block", mt: 0.5 }}>
       Truncated: the rest is in the transcript.
     </Typography>
   );
@@ -516,7 +511,10 @@ function SegmentsView({ segments }: { segments: Segment[] }) {
           case "pasted":
             return (
               <Box key={i} aria-label="Pasted text" sx={{ borderLeft: 2, borderColor: "divider", pl: 1.25 }}>
-                <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 0.5 }}>
+                <Typography
+                  variant="caption"
+                  component="div"
+                  sx={{ color: "text.secondary", mb: 0.5 }}>
                   Pasted
                 </Typography>
                 <Clipped text={part.text}>
@@ -552,7 +550,10 @@ function NotificationView({ notification: n }: { notification: TaskNotification 
     <Alert severity={TASK_SEVERITY[n.status ?? ""] ?? "info"} variant="outlined" sx={{ py: 0, "& .MuiAlert-message": { minWidth: 0 } }}>
       <Typography variant="body2">{n.summary ?? `Background task ${n.status ?? "ended"}`}</Typography>
       {n.outputFile && (
-        <Typography variant="caption" color="text.secondary" component="div" sx={{ fontFamily: MONO, overflowWrap: "anywhere" }}>
+        <Typography
+          variant="caption"
+          component="div"
+          sx={{ color: "text.secondary", fontFamily: MONO, overflowWrap: "anywhere" }}>
           {n.outputFile}
         </Typography>
       )}
@@ -706,7 +707,9 @@ function PendingCallCard({ calls, resumeCommand }: { calls: ConversationEntry[];
   return (
     <Box role="region" aria-label="Waiting for your answer" sx={{ ...entryChrome, borderColor: tone.border, bgcolor: tone.bg }}>
       <Stack spacing={1.5} sx={{ px: 1.5, py: 1.25 }}>
-        <Typography variant="caption" fontWeight={700} sx={{ color: tone.text }}>
+        <Typography
+          variant="caption"
+          sx={{ fontWeight: 700, color: tone.text }}>
           Waiting for your answer
         </Typography>
         {asked.map(({ call, questions }, i) =>
@@ -714,22 +717,22 @@ function PendingCallCard({ calls, resumeCommand }: { calls: ConversationEntry[];
             questions.map((q, j) => (
               <Box key={`${i}-${j}`}>
                 {q.header && <Chip size="small" variant="outlined" label={q.header} sx={{ mb: 0.5 }} />}
-                <Typography variant="body2" fontWeight={700}>
+                <Typography variant="body2" sx={{ fontWeight: 700 }}>
                   {q.question}
                 </Typography>
                 {q.multi && (
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography variant="caption" sx={{ color: "text.secondary" }}>
                     You can pick more than one.
                   </Typography>
                 )}
                 <Box component="ol" sx={{ m: 0, mt: 0.5, pl: 3 }}>
                   {q.options.map((o) => (
                     <Box component="li" key={o.label} sx={{ mb: 0.25 }}>
-                      <Typography variant="body2" component="span" fontWeight={600}>
+                      <Typography variant="body2" component="span" sx={{ fontWeight: 600 }}>
                         {o.label}
                       </Typography>
                       {o.description && (
-                        <Typography variant="body2" component="span" color="text.secondary">
+                        <Typography variant="body2" component="span" sx={{ color: "text.secondary" }}>
                           {`: ${o.description}`}
                         </Typography>
                       )}
@@ -740,15 +743,17 @@ function PendingCallCard({ calls, resumeCommand }: { calls: ConversationEntry[];
             ))
           ) : (
             <Box key={i}>
-              <Typography variant="body2" fontWeight={700}>
+              <Typography variant="body2" sx={{ fontWeight: 700 }}>
                 Permission requested: {call.tool ?? "a tool"}
               </Typography>
               <Pre text={toolSummary(call).detail} />
             </Box>
           ),
         )}
-        <Stack direction="row" spacing={1} alignItems="center">
-          <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>
+        <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+          <Typography
+            variant="caption"
+            sx={{ color: "text.secondary", flex: 1 }}>
             Answer in the terminal where the session runs{resumeCommand ? ", or resume it there" : ""}.
           </Typography>
           {resumeCommand && <CopyButton text={resumeCommand} label="Copy resume command" />}
@@ -797,7 +802,7 @@ function SessionFacts({ session }: { session: SessionOut }) {
             {
               label: "CLI session id",
               value: (
-                <Stack direction="row" spacing={0.5} alignItems="center">
+                <Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
                   <Box component="code" sx={{ fontFamily: MONO, fontSize: 12 }}>
                     {session.external_id}
                   </Box>
@@ -832,7 +837,7 @@ function SessionFacts({ session }: { session: SessionOut }) {
       </CardSection>
       {session.resume_command && (
         <CardSection title="Resume">
-          <Stack direction="row" spacing={1} alignItems="center">
+          <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
             <Box
               component="code"
               sx={{
@@ -1041,9 +1046,7 @@ export function ConversationDrawer({
           <ContextGauge session={session} />
           <Typography
             variant="caption"
-            color="text.secondary"
-            sx={{ alignSelf: "center" }}
-          >
+            sx={{ color: "text.secondary", alignSelf: "center" }}>
             {relativeTime(session.last_event_at)}
           </Typography>
         </>
@@ -1079,7 +1082,7 @@ export function ConversationDrawer({
               />
             </Box>
             {first?.available && (
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{ color: "text.secondary" }}>
                 {shown.length === entries.length
                   ? `${entries.length}`
                   : `${shown.length} of ${entries.length}`}
@@ -1143,7 +1146,7 @@ export function ConversationDrawer({
             </Alert>
           )}
           {first?.available && entries.length === 0 && (
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{ color: "text.secondary" }}>
               No messages yet.
             </Typography>
           )}
@@ -1154,7 +1157,7 @@ export function ConversationDrawer({
             entries.length > 0 &&
             search.trim() &&
             shown.length === 0 && (
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" sx={{ color: "text.secondary" }}>
                 Nothing matches in the loaded part.
               </Typography>
             )}
@@ -1173,7 +1176,7 @@ export function ConversationDrawer({
         {first?.available && (away || newCount > 0) && (
           // Zero-height and sticky: floats over the bottom of the log without taking room in it.
           <Box sx={{ position: "sticky", bottom: 12, height: 0, display: "flex", justifyContent: "flex-end", alignItems: "flex-end" }}>
-            <Stack direction="row" spacing={1} alignItems="center">
+            <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
               {newCount > 0 && (
                 <Chip size="small" color="info" label={`${newCount} new`} onClick={scrollToBottom} sx={{ bgcolor: "background.paper", boxShadow: 2 }} />
               )}

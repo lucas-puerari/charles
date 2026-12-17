@@ -54,11 +54,15 @@ export function SearchableList<T>({
         <SearchField value={search} onChange={setSearch} placeholder={searchPlaceholder} label={`Search ${label}`} fullWidth />
       </Stack>
       {items.length === 0 ? (
-        <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>
+        <Typography
+          variant="body2"
+          sx={{ color: "text.secondary", p: 2 }}>
           {empty}
         </Typography>
       ) : shown.length === 0 ? (
-        <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>
+        <Typography
+          variant="body2"
+          sx={{ color: "text.secondary", p: 2 }}>
           Nothing matches.
         </Typography>
       ) : (
@@ -71,7 +75,7 @@ export function SearchableList<T>({
                 <ListItemText
                   primary={primary(item)}
                   secondary={secondary?.(item)}
-                  slotProps={{ primary: { noWrap: true, fontWeight: active ? 600 : 400 } }}
+                  slotProps={{ primary: { noWrap: true, sx: { fontWeight: active ? 600 : 400 } } }}
                 />
               </ListItemButton>
             );

@@ -54,7 +54,7 @@ export function RepoPicker({
             <Typography variant="body2" noWrap>
               {r.name}
             </Typography>
-            <Typography variant="caption" color="text.secondary" noWrap>
+            <Typography variant="caption" noWrap sx={{ color: "text.secondary" }}>
               {r.remote ?? r.path}
             </Typography>
           </Stack>

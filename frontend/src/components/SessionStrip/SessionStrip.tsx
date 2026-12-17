@@ -24,26 +24,28 @@ function SessionCard({ s, onOpen }: { s: SessionOut; onOpen: () => void }) {
   const name = sessionName(s);
   return (
     <Tile onClick={onOpen} label={`Open conversation: ${name.text}`}>
-      <Stack direction="row" spacing={0.75} alignItems="center">
+      <Stack direction="row" spacing={0.75} sx={{ alignItems: "center" }}>
         <Box aria-hidden sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: state.color, flexShrink: 0 }} />
-        <Typography variant="caption" fontWeight={700} sx={{ color: state.color }}>
+        <Typography
+          variant="caption"
+          sx={{ fontWeight: 700, color: state.color }}>
           {state.label}
         </Typography>
-        <Typography variant="caption" color="text.secondary" sx={{ ml: "auto !important" }}>
+        <Typography
+          variant="caption"
+          sx={{ color: "text.secondary", ml: "auto !important" }}>
           {relativeTime(s.last_event_at)}
         </Typography>
       </Stack>
       <Typography
         variant="body2"
-        fontWeight={name.fallback ? 400 : 600}
         color={name.fallback ? "text.secondary" : undefined}
         noWrap
         title={name.text}
-        sx={{ mt: 0.5 }}
-      >
+        sx={{ fontWeight: name.fallback ? 400 : 600, mt: 0.5 }}>
         {name.text}
       </Typography>
-      <Typography variant="caption" color="text.secondary" noWrap component="div" title={s.project_dir ?? undefined}>
+      <Typography variant="caption" noWrap component="div" title={s.project_dir ?? undefined} sx={{ color: "text.secondary" }}>
         {s.cli}
         {s.model ? ` · ${modelName(s.model)}` : ""} · <LocalPath path={s.project_dir}>{shortPath(s.project_dir)}</LocalPath>
       </Typography>
@@ -70,7 +72,7 @@ export function SessionStrip({ sessions }: { sessions: SessionOut[] }) {
       count={sessions.length}
       note={
         needsYou > 0 && (
-          <Typography variant="caption" color="warning.main">
+          <Typography variant="caption" sx={{ color: "warning.main" }}>
             {needsYou} need you
           </Typography>
         )

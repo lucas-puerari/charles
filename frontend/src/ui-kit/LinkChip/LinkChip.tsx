@@ -20,7 +20,7 @@ export function LinkChip({ href, children, label, title }: { href: string; child
       aria-label={label}
       title={title ?? label}
       label={
-        <Stack direction="row" spacing={0.5} alignItems="center" component="span">
+        <Stack direction="row" spacing={0.5} component="span" sx={{ alignItems: "center" }}>
           <span>{children}</span>
           <NorthEast sx={{ fontSize: 14 }} />
         </Stack>

@@ -1,6 +1,6 @@
 "use client";
 
-import PersonOutline from "@mui/icons-material/PersonOutline";
+import PersonOutline from "@mui/icons-material/PersonOutlineOutlined";
 import Alert from "@mui/material/Alert";
 import Autocomplete from "@mui/material/Autocomplete";
 import TextField from "@mui/material/TextField";
@@ -104,7 +104,10 @@ function ProfileForm({ saved }: { saved: Profile }) {
               label="Reply language"
               error={languageMissing}
               helperText={languageMissing ? "Required" : undefined}
-              slotProps={{ htmlInput: { ...params.inputProps, maxLength: 40 } }}
+              slotProps={{
+                ...params.slotProps,
+                htmlInput: { ...params.slotProps.htmlInput, maxLength: 40 }
+              }}
             />
           )}
         />

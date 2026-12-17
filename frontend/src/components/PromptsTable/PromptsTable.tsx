@@ -56,7 +56,7 @@ export function PromptsTable({
       nowrap: true,
       sortValue: (p) => p.name,
       render: (p) => (
-        <Typography variant="body2" fontWeight={600}>
+        <Typography variant="body2" sx={{ fontWeight: 600 }}>
           {p.name}
         </Typography>
       ),
@@ -67,7 +67,7 @@ export function PromptsTable({
       nowrap: true,
       sortValue: (p) => promptType(p),
       render: (p) => (
-        <Typography variant="body2" color="text.secondary" component="span" title={TYPE_HINT[promptType(p)]}>
+        <Typography variant="body2" component="span" title={TYPE_HINT[promptType(p)]} sx={{ color: "text.secondary" }}>
           {promptType(p)}
         </Typography>
       ),
@@ -85,7 +85,7 @@ export function PromptsTable({
       grow: true,
       hideBelow: "md",
       render: (p) => (
-        <Typography variant="body2" color="text.secondary" component="span" title={firstLine(p.body)}>
+        <Typography variant="body2" component="span" title={firstLine(p.body)} sx={{ color: "text.secondary" }}>
           {firstLine(p.body)}
         </Typography>
       ),
@@ -112,7 +112,7 @@ export function PromptsTable({
             )}
           </Stack>
         ) : (
-          <Typography variant="body2" color="text.secondary" component="span">
+          <Typography variant="body2" component="span" sx={{ color: "text.secondary" }}>
             Not used
           </Typography>
         ),

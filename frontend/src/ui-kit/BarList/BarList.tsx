@@ -20,7 +20,7 @@ export function BarList({ bars, label, empty = "Nothing in this period." }: { ba
   const max = Math.max(0, ...bars.map((b) => b.value));
   if (bars.length === 0) {
     return (
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" sx={{ color: "text.secondary" }}>
         {empty}
       </Typography>
     );
@@ -33,7 +33,9 @@ export function BarList({ bars, label, empty = "Nothing in this period." }: { ba
             <Typography variant="body2" noWrap sx={{ flex: 1, minWidth: 0 }}>
               {b.label}
             </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ fontVariantNumeric: "tabular-nums" }}>
+            <Typography
+              variant="body2"
+              sx={{ color: "text.secondary", fontVariantNumeric: "tabular-nums" }}>
               {b.display}
             </Typography>
           </Box>

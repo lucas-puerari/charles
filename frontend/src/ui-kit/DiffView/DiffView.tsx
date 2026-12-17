@@ -34,9 +34,8 @@ export function DiffStat({ added, removed }: { added: number; removed: number })
 export function DiffView({ lines, maxHeight = 360 }: { lines: DiffLine[]; maxHeight?: number | "none" }) {
   if (lines.length === 0) {
     return (
-      <Typography variant="caption" color="text.secondary">
-        No line changes.
-      </Typography>
+      <Typography variant="caption" sx={{ color: "text.secondary" }}>No line changes.
+              </Typography>
     );
   }
   return (

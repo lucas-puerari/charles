@@ -29,7 +29,7 @@ export function AgentsTable({
       nowrap: true,
       sortValue: (a) => a.name,
       render: (a) => (
-        <Typography variant="body2" fontWeight={600}>
+        <Typography variant="body2" sx={{ fontWeight: 600 }}>
           {a.name}
         </Typography>
       ),
@@ -65,7 +65,7 @@ export function AgentsTable({
         a.model ? (
           <span title={a.model}>{modelName(a.model)}</span>
         ) : (
-          <Typography variant="body2" color="text.secondary" component="span">
+          <Typography variant="body2" component="span" sx={{ color: "text.secondary" }}>
             Default
           </Typography>
         ),
@@ -78,7 +78,7 @@ export function AgentsTable({
       sortValue: (a) => a.effort,
       render: (a) =>
         a.effort ?? (
-          <Typography variant="body2" color="text.secondary" component="span">
+          <Typography variant="body2" component="span" sx={{ color: "text.secondary" }}>
             Default
           </Typography>
         ),

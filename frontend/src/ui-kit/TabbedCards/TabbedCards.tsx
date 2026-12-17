@@ -70,7 +70,7 @@ export function AttentionCount({ count }: { count: number }) {
 function TabLabel({ label, attention = 0 }: { label: string; attention?: number }) {
   if (attention === 0) return label;
   return (
-    <Stack direction="row" spacing={0.75} alignItems="center" component="span">
+    <Stack direction="row" spacing={0.75} component="span" sx={{ alignItems: "center" }}>
       <span>{label}</span>
       <AttentionCount count={attention} />
     </Stack>

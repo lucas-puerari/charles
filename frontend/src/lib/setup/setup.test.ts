@@ -46,7 +46,10 @@ describe("setup states", () => {
   });
 
   it("calls a provider ready when it syncs, missing when on but not syncing, off when switched off", () => {
-    const p = (enabled: boolean, active: boolean) => ({ enabled, active }) as ProviderOut;
+    const p = (enabled: boolean, active: boolean) => (({
+      enabled,
+      active
+    }) as ProviderOut);
     expect(providerState(p(true, true))).toBe("ready");
     expect(providerState(p(true, false))).toBe("missing");
     expect(providerState(p(false, false))).toBe("off");

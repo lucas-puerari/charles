@@ -23,16 +23,17 @@ export function Section({
 }) {
   return (
     <Box component="section" aria-label={title}>
-      <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1 }}>
-        <Typography variant="subtitle1" fontWeight={600} component="h2">
+      <Stack
+        direction="row"
+        spacing={1}
+        sx={{ alignItems: "center", mb: 1 }}>
+        <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 600 }}>
           {title}
         </Typography>
         {count !== undefined && (
           <Typography
             variant="body2"
-            color="text.primary"
-            sx={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 22, height: 22, flexShrink: 0, fontSize: 11, borderRadius: "50%", bgcolor: "action.selected" }}
-          >
+            sx={{ color: "text.primary", display: "inline-flex", alignItems: "center", justifyContent: "center", width: 22, height: 22, flexShrink: 0, fontSize: 11, borderRadius: "50%", bgcolor: "action.selected" }}>
             {count}
           </Typography>
         )}

@@ -42,7 +42,7 @@ function Count({ n }: { n: number }): ReactNode {
   return n > 0 ? (
     n
   ) : (
-    <Typography variant="body2" component="span" color="text.secondary">
+    <Typography variant="body2" component="span" sx={{ color: "text.secondary" }}>
       0
     </Typography>
   );
@@ -82,11 +82,11 @@ export function ProjectsTable({
         const detail = projectDetail(p, shared.has(p.name));
         return (
           <Stack sx={{ minWidth: 0 }}>
-            <Typography variant="body2" fontWeight={600} title={p.path} noWrap>
+            <Typography variant="body2" title={p.path} noWrap sx={{ fontWeight: 600 }}>
               <LocalPath path={p.kind === "missing" ? null : p.path}>{p.name}</LocalPath>
             </Typography>
             {detail && (
-              <Typography variant="caption" color="text.secondary" noWrap>
+              <Typography variant="caption" noWrap sx={{ color: "text.secondary" }}>
                 {detail}
               </Typography>
             )}
@@ -110,7 +110,7 @@ export function ProjectsTable({
       sortValue: (p) => p.branch,
       render: (p) =>
         p.branch ?? (
-          <Typography variant="body2" component="span" color="text.secondary">
+          <Typography variant="body2" component="span" sx={{ color: "text.secondary" }}>
             -
           </Typography>
         ),
