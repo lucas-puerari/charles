@@ -148,6 +148,18 @@ describe("YourCall", () => {
     expect(onOpenItem).toHaveBeenCalledWith(mr);
   });
 
+  it("names a thread not in the inbox by its ref, without repeating the project", () => {
+    mockApi();
+    renderCall({
+      proposals: [
+        proposal({ id: 14, ref: "g/app!77", title: "Gone MR", created_at: "2026-11-17T06:00:00Z" }),
+        proposal({ id: 15, ref: "other/lib!3", title: "Elsewhere", created_at: "2026-11-17T07:00:00Z" }),
+      ],
+    });
+    expect(decision("Gone MR").getByText("!77 (not in the inbox)")).toBeInTheDocument();
+    expect(decision("Elsewhere").getByText("other/lib!3 (not in the inbox)")).toBeInTheDocument();
+  });
+
   it("marks a decision of a run with no provider by the robot, not a logo", () => {
     mockApi();
     renderCall({ proposals: [proposal({ id: 13, brand: null, source_name: null, title: "From a run" })] });

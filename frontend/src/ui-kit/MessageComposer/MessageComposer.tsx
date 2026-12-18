@@ -4,12 +4,14 @@ import SendOutlined from "@mui/icons-material/SendOutlined";
 import Button from "@mui/material/Button";
 import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
+import type { ReactNode } from "react";
 
 /**
  * The box to write to an agent, the same everywhere: a growing field with the send button beside it;
  * Cmd/Ctrl+Enter sends, as the placeholder says. ``label`` names the field (and is its placeholder unless ``placeholder`` says otherwise);
  * ``canSend`` defaults to "there is text", for a message that may go out empty (a picked option, a fresh draft).
  * ``disabled`` locks the field too; ``sending`` shows the button busy and blocks a second send.
+ * ``actions`` go before the send button, for a quieter way out (decline, discard).
  */
 export function MessageComposer({
   value,
@@ -23,6 +25,7 @@ export function MessageComposer({
   disabled = false,
   maxLength,
   autoFocus,
+  actions,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -35,6 +38,7 @@ export function MessageComposer({
   disabled?: boolean;
   maxLength?: number;
   autoFocus?: boolean;
+  actions?: ReactNode;
 }) {
   const ready = canSend && !disabled && !sending;
   const send = () => {
@@ -61,6 +65,7 @@ export function MessageComposer({
         placeholder={`${placeholder} (Cmd/Ctrl+Enter sends)`}
         slotProps={{ htmlInput: { "aria-label": label, maxLength } }}
       />
+      {actions}
       <Button
         variant="contained"
         endIcon={<SendOutlined />}

@@ -54,7 +54,9 @@ function References({ proposal, item, onOpenItem }: { proposal: ProposalOut; ite
       ),
     });
   } else if (proposal.kind !== "run") {
-    parts.push({ key: "item", node: `${proposal.ref} (not in the inbox)` });
+    // The project is already the first part: "group/project!7" reads as "!7".
+    const ref = proposal.project && proposal.ref.startsWith(proposal.project) ? proposal.ref.slice(proposal.project.length) : proposal.ref;
+    parts.push({ key: "item", node: `${ref} (not in the inbox)` });
   } else if (proposal.ref.startsWith("run-")) {
     parts.push({ key: "item", node: "from a run, no inbox item" });
   } else {

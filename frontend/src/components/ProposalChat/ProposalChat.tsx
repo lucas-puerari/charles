@@ -11,18 +11,19 @@ import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import NextLink from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { ChatBubble } from "@/components/ChatBubble";
 import { api, type ProposalOut } from "@/lib/api";
 import { sessionsUrl } from "@/lib/urls";
-import { MarkdownView, MessageComposer } from "@/ui-kit";
+import { MessageComposer } from "@/ui-kit";
 
 /**
- * A decision an agent left to you: why, the options it proposes (the recommended one marked, each with what it
- * means), the chat so far, and the answer box. Sending starts a session that acts on the answer; its reply comes
- * back here. Declining closes it with none of the options: no session starts, the words written (if any) go
- * into its chat as why. ``header`` (title and link) is left out where the surrounding panel already shows them;
+ * A decision an agent left to you, read as a chat: why (the agent's first message) and the replies so far, then
+ * the options it proposes (the recommended one marked, each with what it means) right above the answer box.
+ * Sending starts a session that acts on the answer; its reply comes back here. Declining closes it with none of
+ * the options: no session starts, the words written (if any) go into its chat as why. ``header`` (title and link)
+ * is left out where the surrounding panel already shows them; there the answer box sticks to the panel's bottom.
  * ``onAnswered`` runs once the answer is sent or the decision declined (a panel that holds only it closes).
  */
 export function ProposalChat({
@@ -66,6 +67,11 @@ export function ProposalChat({
     },
   });
   const working = proposal.status === "answered";
+  // In a panel, a long chat would push the options out of sight: open on them, the chat above.
+  const optionsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!header) optionsRef.current?.scrollIntoView({ block: "nearest" });
+  }, [header, proposal.id]);
 
   return (
     <Paper
@@ -86,12 +92,20 @@ export function ProposalChat({
             )}
           </Stack>
         )}
-        {/* Agents write the reason in markdown: links to threads, quoted prompt text in code blocks. */}
-        <Box sx={{ color: "text.secondary" }}>
-          <MarkdownView source={proposal.reason} />
-        </Box>
+        {/* The agent's question opens the chat, the replies follow in order. The reason is markdown: links to
+            threads, quoted prompt text in code blocks. */}
+        <Stack spacing={1} role="log" aria-label="Chat with the agent">
+          <ChatBubble role="agent" text={proposal.reason} at={proposal.created_at} />
+          {proposal.messages.map((m, index) => (
+            <ChatBubble key={index} role={m.role} text={m.text} at={m.at} />
+          ))}
+        </Stack>
 
-        <Stack spacing={0.75} role="radiogroup" aria-label="Options">
+        {/* The options come last, next to the answer box: they are what you answer with, as of the last reply. */}
+        <Stack spacing={0.75} role="radiogroup" aria-label="Options" ref={optionsRef} sx={{ scrollMarginBottom: 120 }}>
+          <Typography variant="caption" sx={{ color: "text.secondary" }}>
+            {working ? "The options" : "Pick one, or write your own answer"}
+          </Typography>
           {proposal.options.map((opt, index) => {
             const number = index + 1;
             const picked = option === number;
@@ -100,36 +114,49 @@ export function ProposalChat({
                 key={index}
                 role="radio"
                 aria-checked={picked}
-                variant={picked ? "contained" : "outlined"}
+                variant="outlined"
+                color={picked ? "primary" : "inherit"}
                 disabled={working}
                 onClick={() => setOption(picked ? null : number)}
-                sx={{ justifyContent: "flex-start", alignItems: "flex-start", textAlign: "left", textTransform: "none", gap: 1 }}
+                sx={{
+                  justifyContent: "flex-start",
+                  alignItems: "flex-start",
+                  textAlign: "left",
+                  textTransform: "none",
+                  gap: 1,
+                  px: 1.5,
+                  // Neutral until picked: the options are a choice, not three calls to action next to Send.
+                  color: "text.primary",
+                  borderColor: picked ? "primary.main" : "divider",
+                  bgcolor: picked ? "action.selected" : undefined,
+                  "&:hover": { borderColor: picked ? "primary.main" : "text.secondary" },
+                }}
               >
-                <Box component="span" sx={{ fontWeight: 600, minWidth: "1.25em", fontVariantNumeric: "tabular-nums" }}>
+                <Box component="span" sx={{ fontWeight: 600, minWidth: "1.25em", fontVariantNumeric: "tabular-nums", color: picked ? "primary.main" : "text.secondary" }}>
                   {number}.
                 </Box>
-                <Box component="span" sx={{ flex: 1, display: "flex", flexDirection: "column" }}>
-                  <span>{opt.label}</span>
+                <Box component="span" sx={{ flex: 1, display: "flex", flexDirection: "column", gap: 0.25 }}>
+                  <Box component="span" sx={{ fontWeight: 600 }}>
+                    {opt.label}
+                  </Box>
                   {opt.detail && (
-                    <Box component="span" sx={{ fontSize: 13, opacity: 0.8, whiteSpace: "pre-wrap" }}>
+                    <Box component="span" sx={{ fontSize: 13, fontWeight: 400, color: "text.secondary", whiteSpace: "pre-wrap" }}>
                       {opt.detail}
                     </Box>
                   )}
                 </Box>
-                {proposal.recommended === number && <Chip size="small" color="success" label="Recommended" />}
+                {proposal.recommended === number && <Chip size="small" color="success" variant="outlined" label="Recommended" />}
               </Button>
             );
           })}
         </Stack>
-
-        {proposal.messages.length > 0 && (
-          <Stack spacing={1} sx={{ pt: 0.5 }} role="log" aria-label="Chat with the agent">
-            {proposal.messages.map((m, index) => (
-              <ChatBubble key={index} role={m.role} text={m.text} at={m.at} />
-            ))}
-          </Stack>
-        )}
-
+      </Stack>
+      <Box
+        aria-label="Your answer"
+        role="group"
+        // In a panel the answer box stays in view under a long chat: it sticks to the bottom of the scrolling body.
+        sx={header ? { mt: 1.25 } : { position: "sticky", bottom: "-16px", mt: 1.25, mx: -2.5, mb: -2, px: 2.5, py: 1.5, bgcolor: "background.paper", borderTop: 1, borderColor: "divider", zIndex: 1 }}
+      >
         {working ? (
           <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
             <Chip size="small" color="info" label="An agent is working on your answer" />
@@ -140,26 +167,24 @@ export function ProposalChat({
             )}
           </Stack>
         ) : (
-          <Stack spacing={0.75}>
-            <MessageComposer
-              label={option !== null ? `Option ${option}, and anything to add` : "Your answer or a question"}
-              value={text}
-              onChange={setText}
-              onSend={() => send.mutate()}
-              canSend={option !== null || text.trim() !== ""}
-              sending={send.isPending}
-              disabled={decline.isPending}
-            />
-            <Box>
+          <MessageComposer
+            label={option !== null ? `Option ${option}, and anything to add` : "Your answer or a question"}
+            value={text}
+            onChange={setText}
+            onSend={() => send.mutate()}
+            canSend={option !== null || text.trim() !== ""}
+            sending={send.isPending}
+            disabled={decline.isPending}
+            actions={
               <Tooltip describeChild title="None of these: close it without starting a session. What you wrote goes into the chat as why.">
-                <Button size="small" color="inherit" loading={decline.isPending} disabled={send.isPending} onClick={() => decline.mutate()}>
+                <Button color="inherit" loading={decline.isPending} disabled={send.isPending} onClick={() => decline.mutate()} sx={{ color: "text.secondary" }}>
                   Decline
                 </Button>
               </Tooltip>
-            </Box>
-          </Stack>
+            }
+          />
         )}
-      </Stack>
+      </Box>
     </Paper>
   );
 }

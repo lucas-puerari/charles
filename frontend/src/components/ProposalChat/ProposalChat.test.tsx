@@ -25,6 +25,22 @@ describe("ProposalChat", () => {
     expect(options.every((o) => o.getAttribute("aria-checked") === "false")).toBe(true);
   });
 
+  it("reads as a chat: the reason opens it, the replies follow, the options come last", () => {
+    mockFetch();
+    const scroll = vi.mocked(Element.prototype.scrollIntoView);
+    scroll.mockClear();
+    const p = proposal({ messages: [{ role: "user", text: "Why not both?", at: "2026-11-17T09:00:00Z" }] });
+    const { unmount } = wrap(<ProposalChat proposal={p} />);
+    const log = chat().getByRole("log", { name: "Chat with the agent" });
+    expect(log.textContent).toMatch(/Old and new signals refuse each other.*Agent.*Why not both\?.*You/);
+    expect(log.compareDocumentPosition(chat().getByRole("radiogroup", { name: "Options" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Inline, the page scrolls as it likes; in a panel it opens on the options.
+    expect(scroll).not.toHaveBeenCalled();
+    unmount();
+    wrap(<ProposalChat proposal={p} header={false} />);
+    expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
+  });
+
   it("renders the reason as markdown: links open in a new tab, code blocks keep their text", () => {
     mockFetch();
     const reason = "Asked again in the [same thread](https://gl/g/app/-/merge_requests/60#note_2).\n\n```\n- `Da decidere`: old text\n```";
@@ -135,7 +151,8 @@ describe("ProposalChat", () => {
     // The agent writes Markdown.
     expect(chat().getByText("both").tagName).toBe("STRONG");
     expect(chat().getByText(/^You ·/)).toBeInTheDocument();
-    expect(chat().getByText(/^Agent ·/)).toBeInTheDocument();
+    // The agent's reason opens the chat, its reply is the second.
+    expect(chat().getAllByText(/^Agent ·/)).toHaveLength(2);
     expect(chat().getByText(/^Charles ·/)).toBeInTheDocument();
   });
 
