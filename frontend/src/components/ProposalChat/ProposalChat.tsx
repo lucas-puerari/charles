@@ -1,5 +1,6 @@
 "use client";
 
+import BlockOutlined from "@mui/icons-material/BlockOutlined";
 import OpenInNewOutlined from "@mui/icons-material/OpenInNewOutlined";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
@@ -7,7 +8,6 @@ import Chip from "@mui/material/Chip";
 import Link from "@mui/material/Link";
 import Paper from "@mui/material/Paper";
 import Stack from "@mui/material/Stack";
-import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import NextLink from "next/link";
@@ -20,9 +20,9 @@ import { MessageComposer } from "@/ui-kit";
 
 /**
  * A decision an agent left to you, read as a chat: why (the agent's first message) and the replies so far, then
- * the options it proposes (the recommended one marked, each with what it means) right above the answer box.
- * Sending starts a session that acts on the answer; its reply comes back here. Declining closes it with none of
- * the options: no session starts, the words written (if any) go into its chat as why. ``header`` (title and link)
+ * the options it proposes (the recommended one marked, each with what it means) and Decline, right above the
+ * answer box. Sending starts a session that acts on the answer; its reply comes back here. Sending with Decline
+ * picked closes it with none of the options: no session starts, the words written (if any) go into its chat as why. ``header`` (title and link)
  * is left out where the surrounding panel already shows them; there the answer box sticks to the panel's bottom.
  * ``onAnswered`` runs once the answer is sent or the decision declined (a panel that holds only it closes).
  */
@@ -38,9 +38,11 @@ export function ProposalChat({
   const queryClient = useQueryClient();
   // A pick holds for the version of the proposal it was made on: when the agent asks again (new options),
   // it no longer counts and is not sent. The words stay.
-  const [pick, setPick] = useState<{ number: number; version: string } | null>(null);
-  const option = pick?.version === proposal.updated_at ? pick.number : null;
-  const setOption = (number: number | null) => setPick(number === null ? null : { number, version: proposal.updated_at });
+  const [pick, setPick] = useState<{ choice: Choice; version: string } | null>(null);
+  const choice = pick?.version === proposal.updated_at ? pick.choice : null;
+  const option = typeof choice === "number" ? choice : null;
+  const declining = choice === "decline";
+  const setChoice = (next: Choice | null) => setPick(next === null ? null : { choice: next, version: proposal.updated_at });
   const [text, setText] = useState("");
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ["proposals"] });
@@ -50,7 +52,7 @@ export function ProposalChat({
     mutationFn: () => api.answerProposal(proposal.id, { ...(option !== null && { option }), ...(text.trim() && { text: text.trim() }) }),
     meta: { success: "Answer sent" },
     onSuccess: () => {
-      setOption(null);
+      setChoice(null);
       setText("");
       refresh();
       onAnswered?.();
@@ -60,7 +62,7 @@ export function ProposalChat({
     mutationFn: () => api.dismissProposal(proposal.id, text.trim() || undefined),
     meta: { success: "Declined" },
     onSuccess: () => {
-      setOption(null);
+      setChoice(null);
       setText("");
       refresh();
       onAnswered?.();
@@ -117,20 +119,8 @@ export function ProposalChat({
                 variant="outlined"
                 color={picked ? "primary" : "inherit"}
                 disabled={working}
-                onClick={() => setOption(picked ? null : number)}
-                sx={{
-                  justifyContent: "flex-start",
-                  alignItems: "flex-start",
-                  textAlign: "left",
-                  textTransform: "none",
-                  gap: 1,
-                  px: 1.5,
-                  // Neutral until picked: the options are a choice, not three calls to action next to Send.
-                  color: "text.primary",
-                  borderColor: picked ? "primary.main" : "divider",
-                  bgcolor: picked ? "action.selected" : undefined,
-                  "&:hover": { borderColor: picked ? "primary.main" : "text.secondary" },
-                }}
+                onClick={() => setChoice(picked ? null : number)}
+                sx={choiceSx(picked)}
               >
                 <Box component="span" sx={{ fontWeight: 600, minWidth: "1.25em", fontVariantNumeric: "tabular-nums", color: picked ? "primary.main" : "text.secondary" }}>
                   {number}.
@@ -149,6 +139,22 @@ export function ProposalChat({
               </Button>
             );
           })}
+          {/* Declining is one more choice, not a button next to Send: picked, Send closes it without a session. */}
+          {!working && (
+            <Button role="radio" aria-checked={declining} variant="outlined" color={declining ? "primary" : "inherit"} onClick={() => setChoice(declining ? null : "decline")} sx={choiceSx(declining)}>
+              <Box component="span" sx={{ minWidth: "1.25em", display: "inline-flex", pt: 0.25, color: declining ? "primary.main" : "text.secondary" }}>
+                <BlockOutlined sx={{ fontSize: 16 }} />
+              </Box>
+              <Box component="span" sx={{ flex: 1, display: "flex", flexDirection: "column", gap: 0.25 }}>
+                <Box component="span" sx={{ fontWeight: 600 }}>
+                  Decline
+                </Box>
+                <Box component="span" sx={{ fontSize: 13, fontWeight: 400, color: "text.secondary" }}>
+                  None of these: close it without starting a session. What you write goes into the chat as why.
+                </Box>
+              </Box>
+            </Button>
+          )}
         </Stack>
       </Stack>
       <Box
@@ -168,23 +174,34 @@ export function ProposalChat({
           </Stack>
         ) : (
           <MessageComposer
-            label={option !== null ? `Option ${option}, and anything to add` : "Your answer or a question"}
+            label={declining ? "Why you decline (optional)" : option !== null ? `Option ${option}, and anything to add` : "Your answer or a question"}
             value={text}
             onChange={setText}
-            onSend={() => send.mutate()}
-            canSend={option !== null || text.trim() !== ""}
-            sending={send.isPending}
-            disabled={decline.isPending}
-            actions={
-              <Tooltip describeChild title="None of these: close it without starting a session. What you wrote goes into the chat as why.">
-                <Button color="inherit" loading={decline.isPending} disabled={send.isPending} onClick={() => decline.mutate()} sx={{ color: "text.secondary" }}>
-                  Decline
-                </Button>
-              </Tooltip>
-            }
+            onSend={() => (declining ? decline.mutate() : send.mutate())}
+            canSend={choice !== null || text.trim() !== ""}
+            sending={send.isPending || decline.isPending}
           />
         )}
       </Box>
     </Paper>
   );
+}
+
+/** What can be picked: one of the agent's options (its number, from 1) or none of them. */
+type Choice = number | "decline";
+
+/** An option to pick, Decline included. Neutral until picked: the options are a choice, not calls to action next to Send. */
+function choiceSx(picked: boolean) {
+  return {
+    justifyContent: "flex-start",
+    alignItems: "flex-start",
+    textAlign: "left",
+    textTransform: "none",
+    gap: 1,
+    px: 1.5,
+    color: "text.primary",
+    borderColor: picked ? "primary.main" : "divider",
+    bgcolor: picked ? "action.selected" : undefined,
+    "&:hover": { borderColor: picked ? "primary.main" : "text.secondary" },
+  } as const;
 }

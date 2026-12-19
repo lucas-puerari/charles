@@ -21,7 +21,11 @@ describe("ProposalChat", () => {
     expect(chat().getByRole("link", { name: /Open thread/ })).toHaveAttribute("href", "https://gl/g/app/-/merge_requests/60#note_1");
     expect(chat().getByText("Old and new signals refuse each other")).toBeInTheDocument();
     const options = within(chat().getByRole("radiogroup", { name: "Options" })).getAllByRole("radio");
-    expect(options.map((o) => o.textContent)).toEqual(["1.Hard cutover", "2.Alias for one releaseBoth names work until 2.0Recommended"]);
+    expect(options.map((o) => o.textContent)).toEqual([
+      "1.Hard cutover",
+      "2.Alias for one releaseBoth names work until 2.0Recommended",
+      "DeclineNone of these: close it without starting a session. What you write goes into the chat as why.",
+    ]);
     expect(options.every((o) => o.getAttribute("aria-checked") === "false")).toBe(true);
   });
 
@@ -112,20 +116,30 @@ describe("ProposalChat", () => {
     expect(chat().getByLabelText("Your answer or a question")).toHaveValue("Go");
   });
 
-  it("declines with none of the options: closes it, with the words written as why, and says so", async () => {
+  it("declines as one more option: Send closes it with none of the others, the words written as why", async () => {
     const calls = mockFetch(() => proposal({ status: "resolved" }));
     const onAnswered = vi.fn();
     const { unmount } = wrap(<ProposalChat proposal={proposal()} onAnswered={onAnswered} />);
+    expect(chat().queryByRole("button", { name: "Decline" })).toBeNull();
+    // Picking Decline takes the place of a picked option: only the close goes out.
     fireEvent.click(chat().getByRole("radio", { name: /Hard cutover/ }));
-    fireEvent.click(chat().getByRole("button", { name: "Decline" }));
-    // A picked option is no answer when declining: only the close goes out.
+    fireEvent.click(chat().getByRole("radio", { name: /^Decline/ }));
+    expect(chat().getByRole("radio", { name: /Hard cutover/ })).toHaveAttribute("aria-checked", "false");
+    expect(chat().getByRole("radio", { name: /^Decline/ })).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(send());
     await waitFor(() => expect(calls).toEqual([{ url: "/api/proposals/5/resolve", method: "POST", body: { by: "user" } }]));
     await waitFor(() => expect(onAnswered).toHaveBeenCalledOnce());
     unmount();
     calls.length = 0;
     wrap(<ProposalChat proposal={proposal()} />);
-    fireEvent.change(chat().getByLabelText("Your answer or a question"), { target: { value: "  Not needed anymore  " } });
-    fireEvent.click(chat().getByRole("button", { name: "Decline" }));
+    // A second click takes it back, like any option.
+    fireEvent.click(chat().getByRole("radio", { name: /^Decline/ }));
+    fireEvent.click(chat().getByRole("radio", { name: /^Decline/ }));
+    expect(chat().getByRole("radio", { name: /^Decline/ })).toHaveAttribute("aria-checked", "false");
+    expect(send()).toBeDisabled();
+    fireEvent.click(chat().getByRole("radio", { name: /^Decline/ }));
+    fireEvent.change(chat().getByLabelText("Why you decline (optional)"), { target: { value: "  Not needed anymore  " } });
+    fireEvent.click(send());
     await waitFor(() => expect(calls).toEqual([{ url: "/api/proposals/5/resolve", method: "POST", body: { by: "user", summary: "Not needed anymore" } }]));
   });
 
@@ -164,7 +178,7 @@ describe("ProposalChat", () => {
     expect(chat().getAllByRole("radio").every((r) => (r as HTMLButtonElement).disabled)).toBe(true);
     expect(chat().queryByRole("button", { name: "Send" })).toBeNull();
     expect(chat().queryByRole("button", { name: "Mark resolved" })).toBeNull();
-    expect(chat().queryByRole("button", { name: "Decline" })).toBeNull();
+    expect(chat().queryByRole("radio", { name: /^Decline/ })).toBeNull();
     unmount();
     // Before the session exists there is nothing to open yet.
     wrap(<ProposalChat proposal={proposal({ status: "answered", run: run({ session_id: null }) })} />);
