@@ -28,7 +28,8 @@ from charles.core.exceptions import InvalidOperationError
 from charles.core.module.domain.model import BaseAggregateRoot
 from charles.modules.proposals.domain.events import ProposalResolved
 
-OPTIONS_MIN, OPTIONS_MAX = 2, 4
+# One is enough: the console always adds Decline (close it, no session) after them.
+OPTIONS_MIN, OPTIONS_MAX = 1, 4
 LABEL_MAX, DETAIL_MAX = 300, 1000
 MESSAGE_MAX = 4000
 TITLE_MAX, REASON_MAX, URL_MAX = 500, 4000, 1000

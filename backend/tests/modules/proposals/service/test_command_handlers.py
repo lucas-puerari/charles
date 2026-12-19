@@ -51,8 +51,8 @@ def repo(tmp_path, database):
 
 class TestPropose:
     def test_propose_validates_and_updates_the_active_one(self, database):
-        with pytest.raises(DomainValidationError, match="2 to 4"):
-            propose(database, options=["only"])
+        with pytest.raises(DomainValidationError, match="1 to 4"):
+            propose(database, options=["A", "B", "C", "D", "E"])
         with pytest.raises(DomainValidationError, match="between 1 and 2"):
             propose(database, recommended=2)
         with pytest.raises(NotFoundError):

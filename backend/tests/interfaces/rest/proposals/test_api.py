@@ -48,7 +48,7 @@ def test_api_flow(client, database, repo):
     ]
     assert client.post("/api/proposals", json=body(options=["A", "a"])).status_code == 400
     client.post("/api/proposals", json=body(recommended=2))
-    assert client.post("/api/proposals", json=body(options=["one"])).status_code == 422
+    assert client.post("/api/proposals", json=body(options=[])).status_code == 422
     assert [r["id"] for r in client.get("/api/proposals").json()] == [p["id"]]
     (repo / ".git" / "config").write_text('[remote "origin"]\n\turl = https://gitlab.example/g/app.git\n')
     answered = client.post(f"/api/proposals/{p['id']}/answer", json={"option": 2, "text": "ok"}).json()

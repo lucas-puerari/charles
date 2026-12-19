@@ -243,7 +243,8 @@ def _add_proposal_commands(sub: Any) -> None:  # ruff: ignore[any-type]
         "--option",
         action="append",
         required=True,
-        help=f"an option, 2 to 4: 'Label{OPTION_SEPARATOR}what choosing it means' (the detail is optional)",
+        help=f"an option, 1 to 4: 'Label{OPTION_SEPARATOR}what choosing it means' (the detail is optional); "
+        "the console always adds Decline (close it, no session), so do not add a 'not now' or 'ignore' option",
     )
     propose.add_argument("--recommend", type=int, help="the option you recommend, from 1")
     propose.add_argument(

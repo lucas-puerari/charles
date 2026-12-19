@@ -39,8 +39,8 @@ def test_clean_options():
         {"label": "B", "detail": "slower, safer"},
     ]
     bad = [
-        (["only"], None, "2 to 4"),
-        (["A", "B", "C", "D", "E"], None, "2 to 4"),
+        ([], None, "1 to 4"),
+        (["A", "B", "C", "D", "E"], None, "1 to 4"),
         (["A", " "], None, "needs a label"),  # refused, not dropped: dropping shifts the recommended one
         (["Same", "same"], None, "different labels"),
         (["A", "B"], 2, "between 1 and 2"),
