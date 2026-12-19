@@ -12,6 +12,7 @@ from charles.app.runs import run_context
 from charles.core.exceptions import NotFoundError
 from charles.integrations.agent_cli import launcher
 from charles.integrations.git.repos import find_repos
+from charles.modules.agents import views as agent_views
 from charles.modules.inbox import views as inbox_views
 from charles.modules.profile import views as profile_views
 from charles.modules.proposals import views as proposal_views
@@ -58,10 +59,29 @@ def _resumable(session: Session, run: Task) -> str | None:
 
 
 def _origin(session: Session, row: Proposal) -> OriginRun | None:
-    """The run the proposal follows, if it still exists."""
+    """The run the proposal follows, if it still exists.
+
+    A run of an agent answers with the agent's settings as they are now, not as they were when it ran: when the
+    agent moved to another CLI (its own hit a usage limit, say), the answer starts a new session there, since a
+    CLI resumes only its own sessions.
+    """
     run = task_views.find_run(session, row.task_id) if row.task_id is not None else None
     if run is None or run.id is None:
         return None
+    # A deleted agent leaves its runs with no agent (``ON DELETE SET NULL``): one named here exists.
+    agent = agent_views.get_agent(session, run.agent_id) if run.agent_id is not None else None
+    if agent is not None and agent.cli != run.cli:
+        return OriginRun(
+            run_id=run.id,
+            cli=agent.cli,
+            model=agent.model,
+            effort=agent.effort,
+            allowed_tools=tuple(agent.allowed_tools),
+            agent_id=run.agent_id,
+            project_dir=run.project_dir,
+            worktree_path=None,
+            resume_external_id=None,
+        )
     return OriginRun(
         run_id=run.id,
         cli=run.cli,

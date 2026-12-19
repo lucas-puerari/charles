@@ -14,6 +14,7 @@ from charles.modules.tasks.domain.model import Busy
 from charles.modules.tasks.domain.model import RunContext
 from charles.modules.tasks.domain.model import Task
 from charles.modules.tasks.domain.model import inside
+from charles.modules.tasks.domain.model import usage_limit
 
 T0 = datetime(2026, 3, 2, 8, 0, tzinfo=UTC)
 T1 = datetime(2026, 3, 2, 9, 0, tzinfo=UTC)
@@ -136,6 +137,43 @@ class TestStates:
         quoted = self.stored(status="running")
         quoted.finish(exit_code=0, output="The job logged API Error: 503.\nFixed the retry.", at=T1)
         assert quoted.status == "done"
+
+    def test_an_answer_that_is_a_usage_limit_message_fails(self):
+        task = self.stored(status="running")
+        task.finish(exit_code=0, output="You've hit your limit · resets 3pm (Europe/Rome)", at=T1)
+        assert task.status == "failed"
+        assert task.events[0].usage_limit == "You've hit your limit · resets 3pm (Europe/Rome)"
+        # The agent's work, even when it talks about limits: long, a limit line not last, or not in a CLI's words.
+        for output in (
+            "You've hit your limit, said the log.\n" + "x" * 600,
+            "The CLI said: You've hit your limit.\nI waited and retried: done.",
+            "Raised the usage limit from 5 to 10.",
+        ):
+            work = self.stored(status="running")
+            work.finish(exit_code=0, output=output, at=T1)
+            assert (work.status, work.events[0].usage_limit) == ("done", None)
+
+
+CODEX_LIMIT = "Error: Codex error: The usage limit has been reached"
+
+
+@pytest.mark.parametrize(
+    ("text", "line"),
+    [
+        # pi on Codex, framed by its TUI: the line without the frames and extra spaces.
+        (f"working\n───  {CODEX_LIMIT}  ───\n If this looks like a pi bug, use /bug\n~/Projects", CODEX_LIMIT),
+        ("⎿  5-hour limit reached ∙ resets 2am", "⎿ 5-hour limit reached ∙ resets 2am"),
+        (
+            "You exceeded your current quota, please check your plan",
+            "You exceeded your current quota, please check your plan",
+        ),
+        ("Error: Retry failed after 3 attempts: fetch failed", None),
+        ("Context limit reached · /compact or /clear to continue", None),
+        (None, None),
+    ],
+)
+def test_usage_limit_finds_the_cli_line(text, line):
+    assert usage_limit(text) == line
 
 
 class TestBusy:

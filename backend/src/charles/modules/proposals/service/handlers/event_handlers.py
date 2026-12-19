@@ -35,5 +35,5 @@ def hand_back_run_end(event: RunFinished, proposals_uow: ProposalsUnitOfWork) ->
         row = proposals_uow.repository.get_by_id(event.proposal_id)
         if row is None:
             return
-        row.run_ended(event.run_id, event.output, ok=event.ok, at=now())
+        row.run_ended(event.run_id, event.output, ok=event.ok, at=now(), usage_limit=event.usage_limit)
         proposals_uow.commit()

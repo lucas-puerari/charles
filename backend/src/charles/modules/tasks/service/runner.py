@@ -40,6 +40,7 @@ from charles.modules.tasks.domain.model import Launch
 from charles.modules.tasks.domain.model import LaunchError
 from charles.modules.tasks.domain.model import Leftover
 from charles.modules.tasks.domain.model import Task
+from charles.modules.tasks.domain.model import usage_limit
 from charles.modules.tasks.repository import TaskRepository
 
 log = logging.getLogger(__name__)
@@ -60,6 +61,8 @@ NEVER_STARTED = "The CLI did not start its session in {} minutes. Its terminal s
 ERROR_CHECKS = 30
 FAILED = "The agent stopped on an error. Its terminal showed:\n\n{}"
 TIMED_OUT = "The run took longer than its {} minutes, so Charles closed it. Its terminal showed:\n\n{}"
+# A run that stopped because its CLI hit a usage limit: the CLI, then its own line about it (when it resets).
+LIMIT = "{} hit its usage limit, so the run stopped: {}"
 
 
 @dataclass(frozen=True)
@@ -145,6 +148,11 @@ class _Terminal:
             return ""
         return "\n".join([line for line in shown.splitlines() if line.strip()][-count:])
 
+    def _limit_or(self, why: str, shown: str) -> str:
+        """``why`` the run fails, unless ``shown`` says its CLI hit a usage limit: then that, without the screen."""
+        line = usage_limit(shown)
+        return LIMIT.format(self.cli or "The CLI", line) if line else why
+
     def _stuck(self, started: float) -> str | None:
         """Why a run whose session is still unknown cannot start: its CLI waits for the person, or took too long."""
         try:
@@ -153,7 +161,8 @@ class _Terminal:
             return None  # gone: the next check tells why
         why = launcher.blocked(self.cli, shown)
         if why is None and time.monotonic() - started > STARTUP_S:
-            why = NEVER_STARTED.format(round(STARTUP_S / 60), "\n".join(shown.splitlines()[-15:]))
+            tail = "\n".join(shown.splitlines()[-15:])
+            why = self._limit_or(NEVER_STARTED.format(round(STARTUP_S / 60), tail), tail)
         return why
 
     def wait(self) -> tuple[int, str | None]:
@@ -179,6 +188,8 @@ class _Terminal:
                 return (0 if answer else 1), answer or CLOSED
             if pane.dead:
                 answer = self.probe.last_answer(self.run_id, self.pid, self.since)
+                if not answer and (line := usage_limit(self._last_lines())):
+                    answer = LIMIT.format(self.cli or "The CLI", line)
                 tmux.close(self.name)
                 return pane.exit_status or 0, answer
             turn = self.probe.turn(self.run_id, self.pid)
@@ -210,7 +221,8 @@ class _Terminal:
             if turn is not None:
                 error_checks = error_checks + 1 if turn.status == "error" else 0
                 if error_checks >= ERROR_CHECKS:
-                    why = FAILED.format(self._last_lines())
+                    lines = self._last_lines()
+                    why = self._limit_or(FAILED.format(lines), lines)
                     tmux.close(self.name)
                     return 1, why
             time.sleep(self.poll_s)

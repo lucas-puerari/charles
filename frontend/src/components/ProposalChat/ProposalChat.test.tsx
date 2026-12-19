@@ -45,6 +45,26 @@ describe("ProposalChat", () => {
     expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
   });
 
+  it("shows a run stopped by its usage limit apart, and says the answer was not acted on while it is the last word", () => {
+    mockFetch();
+    const limit = { role: "agent" as const, text: "pi hit its usage limit, so the run stopped: resets 3pm", at: "2026-11-17T09:05:00Z", run_id: 9, usage_limit: true };
+    const answered = { role: "user" as const, text: "Option 1: Hard cutover", at: "2026-11-17T09:00:00Z", option: 0 };
+    const { unmount } = wrap(<ProposalChat proposal={proposal({ messages: [answered, limit], run: run({ status: "failed", agent_id: 2 }) })} />);
+    const note = chat().getByRole("note", { name: "Usage limit reached" });
+    expect(note).toHaveTextContent("Usage limit reachedpi hit its usage limit, so the run stopped: resets 3pm");
+    const warning = within(chat().getByRole("group", { name: "Your answer" })).getByRole("status");
+    expect(warning).toHaveTextContent(/Your answer was not acted on/);
+    expect(within(warning).getByRole("link", { name: "Agents" })).toHaveAttribute("href", "/agents?agent=2");
+    unmount();
+    // Answered again since, or a run with no agent: the note stays in the chat, the warning goes or links to all agents.
+    const { unmount: second } = wrap(<ProposalChat proposal={proposal({ messages: [answered, limit, answered] })} />);
+    expect(chat().getByRole("note", { name: "Usage limit reached" })).toBeInTheDocument();
+    expect(chat().queryByRole("status")).toBeNull();
+    second();
+    wrap(<ProposalChat proposal={proposal({ messages: [limit] })} />);
+    expect(chat().getByRole("link", { name: "Agents" })).toHaveAttribute("href", "/agents");
+  });
+
   it("renders the reason as markdown: links open in a new tab, code blocks keep their text", () => {
     mockFetch();
     const reason = "Asked again in the [same thread](https://gl/g/app/-/merge_requests/60#note_2).\n\n```\n- `Da decidere`: old text\n```";

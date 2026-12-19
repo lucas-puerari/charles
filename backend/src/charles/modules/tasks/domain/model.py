@@ -21,6 +21,23 @@ from charles.modules.tasks.domain.events import RunStarted
 RESULT_MAX = 2000
 # How Claude Code reports a request that failed, in place of the rest of its answer.
 API_ERROR = "API Error: "
+# How a CLI says its plan or provider stopped serving it until a reset, in its own words: Claude Code ("You've hit
+# your limit", "5-hour limit reached", "Claude AI usage limit reached"), Codex ("You've hit your usage limit"), pi
+# on Codex ("The usage limit has been reached"), OpenAI ("You exceeded your current quota"). Not "Context limit
+# reached": that session is full, which no reset fixes.
+USAGE_LIMIT_MARKS = (
+    "hit your limit",
+    "hit your usage limit",
+    "usage limit reached",
+    "usage limit has been reached",
+    "5-hour limit reached",
+    "weekly limit reached",
+    "exceeded your current quota",
+)
+# Only a short answer is read as a limit message: a long one is the agent's work, which may well talk about limits.
+USAGE_LIMIT_MAX = 600
+# A TUI's frames and bars (box drawing and block characters), stripped from a line shown as text.
+_FRAME = re.compile(r"[\u2500-\u259f]+")
 TITLE_MAX = 300
 _SHA = re.compile(r"[0-9a-f]{40}")
 
@@ -280,19 +297,34 @@ class Task(BaseAggregateRoot):
         self.updated_at = at
 
     def finish(self, *, exit_code: int, output: str | None, at: datetime, note: str | None = None) -> None:
-        """Its process ended: done on exit code 0, failed otherwise or when its answer ends on an API error.
+        """Its process ended: done on exit code 0, failed otherwise or when its answer is an error.
 
-        A CLI whose request failed (the computer slept, the API was overloaded) still exits 0, with the error as
-        its last line. The tail of the output, then ``note``, is its result; the output goes to the proposal it
-        continued.
+        An error answer ends on an API error, or is the CLI's usage limit message.
+        A CLI whose request failed (the computer slept, the API was overloaded) or that hit its plan's limit still
+        exits 0, with the error as its answer. The tail of the output, then ``note``, is its result; the output goes
+        to the proposal it continued.
         """
-        ok = exit_code == 0 and not _ends_on_api_error(output)
-        result = f"{output}\n\n{note}" if note else output
+        # Its last line, like an API error: a short answer that only mentions a limit earlier is the agent's work.
+        lines = (output or "").strip().splitlines()
+        limit = usage_limit(lines[-1]) if lines and len(output or "") <= USAGE_LIMIT_MAX else None
+        ok = exit_code == 0 and not _ends_on_api_error(output) and limit is None
+        result = "\n\n".join(part for part in (output, note) if part)
         self.exit_code, self.pid = exit_code, None
         self.status = "done" if ok else "failed"
         self.result = (result or "")[-RESULT_MAX:] or None
         self.finished_at = self.updated_at = at
-        self.events.append(RunFinished(run_id=self.id, ok=ok, proposal_id=self.proposal_id, output=output))
+        self.events.append(
+            RunFinished(run_id=self.id, ok=ok, proposal_id=self.proposal_id, output=output, usage_limit=limit)
+        )
+
+
+def usage_limit(text: str | None) -> str | None:
+    """The last line of ``text`` saying the CLI hit a usage limit, frames and extra spaces stripped; else ``None``."""
+    for line in reversed((text or "").splitlines()):
+        clean = " ".join(_FRAME.sub(" ", line).split())
+        if any(mark in clean.casefold() for mark in USAGE_LIMIT_MARKS):
+            return clean
+    return None
 
 
 def _ends_on_api_error(output: str | None) -> bool:

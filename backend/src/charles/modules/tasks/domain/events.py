@@ -33,7 +33,8 @@ class RunFinished(Event):
     """The run ended: done (``ok``) or failed, including a run that could not start.
 
     ``proposal_id``: the proposal it continued; ``output`` goes into its chat unless ``hand_back`` is false (its
-    process still runs, unfollowed: an answer would resume the session beside it).
+    process still runs, unfollowed: an answer would resume the session beside it). ``usage_limit``: the line in
+    which its CLI said it hit a usage limit (it failed on that), else ``None``.
     """
 
     run_id: int | None
@@ -41,3 +42,4 @@ class RunFinished(Event):
     proposal_id: int | None = None
     output: str | None = field(default=None, repr=False)
     hand_back: bool = True
+    usage_limit: str | None = None

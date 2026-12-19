@@ -89,3 +89,18 @@ def test_a_resolved_proposal_stays_resolved():
     row.run_ended(9, "late", ok=True, at=T0)
     assert row.status == "resolved"
     assert row.messages[-1]["run_id"] == 9
+
+
+def test_a_run_stopped_by_its_usage_limit_is_flagged_in_the_chat():
+    row = proposal(status="answered", task_id=9)
+    row.run_ended(
+        9, "pi hit its usage limit, so the run stopped: resets 3pm", ok=False, at=T0, usage_limit="resets 3pm"
+    )
+    assert row.status == "open"
+    assert row.messages[-1] == {
+        "role": "agent",
+        "text": "pi hit its usage limit, so the run stopped: resets 3pm",
+        "at": T0.isoformat(),
+        "run_id": 9,
+        "usage_limit": True,
+    }

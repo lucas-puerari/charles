@@ -16,6 +16,7 @@ from charles.integrations.base import ProviderError
 from charles.integrations.git import worktree
 from charles.integrations.gitlab import actions as gitlab_actions
 from charles.integrations.gitlab.adapter import parse_thread
+from charles.modules.agents.domain.model import Agent
 from charles.modules.inbox.domain.model import AttentionItem
 from charles.modules.profile.domain.commands import SaveProfile
 from charles.modules.proposals import views
@@ -27,6 +28,7 @@ from charles.modules.tasks.domain.model import Task
 from charles.modules.tasks.repository import TaskRepository
 from tests.conftest import add_session
 from tests.conftest import allow_workspace
+from tests.modules.agents.test_repository import make_prompt
 from tests.utils.proposals import APPROVE
 from tests.utils.proposals import OPTIONS
 from tests.utils.proposals import SHA
@@ -175,6 +177,55 @@ class TestAnswer:
             assert _resumable(db, db.get(Task, tid)) is None
             db.get(Task, tid).session_id = None
             assert _resumable(db, db.get(Task, tid)) is None
+
+    def test_an_agent_moved_to_another_cli_answers_there_in_a_new_session(self, database, repo):
+        pid, tid, _workdir = proposed_by_run(database, repo, cli_name="pi")
+        now, prompt_id = clock.now(), make_prompt(database)
+        with database.session() as db:
+            agent = Agent(
+                name="Author",
+                cli="claude",
+                prompt_id=prompt_id,
+                model="opus",
+                effort="high",
+                allowed_tools=["Bash(gh:*)"],
+                created_at=now,
+                updated_at=now,
+            )
+            db.add(agent)
+            db.flush()
+            db.get(Task, tid).agent_id = agent.id
+        run_id = answer(database, pid, text="go with 1")
+        with database.session() as db:
+            run = db.get(Task, run_id)
+            assert (run.cli, run.model, run.effort, run.agent_id) == ("claude", "opus", "high", agent.id)
+            assert (run.resume_external_id, run.worktree_path, run.project_dir) == (None, None, str(repo))
+            assert run.allowed_tools == ["Bash(gh:*)"]
+            assert "Options:" in run.prompt  # a new session: the prompt carries the context
+
+    def test_an_agent_on_the_same_cli_resumes_the_session(self, database, repo):
+        pid, tid, workdir = proposed_by_run(database, repo)
+        now, prompt_id = clock.now(), make_prompt(database)
+        with database.session() as db:
+            agent = Agent(name="Same", cli="claude", prompt_id=prompt_id, created_at=now, updated_at=now)
+            db.add(agent)
+            db.flush()
+            db.get(Task, tid).agent_id = agent.id
+        run_id = answer(database, pid, text="go with 1")
+        with database.session() as db:
+            assert (db.get(Task, run_id).resume_external_id, db.get(Task, run_id).worktree_path) == (
+                "sess-1",
+                str(workdir),
+            )
+
+    def test_a_usage_limit_goes_back_to_the_chat_flagged(self, database, repo):
+        pid, _tid, _workdir = proposed_by_run(database, repo)
+        run_id = answer(database, pid, text="go with 1")
+        line = "You've hit your limit · resets 3pm"
+        bootstrap(database).handle(RunFinished(run_id=run_id, ok=False, proposal_id=pid, output=line, usage_limit=line))
+        row = get(database, pid)
+        assert row.status == "open"
+        assert (row.messages[-1]["text"], row.messages[-1]["usage_limit"]) == (line, True)
 
     def test_without_a_run_uses_the_workspace_clone(self, database, tmp_path):
         allow_workspace(database, tmp_path)

@@ -438,6 +438,8 @@ export interface ProposalMessage {
   at: string;
   option?: number | null;
   run_id?: number;
+  /** The run stopped because its CLI hit a usage limit: nothing acted on the answer before it. */
+  usage_limit?: boolean;
 }
 
 /** An option of a proposal: a short label, and what choosing it means. */

@@ -376,10 +376,19 @@ class Proposal(BaseAggregateRoot):
         """The run acting on the answer is queued: it is the one the proposal follows now."""
         self.task_id, self.status, self.updated_at = run_id, ANSWERED, at
 
-    def run_ended(self, run_id: int | None, output: str | None, *, ok: bool, at: datetime) -> None:
-        """The run's final message goes into the chat; back to the user unless resolved meanwhile."""
+    def run_ended(
+        self, run_id: int | None, output: str | None, *, ok: bool, at: datetime, usage_limit: str | None = None
+    ) -> None:
+        """The run's final message goes into the chat; back to the user unless resolved meanwhile.
+
+        ``usage_limit``: its CLI hit a usage limit, so nothing acted on the answer; the message says so
+        (``usage_limit: true``), for the console to show it apart.
+        """
         text = (output or "").strip() or "(no message)"
-        self.say("agent", text if ok else f"The session failed:\n{text}", at, run_id=run_id)
+        if usage_limit:
+            self.say("agent", text, at, run_id=run_id, usage_limit=True)
+        else:
+            self.say("agent", text if ok else f"The session failed:\n{text}", at, run_id=run_id)
         if self.status == ANSWERED:
             self.status = OPEN
         self.updated_at = at

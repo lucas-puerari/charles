@@ -2,6 +2,8 @@
 
 import BlockOutlined from "@mui/icons-material/BlockOutlined";
 import OpenInNewOutlined from "@mui/icons-material/OpenInNewOutlined";
+import Alert from "@mui/material/Alert";
+import AlertTitle from "@mui/material/AlertTitle";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
@@ -25,6 +27,8 @@ import { MessageComposer } from "@/ui-kit";
  * picked closes it with none of the options: no session starts, the words written (if any) go into its chat as why. ``header`` (title and link)
  * is left out where the surrounding panel already shows them; there the answer box sticks to the panel's bottom.
  * ``onAnswered`` runs once the answer is sent or the decision declined (a panel that holds only it closes).
+ * A session stopped by its CLI's usage limit stands out in the chat; while it is the last word, a warning above the
+ * answer box says the answer was not acted on and what to do.
  */
 export function ProposalChat({
   proposal,
@@ -69,6 +73,7 @@ export function ProposalChat({
     },
   });
   const working = proposal.status === "answered";
+  const limited = !working && proposal.messages.at(-1)?.usage_limit === true;
   // In a panel, a long chat would push the options out of sight: open on them, the chat above.
   const optionsRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -98,9 +103,16 @@ export function ProposalChat({
             threads, quoted prompt text in code blocks. */}
         <Stack spacing={1} role="log" aria-label="Chat with the agent">
           <ChatBubble role="agent" text={proposal.reason} at={proposal.created_at} />
-          {proposal.messages.map((m, index) => (
-            <ChatBubble key={index} role={m.role} text={m.text} at={m.at} />
-          ))}
+          {proposal.messages.map((m, index) =>
+            m.usage_limit ? (
+              <Alert key={index} severity="warning" role="note" aria-label="Usage limit reached" sx={{ fontSize: 14, overflowWrap: "anywhere" }}>
+                <AlertTitle sx={{ fontSize: 14 }}>Usage limit reached</AlertTitle>
+                {m.text}
+              </Alert>
+            ) : (
+              <ChatBubble key={index} role={m.role} text={m.text} at={m.at} />
+            ),
+          )}
         </Stack>
 
         {/* The options come last, next to the answer box: they are what you answer with, as of the last reply. */}
@@ -173,14 +185,25 @@ export function ProposalChat({
             )}
           </Stack>
         ) : (
-          <MessageComposer
-            label={declining ? "Why you decline (optional)" : option !== null ? `Option ${option}, and anything to add` : "Your answer or a question"}
-            value={text}
-            onChange={setText}
-            onSend={() => (declining ? decline.mutate() : send.mutate())}
-            canSend={choice !== null || text.trim() !== ""}
-            sending={send.isPending || decline.isPending}
-          />
+          <Stack spacing={1}>
+            {limited && (
+              <Alert severity="warning" role="status">
+                Your answer was not acted on: the agent&apos;s CLI hit its usage limit. Send it again once the limit resets, or move the agent to another CLI in{" "}
+                <Link component={NextLink} href={proposal.run?.agent_id ? `/agents?agent=${proposal.run.agent_id}` : "/agents"}>
+                  Agents
+                </Link>
+                : the answer then starts a new session there.
+              </Alert>
+            )}
+            <MessageComposer
+              label={declining ? "Why you decline (optional)" : option !== null ? `Option ${option}, and anything to add` : "Your answer or a question"}
+              value={text}
+              onChange={setText}
+              onSend={() => (declining ? decline.mutate() : send.mutate())}
+              canSend={choice !== null || text.trim() !== ""}
+              sending={send.isPending || decline.isPending}
+            />
+          </Stack>
         )}
       </Box>
     </Paper>

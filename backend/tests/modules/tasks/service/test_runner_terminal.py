@@ -454,3 +454,46 @@ def test_polls_wait_between_checks(database, repo, terminal, monkeypatch):
     wait_done(database, tid)
     assert sleeps
     assert set(sleeps) == {0.001}
+
+
+CODEX_LIMIT = "Error: Codex error: The usage limit has been reached"
+
+
+def test_a_session_stuck_on_its_usage_limit_says_so_without_the_screen(database, repo, terminal, monkeypatch):
+    monkeypatch.setattr(runner_module, "ERROR_CHECKS", 1)
+    terminal.shown = f"working\n────────\n {CODEX_LIMIT}\n If this looks like a pi bug, use /bug\n────────\n"
+    tid = add(database, repo, cli="pi")
+    runner(database, Probe([Turn("error", 1)])).step()
+    done = wait_done(database, tid)
+    assert done.status == "failed"
+    assert done.result.startswith(f"pi hit its usage limit, so the run stopped: {CODEX_LIMIT}\n")
+    assert "working" not in done.result
+
+
+def test_a_session_that_never_starts_on_its_usage_limit_says_so(database, repo, terminal, monkeypatch):
+    monkeypatch.setattr(runner_module, "STARTUP_S", 0.0)
+    terminal.shown = f"booting\n{CODEX_LIMIT}"
+    tid = add(database, repo, cli="pi")
+    runner(database, Probe([None])).step()
+    assert wait_done(database, tid).result.startswith(f"pi hit its usage limit, so the run stopped: {CODEX_LIMIT}")
+
+
+@pytest.mark.parametrize(
+    ("shown", "result"),
+    [
+        (
+            "You've hit your usage limit. Try again at 3:05 PM.",
+            "claude hit its usage limit, so the run stopped: You've",
+        ),
+        ("Segmentation fault", "Worktree removed."),
+    ],
+)
+def test_a_cli_that_exits_with_no_answer(database, repo, terminal, shown, result):
+    terminal.shown = shown
+    tid = add(database, repo)
+    probe = Probe([Turn("running", 1)], answer=None)
+    probe.on_end = lambda: terminal.exit(f"charles-run-{tid}", 1)
+    runner(database, probe).step()
+    done = wait_done(database, tid)
+    assert (done.status, done.exit_code) == ("failed", 1)
+    assert done.result.startswith(result)
