@@ -1,8 +1,10 @@
-"""Dependency updates on their own: rebase one behind its target, merge one whose pipeline passed.
+"""Dependency updates on their own: close a major one, rebase one behind its target, merge one whose pipeline passed.
 
-What ``advance`` does is decided on the merge request as GitLab has it now, never on a synced copy. On conflicts it
-only asks Renovate to recreate its branch (the rebase checkbox of its description); it never acts on a failed or
-running pipeline, a draft, or a rebase in progress: those wait, in the inbox, for you.
+What ``advance`` does is decided on the merge request as GitLab has it now, never on a synced copy. A major update
+is closed with a note (Renovate then does not propose that major again). On conflicts it only asks Renovate to
+recreate its branch (the rebase checkbox of its description). A pipeline failed on the head is reported
+(``Step.FAILING``): an agent run decides what to do about it (``app.bots``). A running pipeline, a draft or a rebase
+in progress wait.
 """
 
 from enum import StrEnum
@@ -17,15 +19,20 @@ _MERGEABLE = {"mergeable", "not_approved"}
 
 
 class Step(StrEnum):
-    """What ``advance`` did."""
+    """What the autopilot did: ``advance``'s steps, and ``FIX_QUEUED`` (``app.bots``, after ``FAILING``)."""
 
     REBASED = "rebased"
     MERGED = "merged"
     RECREATE_ASKED = "asked Renovate to recreate"
+    CLOSED_MAJOR = "closed a major update"
+    FAILING = "pipeline failed on its head"
+    FIX_QUEUED = "queued a run to fix or drop it"
 
 
 def advance(host: str, ref: str, *, may_merge: bool) -> Step | None:
-    """Rebase or merge the dependency update ``ref`` (``group/project!iid``) when it is safe; what it did, if any.
+    """Close, rebase or merge the dependency update ``ref`` (``group/project!iid``) when it is safe; what it did.
+
+    ``Step.FAILING`` does nothing: the pipeline failed on the head, up to date with its target and without conflicts.
 
     ``may_merge``: ``False`` once the project had a merge this round (fast-forward projects: the other updates
     need a rebase first). The merge names the head it checked, so GitLab refuses it if the branch moved; it
@@ -36,6 +43,8 @@ def advance(host: str, ref: str, *, may_merge: bool) -> Step | None:
     pipeline = mr.get("head_pipeline") or {}
     if mr.get("state") != "opened" or mr.get("draft") or mr.get("rebase_in_progress"):
         return None
+    if (major := renovate.major_update(mr.get("description"))) is not None:
+        return _close_major(glab, base, major)
     if mr.get("has_conflicts"):
         return _ask_renovate(glab, base, str(mr.get("description") or ""))
     if pipeline.get("status") in _WAITING:
@@ -47,6 +56,8 @@ def advance(host: str, ref: str, *, may_merge: bool) -> Step | None:
         runner.run([*glab, "-X", "PUT", f"{base}/rebase"])
         return Step.REBASED
     sha = mr.get("sha")
+    if pipeline.get("status") == "failed" and pipeline.get("sha") == sha:
+        return Step.FAILING
     green = pipeline.get("status") == "success" and pipeline.get("sha") == sha
     if not (may_merge and green and status in _MERGEABLE):
         return None
@@ -65,3 +76,17 @@ def _ask_renovate(glab: list[str], base: str, description: str) -> Step | None:
         return None
     runner.run([*glab, "-X", "PUT", base, "-f", f"description={renovate.tick(description)}"])
     return Step.RECREATE_ASKED
+
+
+def _close_major(glab: list[str], base: str, major: str) -> Step:
+    """Close the merge request, then say why: a major update is not taken.
+
+    Closed first: a note that fails is lost, but the next round never closes, nor writes, twice.
+    """
+    note = (
+        f"Closed by Charles: `{major}` is a major update, and major updates are not taken automatically. "
+        "Renovate will not propose this major again; reopen this merge request to take it."
+    )
+    runner.run([*glab, "-X", "PUT", base, "-f", "state_event=close"])
+    runner.run([*glab, "-X", "POST", f"{base}/notes", "-f", f"body={note}"])
+    return Step.CLOSED_MAJOR

@@ -59,10 +59,10 @@ function BotAuthors({ provider, onSave }: { provider: ProviderOut; onSave: (conf
   );
 }
 
-/** Providers whose dependency updates Charles can rebase and merge on its own (``app/bots.py``: GitLab). */
+/** Providers whose dependency updates Charles can handle on its own (``app/bots.py``: GitLab). */
 const AUTOPILOT = new Set(["gitlab"]);
 
-/** Let Charles rebase dependency updates and merge them once their pipeline passes, as you. */
+/** Let Charles close major updates, rebase, fix or drop failing ones, and merge them once green, as you. */
 function AutoMergeBots({ provider, onSave }: { provider: ProviderOut; onSave: (config: Record<string, unknown>) => void }) {
   return (
     <Stack spacing={0.25}>
@@ -73,11 +73,11 @@ function AutoMergeBots({ provider, onSave }: { provider: ProviderOut; onSave: (c
             onChange={(e) => onSave({ auto_merge_bots: e.target.checked })}
           />
         }
-        label="Rebase and merge dependency updates on their own"
+        label="Handle dependency updates on their own"
       />
       <Typography variant="caption" component="div" sx={{ color: "text.secondary" }}>
-        As you, after each sync: rebase when behind, merge once the pipeline passes.{" "}
-        <Tooltip title="Only updates by an access-token bot or exactly one of the bots above. With conflicts it asks Renovate to recreate the branch; a failed pipeline waits for you.">
+        As you, after each sync: close majors, rebase when behind, fix or drop a failing one, merge once green.{" "}
+        <Tooltip title="Only updates by an access-token bot or exactly one of the bots above. With conflicts it asks Renovate to recreate the branch. A failed pipeline starts an agent run (needs a clone in the workspace): it retries an infrastructure failure, closes an update with breaking changes, or fixes it on the branch.">
           <InfoOutlined tabIndex={0} aria-label="Which updates, and what happens on conflicts" sx={{ fontSize: 14, verticalAlign: "text-bottom", cursor: "help" }} />
         </Tooltip>
       </Typography>
@@ -105,7 +105,7 @@ export function workspaceSummary(p: ProviderOut): string {
     const raw = p.config.bot_authors;
     const bots = Array.isArray(raw) ? raw.join(", ") : typeof raw === "string" ? raw : "";
     parts.push(`bots: ${bots || "Renovate, Dependabot"}`);
-    if (p.config.auto_merge_bots === true) parts.push("updates merge on their own");
+    if (p.config.auto_merge_bots === true) parts.push("updates handled on their own");
   }
   return parts.filter(Boolean).join(" · ");
 }

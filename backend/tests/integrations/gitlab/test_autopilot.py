@@ -5,6 +5,7 @@ import pytest
 from charles.integrations import runner as cli
 from charles.integrations.gitlab import autopilot
 from charles.integrations.gitlab import client as gitlab
+from charles.integrations.gitlab import renovate
 from charles.integrations.gitlab.autopilot import Step
 
 BASE = "projects/g%2Fapp/merge_requests/7"
@@ -77,7 +78,7 @@ def test_rebases_an_update_gitlab_still_calls_mergeable_when_behind(gitlab_mr):
         {"has_conflicts": True, "description": "Update x.\n - [x] <!-- rebase-check -->If you want to rebase"},
         {"rebase_in_progress": True},
         {"head_pipeline": {"status": "running", "sha": "abc"}},
-        {"head_pipeline": {"status": "failed", "sha": "abc"}},
+        {"head_pipeline": {"status": "failed", "sha": "old"}},  # failed, but not on the head
         {"head_pipeline": {"status": "success", "sha": "old"}},  # green, but not on the head
         {"head_pipeline": None},
         {"detailed_merge_status": "ci_must_pass"},
@@ -89,6 +90,30 @@ def test_leaves_alone_what_is_not_safe(gitlab_mr, change):
     gitlab_mr["mr"] |= change
     assert autopilot.advance("gl", "g/app!7", may_merge=True) is None
     assert gitlab_mr["writes"] == []
+
+
+def test_reports_a_pipeline_failed_on_its_head_and_does_nothing(gitlab_mr):
+    gitlab_mr["mr"] |= {"head_pipeline": {"status": "failed", "sha": "abc"}, "detailed_merge_status": "ci_must_pass"}
+    assert autopilot.advance("gl", "g/app!7", may_merge=True) is Step.FAILING
+    assert gitlab_mr["writes"] == []
+
+
+def test_rebases_a_failed_update_behind_its_target_first(gitlab_mr):
+    gitlab_mr["mr"] |= {"head_pipeline": {"status": "failed", "sha": "abc"}, "diverged_commits_count": 2}
+    assert autopilot.advance("gl", "g/app!7", may_merge=True) is Step.REBASED
+
+
+MAJOR = "| Package | Change |\n|---|---|\n| lib | `==1.4.2` → `==2.0.0` |\n\n - [ ] <!-- rebase-check -->retry"
+
+
+@pytest.mark.parametrize("pipeline", ["success", "failed", "running"])
+def test_closes_a_major_update_with_a_note(gitlab_mr, pipeline):
+    gitlab_mr["mr"] |= {"description": MAJOR, "head_pipeline": {"status": pipeline, "sha": "abc"}}
+    assert autopilot.advance("gl", "g/app!7", may_merge=True) is Step.CLOSED_MAJOR
+    close, note = gitlab_mr["writes"]
+    assert note[:3] == ["-X", "POST", f"{BASE}/notes"]
+    assert "`lib ==1.4.2 → ==2.0.0` is a major update" in note[4]
+    assert close == ["-X", "PUT", BASE, "-f", "state_event=close"]
 
 
 def test_asks_renovate_to_recreate_a_conflicting_branch_once(gitlab_mr):
@@ -111,3 +136,46 @@ def test_only_trusted_bots():
     assert gitlab.is_trusted_bot("Renovate", bots)
     assert not gitlab.is_trusted_bot("renovate-fan", bots)  # contains a bot's name: anyone could
     assert not gitlab.is_trusted_bot("ann", bots)
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "major"),
+    [
+        ("==0.17.2", "==0.18.0", False),  # 0.x: a minor, whatever semver says of it
+        ("v2.9.1", "v3.0.0", True),
+        (">=0.24,<0.25", ">=1.0,<2", True),
+        (">=1.0,<2", ">=2,<3", True),
+        ("^9", "^10.0.0", True),
+        ("1.9", "10.0", True),
+        ("18.4-alpine", "18.6-alpine", False),
+        ("3.12", "3.13", False),
+        ("abc1234", "def5678", False),  # a digest has no major
+        ("sha256:0123abcd", "sha256:9876fedc", False),
+        ("^1.2.3", "^1.3.0", False),
+    ],
+)
+def test_a_major_is_the_first_number_going_up(old, new, major):
+    description = f"| Package | Change |\n|---|---|\n| x | `{old}` → `{new}` |"
+    assert (renovate.major_update(description) is not None) is major
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        "| [vitest](https://vitest.dev) | [`5.0.5` → `6.0.0`](https://renovatebot.com/diffs/npm/vitest/5.0.5/6.0.0) |",
+        "| kube-prometheus-stack | major | `87.1.0` -> `88.0.0` |",
+        "| [img](https://x) ([source](https://y)) | image | major | `v1` → `v1.2` |",  # the Update column says so
+    ],
+)
+def test_reads_every_table_renovate_writes(row):
+    assert renovate.major_update(f"| Package | Update | Change |\n|---|---|---|\n{row}") is not None
+
+
+def test_names_the_package_without_its_links():
+    row = "| [cryptography](https://c) ([changelog](https://l)) | `==50.0.2` → `==51.0.1` |"
+    assert renovate.major_update(row) == "cryptography ==50.0.2 → ==51.0.1"
+
+
+def test_no_table_no_major():
+    assert renovate.major_update(None) is None
+    assert renovate.major_update("Bump things") is None

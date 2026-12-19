@@ -36,6 +36,12 @@ def latest_runs_for_items(session: Session, item_ids: list[int]) -> dict[int, Ta
     return {run.source_item_id: run for run in runs if run.source_item_id is not None}
 
 
+def runs_for_item(session: Session, item_id: int) -> list[Task]:
+    """Every run started from the inbox item, oldest first."""
+    query = select(Task).where(task_table.c.source_item_id == item_id).order_by(task_table.c.id)
+    return list(session.scalars(query))
+
+
 def get_run(session: Session, run_id: int) -> Task:
     """A run by id.
 

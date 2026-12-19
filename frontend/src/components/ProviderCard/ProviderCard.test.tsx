@@ -233,13 +233,13 @@ describe("ProviderCard", () => {
     const st = provider().cli_status;
     const gitlab = provider({ kind: "gitlab", name: "GitLab", cli: "glab", cli_status: { ...st, hosts: ["gl.example"] } });
     const { unmount } = renderCard(gitlab);
-    const autopilot = screen.getByRole("switch", { name: "Rebase and merge dependency updates on their own" });
+    const autopilot = screen.getByRole("switch", { name: "Handle dependency updates on their own" });
     expect(autopilot).not.toBeChecked();
     fireEvent.click(autopilot);
     await waitFor(() => expect(calls.map((c) => c.body)).toEqual([{ config: { auto_merge_bots: true } }]));
     unmount();
     renderCard({ ...gitlab, config: { auto_merge_bots: true } });
-    expect(screen.getByRole("switch", { name: "Rebase and merge dependency updates on their own" })).toBeChecked();
+    expect(screen.getByRole("switch", { name: "Handle dependency updates on their own" })).toBeChecked();
   });
 
   it("offers no autopilot where Charles cannot run it", () => {
@@ -428,7 +428,7 @@ describe("workspaceSummary", () => {
     expect(workspaceSummary(provider({ config: { host: "gitlab.example.com" } }))).toBe("gitlab.example.com · bots: Renovate, Dependabot");
     expect(
       workspaceSummary(provider({ config: { host: "gitlab.example.com", bot_authors: ["renovate"], auto_merge_bots: true } })),
-    ).toBe("gitlab.example.com · bots: renovate · updates merge on their own");
+    ).toBe("gitlab.example.com · bots: renovate · updates handled on their own");
     expect(workspaceSummary(provider({ config: { host: "h", bot_authors: "bot-a, bot-b" } }))).toBe("h · bots: bot-a, bot-b");
     const tasks = { kind: "notion_tasks", category: "tasks", name: "Notion" };
     expect(workspaceSummary(provider({ ...tasks, config: { source_title: "Tasks", statuses: ["Todo", "Doing"] } }))).toBe(

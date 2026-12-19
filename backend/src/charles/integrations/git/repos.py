@@ -121,3 +121,9 @@ def find_repos(folders: list[str]) -> list[Repo]:
     for folder in folders:
         walk(Path(folder), 0)
     return sorted(repos.values(), key=lambda r: (r.worktree, r.path))
+
+
+def main_clone(repos: list[Repo], project: str) -> str | None:
+    """The main checkout (not a worktree) whose remote is ``project`` (``group/project``, case ignored)."""
+    wanted = project.lower()
+    return next((r.path for r in repos if not r.worktree and (r.remote or "").lower() == wanted), None)

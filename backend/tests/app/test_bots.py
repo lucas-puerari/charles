@@ -1,6 +1,7 @@
 """Dependency updates on autopilot over SQLite, with GitLab faked: who it acts for, how often, when it is off."""
 
 from datetime import timedelta
+from string import Template
 
 import pytest
 
@@ -13,7 +14,10 @@ from charles.integrations.gitlab.autopilot import Step
 from charles.modules.inbox.domain.model import AttentionItem
 from charles.modules.providers import views
 from charles.modules.providers.domain.commands import RegisterCatalogProviders
+from charles.modules.tasks import views as task_views
 from tests.conftest import fake_detector
+from tests.utils.settings import allow_folders
+from tests.utils.settings import turn_off_cli
 
 
 def gitlab(database, *, config):
@@ -27,7 +31,8 @@ def gitlab(database, *, config):
         return row.id
 
 
-def update(database, provider_id, ref, author, *, kind="review_requested", bot=True, state="open"):
+def update(database, provider_id, ref, author, *, kind="review_requested", bot=True, state="open", sha="abc"):
+    """An update waiting in the inbox; its item id."""
     now = clock.now()
     with database.session() as db:
         db.add(
@@ -38,11 +43,14 @@ def update(database, provider_id, ref, author, *, kind="review_requested", bot=T
                 fingerprint=f"{provider_id}:{kind}:{ref}",
                 title=ref,
                 state=state,
-                payload={"ref": ref, "author": author, "bot": bot},
+                url=f"https://gl.example/{ref.replace('!', '/-/merge_requests/')}",
+                payload={"ref": ref, "author": author, "bot": bot, "head_sha": sha},
                 first_seen_at=now,
                 updated_at=now,
             )
         )
+        db.flush()
+        return db.query(AttentionItem).filter_by(fingerprint=f"{provider_id}:{kind}:{ref}").one().id
 
 
 @pytest.fixture
@@ -124,3 +132,71 @@ def test_the_switch_is_a_gitlab_setting(client):
     on = client.patch("/api/providers/gitlab", json={"config": {"auto_merge_bots": True}})
     assert (on.status_code, on.json()["config"]["auto_merge_bots"]) == (200, True)
     assert client.patch("/api/providers/github", json={"config": {"auto_merge_bots": True}}).status_code == 409
+
+
+@pytest.fixture
+def fixes(monkeypatch, steps, database, tmp_path):
+    """Every update fails on its head; ``g/*`` projects have a clone; the prompt without its shared blocks."""
+    plan, _ = steps
+    allow_folders(database, [tmp_path])
+    for ref in ("g/app!1", "g/app!2", "g/web!3", "h/none!4"):
+        plan[ref] = Step.FAILING
+    monkeypatch.setattr(
+        bots, "main_clone", lambda _repos, project: f"{tmp_path}/{project}" if project[0] == "g" else None
+    )
+    monkeypatch.setattr(bots, "FIX_PROMPT", Template("Fix $url ($title) at $sha"))
+    return plan
+
+
+def fix_runs(database, item_id):
+    with database.session() as db:
+        return [
+            (r.title, r.status, r.project_dir, r.prompt, r.prompt_id) for r in task_views.runs_for_item(db, item_id)
+        ]
+
+
+def test_a_failed_update_queues_one_run_per_head_one_per_project(database, fixes, tmp_path):
+    provider_id = gitlab(database, config={"auto_merge_bots": True})
+    first = update(database, provider_id, "g/app!1", "group_12_bot_abc", sha="a" * 40)
+    second = update(database, provider_id, "g/app!2", "group_12_bot_abc")
+    web = update(database, provider_id, "g/web!3", "renovate")
+    unknown = update(database, provider_id, "h/none!4", "renovate")
+    assert bots.run_bot_autopilot(database) == [("g/app!1", Step.FIX_QUEUED), ("g/web!3", Step.FIX_QUEUED)]
+    url = "https://gl.example/g/app/-/merge_requests/1"
+    assert fix_runs(database, first) == [
+        (
+            f"Fix or drop dependency update: g/app!1 @ {'a' * 12}",
+            "queued",
+            f"{tmp_path}/g/app",
+            f"Fix {url} (g/app!1) at {'a' * 40}",
+            None,
+        )
+    ]
+    # g/app!2 waits for the run on its project; h/none has no clone in the workspace.
+    assert fix_runs(database, second) == fix_runs(database, unknown) == []
+    assert len(fix_runs(database, web)) == 1
+    assert bots.run_bot_autopilot(database) == []  # still at work: nothing more
+
+
+def test_a_new_head_gets_a_new_run_up_to_a_limit(database, fixes):
+    provider_id = gitlab(database, config={"auto_merge_bots": True})
+    item = update(database, provider_id, "g/web!3", "renovate", sha="s0")
+    for n in range(bots.MAX_FIX_RUNS + 1):
+        with database.session() as db:
+            for run in task_views.runs_for_item(db, item):
+                run.status = "done"
+            db.get(AttentionItem, item).payload = {**db.get(AttentionItem, item).payload, "head_sha": f"s{n}"}
+        queued = n < bots.MAX_FIX_RUNS
+        assert bots.run_bot_autopilot(database) == ([("g/web!3", Step.FIX_QUEUED)] if queued else [])
+        assert bots.run_bot_autopilot(database) == []  # same head: once
+    assert len(fix_runs(database, item)) == bots.MAX_FIX_RUNS
+
+
+def test_a_run_that_cannot_be_queued_is_skipped(database, fixes, monkeypatch):
+    provider_id = gitlab(database, config={"auto_merge_bots": True})
+    item = update(database, provider_id, "g/web!3", "renovate")
+    allow_folders(database, [])  # no workspace: the run is refused when queued
+    assert bots.run_bot_autopilot(database) == []
+    turn_off_cli(database, bots.FIX_CLI)
+    assert bots.run_bot_autopilot(database) == []
+    assert fix_runs(database, item) == []

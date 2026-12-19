@@ -12,6 +12,7 @@ from charles.app.runs import run_context
 from charles.core.exceptions import NotFoundError
 from charles.integrations.agent_cli import launcher
 from charles.integrations.git.repos import find_repos
+from charles.integrations.git.repos import main_clone
 from charles.modules.agents import views as agent_views
 from charles.modules.inbox import views as inbox_views
 from charles.modules.profile import views as profile_views
@@ -99,9 +100,7 @@ def _clone(session: Session, row: Proposal, origin: OriginRun | None) -> str | N
     """The workspace clone (not a worktree) of the thread's project, when the answer has no other folder."""
     if origin is not None or row.kind == RUN or (row.project_dir and Path(row.project_dir).is_dir()):
         return None
-    repos = find_repos(workspace_views.get_folders(session))
-    found = next((r for r in repos if not r.worktree and (r.remote or "").lower() == row.project.lower()), None)
-    return found.path if found is not None else None
+    return main_clone(find_repos(workspace_views.get_folders(session)), row.project)
 
 
 def answer_context(session: Session, proposal_id: int) -> AnswerContext:
