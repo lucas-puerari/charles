@@ -463,10 +463,12 @@ export interface RowProps extends RowHandlers {
   also?: ItemOut[];
   /** Proposals of this merge request waiting for your answer: the row's action opens them. */
   decisions?: number;
+  /** Proposals of this merge request an agent is acting on (you answered): the row says so until they come back. */
+  working?: number;
 }
 
 /** One inbox row: the title with who and when below it, the tab's columns, the next step and the menu. */
-export function InboxRow({ item, tab, active, checked, onOpen, onCheck, onUnsnooze, linked = [], also = [], decisions = 0, ...handlers }: RowProps) {
+export function InboxRow({ item, tab, active, checked, onOpen, onCheck, onUnsnooze, linked = [], also = [], decisions = 0, working = 0, ...handlers }: RowProps) {
   const ref = shortRef(item);
   const { draft, title } = item.tab === "code" ? draftOf(item) : { draft: false, title: displayTitle(item) };
   const snoozed = item.state === "snoozed";
@@ -545,6 +547,13 @@ export function InboxRow({ item, tab, active, checked, onOpen, onCheck, onUnsnoo
             {/* An agent left a choice to you: the panel shows the options and the chat. */}
             <Button size="small" variant="contained" color="warning" onClick={() => onOpen(item)} sx={{ whiteSpace: "nowrap", textTransform: "none" }}>
               {decisions > 1 ? `Decide (${decisions})` : "Decide"}
+            </Button>
+          </span>
+        ) : working > 0 ? (
+          <span onClick={stop}>
+            {/* You answered: an agent acts on it. The panel shows the chat and its session. */}
+            <Button size="small" variant="outlined" color="info" onClick={() => onOpen(item)} sx={{ whiteSpace: "nowrap", textTransform: "none" }}>
+              In progress
             </Button>
           </span>
         ) : (

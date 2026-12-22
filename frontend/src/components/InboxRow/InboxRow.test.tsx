@@ -379,6 +379,14 @@ describe("InboxRow", () => {
     expect(onStartSession).not.toHaveBeenCalled();
   });
 
+  it("says an agent is acting on your answer, opening the item", () => {
+    mockFetch();
+    const { onOpen } = renderRow({ working: 1 });
+    fireEvent.click(screen.getByRole("button", { name: "In progress" }));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: /Decide/ })).toBeNull();
+  });
+
   it("says just Decide for one choice", () => {
     mockFetch();
     renderRow({ decisions: 1 });

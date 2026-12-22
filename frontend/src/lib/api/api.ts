@@ -440,6 +440,8 @@ export interface ProposalMessage {
   run_id?: number;
   /** The run stopped because its CLI hit a usage limit: nothing acted on the answer before it. */
   usage_limit?: boolean;
+  /** The message that closed it: who closed it and why ("Declined." when the user wrote nothing). */
+  closed?: boolean;
 }
 
 /** An option of a proposal: a short label, and what choosing it means. */
@@ -475,6 +477,8 @@ export interface ProposalOut {
   run: RunOut | null;
   created_at: string;
   updated_at: string;
+  /** When it was closed (null while active). */
+  resolved_at?: string | null;
 }
 
 /** How agents refer to you, and the language of the replies they leave in Charles. */
@@ -742,6 +746,8 @@ export const api = {
   draftReply: (id: number, body: { current?: string; feedback?: string } = {}) =>
     requestJson<ItemOut>("POST", `/api/inbox/${id}/draft`, body),
   proposals: () => getJson<ProposalOut[]>("/api/proposals"),
+  /** Decisions already taken on the item ``ref``, newest first. */
+  closedProposals: (ref: string) => getJson<ProposalOut[]>(`/api/proposals?closed=true&ref=${encodeURIComponent(ref)}`),
   answerProposal: (id: number, body: { option?: number; text?: string }) =>
     requestJson<ProposalOut>("POST", `/api/proposals/${id}/answer`, body),
   /** Close a proposal as the user: no session starts; ``summary`` (why) goes into its chat. */

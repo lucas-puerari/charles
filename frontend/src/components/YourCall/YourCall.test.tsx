@@ -128,13 +128,18 @@ describe("YourCall", () => {
     });
     const section = within(screen.getByRole("region", { name: "Needs you" }));
     expect(section.getByText("4 waiting for you")).toBeInTheDocument();
-    // Oldest first, across sources. One you answered left: an agent is on it. A running session is no decision.
+    expect(section.getByText("· 1 in progress")).toBeInTheDocument();
+    // Oldest first, across sources; one you answered comes after them, in progress. A running session is no decision.
     expect(section.getAllByRole("group").map((g) => g.getAttribute("aria-label"))).toEqual([
       "Decision: Fix login",
       "Decision: On a listed MR",
       "Decision: Which format?",
       "Decision: Task call",
+      "Decision: MR that left the inbox",
     ]);
+    expect(decision("MR that left the inbox").getByText("In progress")).toBeInTheDocument();
+    expect(decision("MR that left the inbox").getByRole("button", { name: "Open" })).toBeInTheDocument();
+    expect(decision("On a listed MR").getByRole("button", { name: "Decide" })).toBeInTheDocument();
     expect(decision("Fix login").getByText(/Session waiting for you · claude/)).toBeInTheDocument();
     expect(decision("Which format?").getByText("from a run, no inbox item")).toBeInTheDocument();
     expect(decision("Which format?").getByRole("link", { name: /Link/ })).toHaveAttribute("href", "https://docs.example/plan");
@@ -146,6 +151,43 @@ describe("YourCall", () => {
     // A reference to a listed item opens it in the work list.
     fireEvent.click(decision("On a listed MR").getByRole("button", { name: "!60 feat: new shape" }));
     expect(onOpenItem).toHaveBeenCalledWith(mr);
+  });
+
+  it("tells a decision the agent wrote back on from a new one, and shows one in progress alone", async () => {
+    mockApi();
+    const { rerender } = renderCall({
+      proposals: [
+        proposal({
+          id: 16,
+          title: "Publish the type first",
+          messages: [
+            { role: "user", text: "Option 1: Publish core first", at: "2026-11-17T08:10:00Z", option: 0 },
+            { role: "agent", text: "core 0.4.0 is not published:\nopen its MR?", at: "2026-11-17T08:12:00Z", run_id: 3 },
+          ],
+        }),
+      ],
+    });
+    const replied = decision("Publish the type first");
+    expect(replied.getByText("Agent replied")).toBeInTheDocument();
+    expect(replied.getByText("core 0.4.0 is not published: open its MR?")).toBeInTheDocument();
+    fireEvent.click(replied.getByRole("button", { name: "Reply" }));
+    expect(within(await screen.findByRole("region", { name: "Proposal details" })).getByText("Needs you")).toBeInTheDocument();
+    rerender({
+      proposals: [
+        proposal({ id: 16, title: "Publish the type first", status: "answered", updated_at: "2026-11-17T09:00:00Z" }),
+        proposal({ id: 17, title: "Earlier answer", status: "answered", updated_at: "2026-11-17T08:00:00Z" }),
+      ],
+    });
+    expect(within(screen.getByRole("region", { name: "Proposal details" })).getByText("In progress")).toBeInTheDocument();
+    // Behind the open panel (hidden from the accessibility tree while it is open): nothing waits, one in progress.
+    const section = within(screen.getByRole("region", { name: "Needs you", hidden: true }));
+    expect(section.getByText("0 waiting for you")).toBeInTheDocument();
+    expect(section.getByText("· 2 in progress")).toBeInTheDocument();
+    // The one answered first comes first.
+    const groups = section.getAllByRole("group", { hidden: true });
+    expect(groups.map((g) => g.getAttribute("aria-label"))).toEqual(["Decision: Earlier answer", "Decision: Publish the type first"]);
+    fireEvent.click(within(section.getByRole("group", { name: "Decision: Earlier answer", hidden: true })).getByRole("button", { name: "Open", hidden: true }));
+    expect(await within(screen.getByRole("region", { name: "Proposal details" })).findByText("Earlier answer")).toBeInTheDocument();
   });
 
   it("names a thread not in the inbox by its ref, without repeating the project", () => {

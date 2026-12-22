@@ -377,6 +377,7 @@ export function InboxList({
                         linked={linkedItems(item, all)}
                         also={members.get(item.id)?.slice(1)}
                         decisions={proposalsOf(item).filter((p) => p.status === "open").length}
+                        working={proposalsOf(item).filter((p) => p.status === "answered").length}
                         {...handlers}
                       />
                     ))}

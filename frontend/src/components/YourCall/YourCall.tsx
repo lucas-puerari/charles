@@ -5,6 +5,7 @@ import SmartToyOutlined from "@mui/icons-material/SmartToyOutlined";
 import TerminalOutlined from "@mui/icons-material/TerminalOutlined";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
+import Chip from "@mui/material/Chip";
 import Divider from "@mui/material/Divider";
 import Link from "@mui/material/Link";
 import Paper from "@mui/material/Paper";
@@ -24,7 +25,7 @@ import { sessionsUrl } from "@/lib/urls";
 import { BrandIcon } from "@/components/BrandIcon";
 import { ConversationDrawer } from "@/components/Conversation";
 import { displayTitle } from "@/components/InboxRow";
-import { ProposalChat } from "@/components/ProposalChat";
+import { ProposalChat, lastAgentWords, proposalState } from "@/components/ProposalChat";
 
 function SourceIcon({ proposal }: { proposal: ProposalOut }) {
   return (
@@ -107,7 +108,7 @@ function YourCallDetail({ proposal, item, onOpenItem, onClose }: { proposal: Pro
       closeLabel="Close details"
       onClose={onClose}
       icon={<SourceIcon proposal={proposal} />}
-      overline="Needs you"
+      overline={proposalState(proposal) === "working" ? "In progress" : "Needs you"}
       title={proposal.title}
       chips={<References proposal={proposal} item={item} onOpenItem={onOpenItem} />}
     >
@@ -159,7 +160,7 @@ function SessionCall({ session, onOpen }: { session: SessionOut; onOpen: () => v
 /**
  * Everything waiting for a decision of yours, across sources, on top of the home: what agents left to you
  * (``charles propose``) and sessions stopped on a permission or a question. One line each, with where it comes
- * from (references); oldest first. A decision you answered leaves: an agent acts on it (its item's details follow it).
+ * from (references); oldest first. A decision you answered stays below them, In progress, while an agent acts on it.
  */
 export function YourCall({
   proposals,
@@ -188,7 +189,10 @@ export function YourCall({
     ...open.map((p): Call => ({ kind: "proposal", proposal: p, at: p.created_at })),
     ...sessions.filter((s) => s.status === "waiting").map((s): Call => ({ kind: "session", session: s, at: s.last_event_at ?? "" })),
   ].sort((a, b) => a.at.localeCompare(b.at));
-  if (calls.length === 0) return null;
+  // Answered: an agent acts on them. They stay in sight, after what waits for you, until they come back or close.
+  const working = proposals.filter((p) => p.status === "answered").sort((a, b) => a.updated_at.localeCompare(b.updated_at));
+  const rows: Call[] = [...calls, ...working.map((p): Call => ({ kind: "proposal", proposal: p, at: p.updated_at }))];
+  if (rows.length === 0) return null;
   // From all of them: an answered one stays in its panel until the panel has slid out.
   const opened = proposals.find((p) => p.id === openId);
   const session = sessions.find((s) => s.id === sessionId);
@@ -202,13 +206,18 @@ export function YourCall({
       title="Needs you"
       count={calls.length}
       note={
-        <Typography variant="caption" sx={{ color: "warning.main" }}>
+        <Typography variant="caption" sx={{ color: calls.length > 0 ? "warning.main" : "text.secondary" }}>
           {calls.length} waiting for you
+          {working.length > 0 && (
+            <Box component="span" sx={{ color: "info.main" }}>
+              {` · ${working.length} in progress`}
+            </Box>
+          )}
         </Typography>
       }
     >
       <Paper variant="outlined" sx={{ overflow: "hidden" }}>
-        {calls.map((c, i) => (
+        {rows.map((c, i) => (
           <Fragment key={c.kind === "proposal" ? `p${c.proposal.id}` : `s${c.session.id}`}>
             {i > 0 && <Divider />}
             {c.kind === "session" ? (
@@ -225,7 +234,11 @@ export function YourCall({
   );
 }
 
-/** A decision an agent left to you: its source, title and references; Decide opens it in the side panel. */
+/**
+ * A decision an agent left to you: its source, title and references, and where it stands. New: Decide. The agent
+ * wrote back after your answer (a question, or what stops it): its words show here, Reply. An agent acting on your
+ * answer: In progress, Open shows the chat and its session. Each opens it in the side panel.
+ */
 function ProposalCall({
   proposal: p,
   item,
@@ -239,6 +252,8 @@ function ProposalCall({
   onOpen: () => void;
   onOpenItem: (item: ItemOut) => void;
 }) {
+  const state = proposalState(p);
+  const words = state === "replied" ? lastAgentWords(p) : null;
   return (
     <Stack
       direction="row"
@@ -257,10 +272,32 @@ function ProposalCall({
           {p.title}
         </Link>
         <References proposal={p} item={item} onOpenItem={onOpenItem} />
+        {state !== "new" && (
+          <Stack direction="row" spacing={0.75} sx={{ alignItems: "center", mt: 0.25, minWidth: 0 }}>
+            <Chip
+              size="small"
+              variant="outlined"
+              color={state === "working" ? "info" : "warning"}
+              label={state === "working" ? "In progress" : "Agent replied"}
+              sx={{ height: 20, fontSize: 12, flexShrink: 0 }}
+            />
+            {state === "replied" && words && (
+              <Typography variant="caption" noWrap title={words} sx={{ color: "text.secondary", minWidth: 0 }}>
+                {words}
+              </Typography>
+            )}
+          </Stack>
+        )}
       </Box>
-      <Button size="small" variant="contained" color="warning" onClick={onOpen} sx={{ whiteSpace: "nowrap", textTransform: "none" }}>
-        Decide
-      </Button>
+      {state === "working" ? (
+        <Button size="small" variant="outlined" color="info" onClick={onOpen} sx={{ whiteSpace: "nowrap", textTransform: "none" }}>
+          Open
+        </Button>
+      ) : (
+        <Button size="small" variant="contained" color="warning" onClick={onOpen} sx={{ whiteSpace: "nowrap", textTransform: "none" }}>
+          {state === "replied" ? "Reply" : "Decide"}
+        </Button>
+      )}
     </Stack>
   );
 }
