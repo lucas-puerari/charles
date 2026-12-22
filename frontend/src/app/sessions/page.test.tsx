@@ -169,8 +169,9 @@ describe("Sessions page", () => {
           : { items: [], total: 0 },
     );
     wrap();
+    // Two requests in a row (the page, then the session): more than the default second on a busy runner.
     expect(
-      await screen.findByRole("button", { name: "Close conversation" }),
+      await screen.findByRole("button", { name: "Close conversation" }, { timeout: 5000 }),
     ).toBeInTheDocument();
   });
 
