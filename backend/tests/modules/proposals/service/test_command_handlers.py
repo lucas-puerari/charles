@@ -105,12 +105,37 @@ class TestPropose:
         assert row.status == "resolved"
         with database.session() as db:
             assert views.active(db) == []
-        other = propose(database)
-        assert other != pid  # a resolved proposal is history: proposing again starts a new one
-        resolve(database, other, summary=None, by="user")
-        assert get(database, other).messages == []
+            assert [p.id for p in views.closed(db, ref="g/app!7")] == [pid]
+            assert [p.id for p in views.closed(db, project="G/APP")] == [pid]
+            assert views.closed(db, ref="g/app!8") == []
         with pytest.raises(NotFoundError):
             resolve(database, 999)
+
+    def test_a_decided_thread_is_not_asked_again_unless_something_changed(self, database):
+        pid = propose(database, title="Rollout")
+        with database.session() as db:
+            row = ProposalRepository(db).get_by_id(pid)
+            row.answered("Option 2: Alias for one release", option=1, at=clock.now())
+            db.commit()
+        resolve(database, pid, summary=None, by="user")  # declined with no words: still a decision
+        with pytest.raises(InvalidOperationError, match=r"proposal 1 \(Rollout\).*Alias for one release.*--again"):
+            propose(database, title="Rollout, asked differently")
+        with database.session() as db:
+            assert views.active(db) == []  # nothing was created
+        again = propose(database, title="Rollout v2", again="  the reviewer\n replied with a new constraint ")
+        row = get(database, again)
+        assert row.reason.startswith(f"**Asked again** after proposal {pid} (answer: Option 2")
+        assert "because: the reviewer replied with a new constraint\n\nr" in row.reason
+        resolve(database, again, summary="done", by="agent")
+        with pytest.raises(InvalidOperationError, match=rf"proposal {again} \(Rollout v2\): closed by agent: done"):
+            propose(database)  # the last decision on the thread is the one quoted
+        assert propose(database, url=URL.replace("note_1", "note_2")) > again  # another thread: a new question
+
+    def test_a_runs_own_proposals_may_ask_again(self, database, tmp_path):
+        tid = run_row(database, tmp_path)
+        first = propose(database, url=None, run_id=tid, title="Approve app!7 @ abc?")
+        resolve(database, first, summary=None, by="user")
+        assert propose(database, url=None, run_id=tid, title="Approve app!7 @ abc?") != first
 
 
 class TestRunEnd:
@@ -141,6 +166,8 @@ class TestAnswer:
             assert run.allowed_tools == ["Bash(git:*)"]
             assert db.get(AttentionItem, run.source_item_id).payload["ref"] == "g/app!7"
             assert f"charles proposal resolve {pid}" in run.prompt
+            assert "Picking an option is" in run.prompt  # the pick is the go-ahead: no asking for it again
+            assert "Never hand the same choice back" in run.prompt
             assert "Options:" not in run.prompt  # the resumed session already has the context
         with pytest.raises(InvalidOperationError, match="not waiting"):
             answer(database, pid, text="again")

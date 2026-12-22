@@ -36,7 +36,8 @@ class ProposalIn(BaseModel):
 
     ``url``: a merge request or pull request thread (a thread proposal), or any link to show; without a thread,
     ``run_id`` is required: the proposal belongs to that run and the inbox item it works on.
-    ``thread_url`` is the former name of ``url``.
+    ``thread_url`` is the former name of ``url``. ``again``: what changed since the decision already taken on
+    the same thread (without it, proposing there again is refused with that decision).
     """
 
     url: str | None = Field(default=None, max_length=domain.URL_MAX)
@@ -46,6 +47,7 @@ class ProposalIn(BaseModel):
     options: list[OptionIn | str] = Field(min_length=domain.OPTIONS_MIN, max_length=domain.OPTIONS_MAX)
     recommended: int | None = Field(default=None, ge=1)
     run_id: int | None = None
+    again: str | None = Field(default=None, max_length=domain.MESSAGE_MAX)
 
 
 class AnswerIn(BaseModel):
@@ -102,6 +104,7 @@ class ProposalOut(BaseModel):
     run: RunOut | None
     created_at: UtcDatetime
     updated_at: UtcDatetime
+    resolved_at: UtcDatetime | None = None
 
 
 def proposal_out(row: Proposal, run: Task | None, anchor: tuple[str, str] | None) -> ProposalOut:
@@ -127,4 +130,5 @@ def proposal_out(row: Proposal, run: Task | None, anchor: tuple[str, str] | None
         run=run_out(run) if run is not None else None,
         created_at=row.created_at,
         updated_at=row.updated_at,
+        resolved_at=row.resolved_at,
     )

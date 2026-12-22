@@ -14,6 +14,7 @@ from charles.core.time import aware
 from charles.database.orm.tables.inbox import attention_item_table
 from charles.database.orm.tables.proposal import proposal_table
 from charles.modules.proposals.domain.model import ACTIVE
+from charles.modules.proposals.domain.model import RESOLVED
 from charles.modules.proposals.domain.model import Proposal
 
 
@@ -33,6 +34,17 @@ def active(session: Session) -> list[Proposal]:
     """Proposals still waiting for the user or for the session working on the answer, oldest first."""
     query = select(Proposal).where(proposal_table.c.status.in_(ACTIVE)).order_by(proposal_table.c.created_at)
     return list(session.scalars(query))
+
+
+def closed(session: Session, *, ref: str | None = None, project: str | None = None, limit: int = 50) -> list[Proposal]:
+    """Decisions already taken (resolved proposals), newest first; on the item ``ref`` or in ``project`` if given."""
+    c = proposal_table.c
+    query = select(Proposal).where(c.status == RESOLVED)
+    if ref:
+        query = query.where(c.ref == ref)
+    if project:
+        query = query.where(func.lower(c.project) == project.lower())
+    return list(session.scalars(query.order_by(c.resolved_at.desc(), c.id.desc()).limit(limit)))
 
 
 def anchors(session: Session, refs: set[str]) -> dict[str, tuple[str, str]]:

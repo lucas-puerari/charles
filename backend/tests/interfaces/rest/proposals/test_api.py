@@ -57,7 +57,17 @@ def test_api_flow(client, database, repo):
     assert client.post(f"/api/proposals/{p['id']}/answer", json={"text": "again"}).status_code == 409
     resolved = client.post(f"/api/proposals/{p['id']}/resolve", json={"by": "user"}).json()
     assert resolved["status"] == "resolved"
+    assert resolved["resolved_at"] is not None
     assert client.get("/api/proposals").json() == []
+    closed = client.get("/api/proposals", params={"closed": True, "ref": "g/app!7"}).json()
+    assert [(r["id"], r["messages"][-1]["text"]) for r in closed] == [(p["id"], "Declined.")]
+    assert client.get("/api/proposals", params={"closed": True, "project": "other/x"}).json() == []
+    refused = client.post("/api/proposals", json=body())
+    assert refused.status_code == 409
+    assert "Already decided on this thread" in refused.text
+    asked = client.post("/api/proposals", json=body(again="new reviewer comment"))
+    assert asked.status_code == 201
+    assert "because: new reviewer comment" in asked.json()["reason"]
     assert client.post("/api/proposals/999/resolve", json={}).status_code == 404
 
 

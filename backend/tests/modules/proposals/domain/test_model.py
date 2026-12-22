@@ -86,6 +86,7 @@ def test_a_resolved_proposal_stays_resolved():
     row.resolve(summary="  Fixed in abc  ", by="agent", at=T0)
     row.resolve(summary="ignored", by="user", at=T0)
     assert (row.status, row.resolved_at, row.messages[-1]["text"]) == ("resolved", T0, "Fixed in abc")
+    assert row.messages[-1]["closed"] is True
     row.run_ended(9, "late", ok=True, at=T0)
     assert row.status == "resolved"
     assert row.messages[-1]["run_id"] == 9
@@ -104,3 +105,19 @@ def test_a_run_stopped_by_its_usage_limit_is_flagged_in_the_chat():
         "run_id": 9,
         "usage_limit": True,
     }
+
+
+def test_every_close_leaves_its_trace_and_the_decision_reads_it():
+    row = proposal()
+    assert row.decision() == "closed with no answer"
+    row.answered("Option 1: Hard cutover\nnow", option=0, at=T0)
+    row.say("agent", "Done", T0)
+    row.resolve(summary=None, by="user", at=T0)
+    assert row.messages[-1] == {"role": "user", "text": "Declined.", "at": T0.isoformat(), "closed": True}
+    assert row.decision() == "answer: Option 1: Hard cutover now; closed by user: Declined."
+    other = proposal()
+    other.resolve(summary=" ", by="charles", at=T0)
+    assert other.decision() == "closed by charles: Closed."
+    long = proposal()
+    long.resolve(summary="x" * 500, by="agent", at=T0)
+    assert long.decision() == "closed by agent: " + "x" * 299 + "…"

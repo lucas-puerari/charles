@@ -24,6 +24,9 @@ def answer_work(noun: str, short: str) -> str:
         f"branch in a worktree of that repository's clone, and open its own {noun} as your rules for opening one "
         f"say; push nothing to this {noun}. Then reply in the thread with its link and what it changes, and resolve "
         "the thread.\n"
+        "If the answer needs no change (keep it as is, accept a limit, a decision for later), reply in the thread "
+        "with what was decided, in one or two sentences, and resolve it unless the thread still asks for more: "
+        "the next run and the reviewer read the thread, not Charles.\n"
     )
 
 

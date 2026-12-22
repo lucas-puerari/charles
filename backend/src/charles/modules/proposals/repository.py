@@ -14,6 +14,7 @@ from charles.database.orm.tables.proposal import proposal_table
 from charles.modules.proposals.domain.model import ACTIVE
 from charles.modules.proposals.domain.model import ANSWERED
 from charles.modules.proposals.domain.model import OPEN
+from charles.modules.proposals.domain.model import RESOLVED
 from charles.modules.proposals.domain.model import Proposal
 
 
@@ -59,6 +60,16 @@ class ProposalRepository(AbstractRepository[Proposal]):
         query = select(Proposal).where(proposal_table.c.key == key, proposal_table.c.status.in_(ACTIVE))
         row = self.session.scalar(query)
         return None if row is None else self._track(row)
+
+    def last_resolved_on(self, key: str) -> Proposal | None:
+        """The proposal on ``key`` closed last, if any: a decision already taken on that subject."""
+        query = (
+            select(Proposal)
+            .where(proposal_table.c.key == key, proposal_table.c.status == RESOLVED)
+            .order_by(proposal_table.c.resolved_at.desc(), proposal_table.c.id.desc())
+            .limit(1)
+        )
+        return self.session.scalar(query)
 
     def active(self) -> list[Proposal]:
         """The active proposals (tracked), oldest first."""

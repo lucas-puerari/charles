@@ -46,12 +46,14 @@ def item_row(database, **kw):
         return item.id
 
 
-def propose(database, *, url=URL, title="t", reason="r", options=OPTIONS, recommended=None, run_id=None) -> int:
+def propose(
+    database, *, url=URL, title="t", reason="r", options=OPTIONS, recommended=None, run_id=None, again=None
+) -> int:
     """What ``POST /api/proposals`` does: the proposing run is read first, then the proposals module decides."""
     with database.session() as db:
         run = proposing_run(db, run_id)
     return bootstrap(database).handle(
-        Propose(url=url, title=title, reason=reason, options=options, recommended=recommended, run=run)
+        Propose(url=url, title=title, reason=reason, options=options, recommended=recommended, run=run, again=again)
     )
 
 

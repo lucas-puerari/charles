@@ -38,6 +38,8 @@ OPEN, ANSWERED, RESOLVED = "open", "answered", "resolved"
 ACTIVE = (OPEN, ANSWERED)
 _LINK = re.compile(r"^https?://\S+$")
 RUN = "run"
+# What a close says when nobody wrote why: the user's Decline, or anyone else's close.
+DECLINED, CLOSED = "Declined.", "Closed."
 # An option Charles carries out itself when picked alone (no words): approving a GitLab merge request at a head.
 APPROVE = "approve"
 _MR_REF = re.compile(r"^[\w.-]+(/[\w.-]+)+![1-9]\d*$")
@@ -61,6 +63,12 @@ class Thread:
 def one_line(value: str) -> str:
     """``value`` on one line, spaces collapsed."""
     return " ".join(value.split())
+
+
+def _brief(text: str, limit: int = 300) -> str:
+    """``text`` on one line, cut to ``limit`` characters."""
+    flat = one_line(text)
+    return flat if len(flat) <= limit else flat[: limit - 1] + "…"
 
 
 def clean_action(raw: Mapping[str, Any] | None) -> dict[str, str] | None:
@@ -307,6 +315,20 @@ class Proposal(BaseAggregateRoot):
         """Is ``run_id`` the run working on this active proposal (proposing again without a thread asks here)?"""
         return self.is_active and self.task_id == run_id
 
+    def decision(self) -> str:
+        """What was decided, on one line: the user's last answer, then who closed it and how.
+
+        For an agent about to ask again: the answer it would ask for is already here.
+        """
+        answers = [m for m in self.messages if m.get("role") == "user" and not m.get("closed")]
+        closing = next((m for m in reversed(self.messages) if m.get("closed")), None)
+        parts = []
+        if answers:
+            parts.append(f"answer: {_brief(answers[-1]['text'])}")
+        if closing is not None:
+            parts.append(f"closed by {closing['role']}: {_brief(closing['text'])}")
+        return "; ".join(parts) or "closed with no answer"
+
     @property
     def answer_title(self) -> str:
         """The title of the run that acts on the answer."""
@@ -394,11 +416,15 @@ class Proposal(BaseAggregateRoot):
         self.updated_at = at
 
     def resolve(self, *, summary: str | None, by: str, at: datetime) -> None:
-        """Close it: the agent handled it, the user dismissed it, or Charles saw its item leave the inbox."""
+        """Close it: the agent handled it, the user declined it, or Charles saw its item leave the inbox.
+
+        The chat always ends with who closed it (``closed: true``), with ``summary`` or a default: a decline with
+        no words is a decision too, and the next run must see it (see :meth:`decision`).
+        """
         if self.status == RESOLVED:
             return
-        if summary and summary.strip():
-            self.say(by, summary.strip(), at)
+        text = (summary or "").strip() or (DECLINED if by == "user" else CLOSED)
+        self.say(by, text, at, closed=True)
         self.status, self.resolved_at = RESOLVED, at
         self.updated_at = at
         if self.id is not None:

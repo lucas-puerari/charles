@@ -9,6 +9,7 @@ from pathlib import Path
 import secrets
 import sys
 from typing import Any
+import urllib.parse
 
 from charles.app.settings import Settings
 from charles.app.settings import get_settings
@@ -176,16 +177,29 @@ def cmd_propose(settings: Settings, args: argparse.Namespace) -> int:
         "options": options,
         "recommended": args.recommend,
         "run_id": run_id,
+        "again": args.again,
     }
     data = Client(settings).request("POST", "/api/proposals", body)
     _print(data, as_json=args.json, render=lambda p: print(f"proposal {p['id']} ({p['status']})"))
     return 0
 
 
+def _decided(row: dict[str, Any]) -> str:
+    """A closed proposal's lines: what it was about, then each message, the user's answers and how it closed."""
+    lines = [f"{row['id']} {row['ref']} {row['title']}"]
+    lines += [f"  {m['role']}: {' '.join(str(m['text']).split())[:300]}" for m in row["messages"]]
+    return "\n".join(lines)
+
+
 def cmd_proposal(settings: Settings, args: argparse.Namespace) -> int:
-    """Close a proposal once its thread is handled, or list the active ones."""
+    """Close a proposal once its thread is handled, or list the active ones (the decisions taken, ``--closed``)."""
     client = Client(settings)
     if args.action == "list":
+        if args.closed:
+            query = urllib.parse.urlencode({k: v for k, v in (("ref", args.ref), ("project", args.project)) if v})
+            data = client.request("GET", f"/api/proposals?closed=true{'&' + query if query else ''}")
+            _print(data, as_json=args.json, render=lambda rows: [print(_decided(p)) for p in rows])
+            return 0
         data = client.request("GET", "/api/proposals")
         _print(
             data,
@@ -254,6 +268,12 @@ def _add_proposal_commands(sub: Any) -> None:  # ruff: ignore[any-type]
         help="picking OPTION (from 1) alone makes Charles approve the GitLab merge request REF "
         "(group/project!iid) at SHA (the full head sha) and close the proposal, with no session",
     )
+    propose.add_argument(
+        "--again",
+        metavar="WHAT_CHANGED",
+        help="ask again on a thread whose decision was already taken (proposing there is refused otherwise, "
+        "with that decision): what changed since, such as a new reviewer comment",
+    )
     propose.add_argument("--json", action="store_true")
     propose.set_defaults(func=cmd_propose)
 
@@ -269,7 +289,10 @@ def _add_proposal_commands(sub: Any) -> None:  # ruff: ignore[any-type]
 
     proposal = sub.add_parser("proposal", help="list or resolve proposals")
     proposal_sub = proposal.add_subparsers(dest="action", required=True)
-    listing = proposal_sub.add_parser("list")
+    listing = proposal_sub.add_parser("list", help="the active proposals, or with --closed the decisions taken")
+    listing.add_argument("--closed", action="store_true", help="decisions already taken, newest first, with answers")
+    listing.add_argument("--ref", help="with --closed: only this merge request (group/project!iid)")
+    listing.add_argument("--project", help="with --closed: only this project (group/project)")
     listing.add_argument("--json", action="store_true")
     listing.set_defaults(func=cmd_proposal)
     done = proposal_sub.add_parser("resolve")

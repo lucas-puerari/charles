@@ -63,6 +63,7 @@ def test_an_answer_may_ask_for_a_change_in_another_repository():
         assert f"put the worktree on the {short} head" in wording.work
         assert f"open its own {noun}" in wording.work
         assert f"push nothing to this {noun}" in wording.work
+        assert "reply in the thread with what was decided" in wording.work  # the next run reads the thread
 
 
 def test_code_review_actions_follow_the_state():
