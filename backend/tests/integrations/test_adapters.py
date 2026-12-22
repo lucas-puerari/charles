@@ -54,6 +54,17 @@ def test_github_threads():
     assert registry.parse_thread("https://example.com/x") is None
 
 
+def test_an_answer_may_ask_for_a_change_in_another_repository():
+    # The review rules propose changes in another repository: the answer run must be allowed to make them there.
+    for adapter, noun, short in ((GitLabAdapter, "merge request", "MR"), (GitHubAdapter, "pull request", "PR")):
+        wording = adapter.thread_wording
+        assert wording is not None
+        assert wording.noun == noun
+        assert f"put the worktree on the {short} head" in wording.work
+        assert f"open its own {noun}" in wording.work
+        assert f"push nothing to this {noun}" in wording.work
+
+
 def test_code_review_actions_follow_the_state():
     green_bot = {"bot": True, "ci": "success", "merge_status": "not_approved", "conflicts": False}
     assert code_review_actions("review_requested", green_bot, can_retry=True) == ["approve", "merge"]
