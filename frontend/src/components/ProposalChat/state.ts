@@ -5,13 +5,15 @@ import type { ProposalMessage, ProposalOut } from "@/lib/api";
  * - ``new``: an agent asks, nobody answered yet;
  * - ``replied``: you answered and the agent wrote back (a question, or what stops it): your turn again;
  * - ``working``: an agent is acting on your answer;
+ * - ``waiting``: the agent did its part, what is left belongs to someone else (a merge, a release);
  * - ``closed``: decided, declined or settled.
  */
-export type ProposalState = "new" | "replied" | "working" | "closed";
+export type ProposalState = "new" | "replied" | "working" | "waiting" | "closed";
 
 export function proposalState(p: ProposalOut): ProposalState {
   if (p.status === "resolved") return "closed";
   if (p.status === "answered") return "working";
+  if (p.status === "waiting") return "waiting";
   return p.messages.some((m) => m.role === "user") ? "replied" : "new";
 }
 
@@ -19,6 +21,13 @@ export function proposalState(p: ProposalOut): ProposalState {
 export function lastAgentWords(p: ProposalOut): string | null {
   const last = [...p.messages].reverse().find((m) => m.role === "agent");
   return last ? oneLine(last.text) : null;
+}
+
+/** What a waiting decision waits on (who must do what), as the agent said it; null when it does not wait. */
+export function waitingOn(p: ProposalOut): string | null {
+  if (p.status !== "waiting") return null;
+  const last = [...p.messages].reverse().find((m) => m.waiting);
+  return last ? oneLine(last.text.replace(/^Waiting on:\s*/, "")) : null;
 }
 
 /** What you answered last, and the message that closed it: what was decided. */

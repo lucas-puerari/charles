@@ -442,6 +442,8 @@ export interface ProposalMessage {
   usage_limit?: boolean;
   /** The message that closed it: who closed it and why ("Declined." when the user wrote nothing). */
   closed?: boolean;
+  /** The agent parked it: "Waiting on: <who must do what>". */
+  waiting?: boolean;
 }
 
 /** An option of a proposal: a short label, and what choosing it means. */
@@ -472,7 +474,8 @@ export interface ProposalOut {
   /** Source and kind of the inbox item it belongs to, open or not; null for a run with no item. */
   source: string | null;
   item_kind: string | null;
-  status: "open" | "answered" | "resolved";
+  /** waiting: what is left belongs to someone else (a merge, a release); nothing to decide meanwhile. */
+  status: "open" | "answered" | "waiting" | "resolved";
   messages: ProposalMessage[];
   run: RunOut | null;
   created_at: string;

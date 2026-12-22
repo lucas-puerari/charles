@@ -382,6 +382,7 @@ export function InboxList({
                         also={members.get(item.id)?.slice(1)}
                         decisions={proposalsOf(item).filter((p) => p.status === "open").length}
                         working={proposalsOf(item).filter((p) => p.status === "answered").length}
+                        waiting={proposalsOf(item).filter((p) => p.status === "waiting").length}
                         {...handlers}
                       />
                     ))}

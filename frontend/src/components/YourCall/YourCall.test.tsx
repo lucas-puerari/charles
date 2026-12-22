@@ -190,6 +190,32 @@ describe("YourCall", () => {
     expect(await within(screen.getByRole("region", { name: "Proposal details" })).findByText("Earlier answer")).toBeInTheDocument();
   });
 
+  it("keeps a decision that waits on someone else out of your count, saying on what", async () => {
+    mockApi();
+    renderCall({
+      proposals: [
+        proposal({ id: 18, title: "Publish core first", status: "waiting", messages: [
+        { role: "user", text: "Option 1", at: "2026-11-17T08:10:00Z" },
+        { role: "agent", text: "Waiting on: merge of g/lib!156\n by a maintainer", at: "2026-11-17T08:12:00Z", waiting: true },
+        { role: "agent", text: "Opened g/lib!156.", at: "2026-11-17T08:13:00Z", run_id: 3 },
+      ] }),
+        proposal({ id: 19, title: "Being done", status: "answered" }),
+      ],
+    });
+    const section = within(screen.getByRole("region", { name: "Needs you" }));
+    expect(section.getByText("0 waiting for you")).toBeInTheDocument();
+    expect(section.getByText("· 1 waiting on others")).toBeInTheDocument();
+    // In progress first, then what waits on others.
+    expect(section.getAllByRole("group").map((g) => g.getAttribute("aria-label"))).toEqual(["Decision: Being done", "Decision: Publish core first"]);
+    const parked = decision("Publish core first");
+    expect(parked.getByText("Waiting on others")).toBeInTheDocument();
+    expect(parked.getByText("merge of g/lib!156 by a maintainer")).toBeInTheDocument();
+    expect(parked.queryByRole("button", { name: /Decide|Reply/ })).toBeNull();
+    fireEvent.click(parked.getByRole("button", { name: "Open" }));
+    const panel = within(await screen.findByRole("region", { name: "Proposal details" }));
+    expect(panel.getAllByText("Waiting on others").length).toBeGreaterThan(0);
+  });
+
   it("names a thread not in the inbox by its ref, without repeating the project", () => {
     mockApi();
     renderCall({
