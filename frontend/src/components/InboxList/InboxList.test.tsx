@@ -527,7 +527,7 @@ describe("InboxList proposals", () => {
     await waitFor(() => expect(screen.queryByRole("region", { name: "Item details" })).toBeNull());
     fireEvent.click(within(row("feat: new shape")).getByRole("button", { name: "More actions" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Done" }));
-    await waitFor(() => expect(calls).toContainEqual({ method: "POST", url: "/api/proposals/6/resolve", body: { by: "user" } }));
+    await waitFor(() => expect(calls).toContainEqual({ method: "POST", url: "/api/proposals/6/resolve", body: { by: "user", summary: "Closed with its item: you marked it Done." } }));
     expect(calls).toContainEqual({ method: "POST", url: "/api/inbox/60/done", body: null });
   });
 
