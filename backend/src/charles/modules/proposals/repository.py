@@ -12,8 +12,8 @@ from charles.core.repository import AbstractRepository
 from charles.database.orm.tables.inbox import attention_item_table
 from charles.database.orm.tables.proposal import proposal_table
 from charles.modules.proposals.domain.model import ACTIVE
+from charles.modules.proposals.domain.model import ANSWERABLE
 from charles.modules.proposals.domain.model import ANSWERED
-from charles.modules.proposals.domain.model import OPEN
 from charles.modules.proposals.domain.model import RESOLVED
 from charles.modules.proposals.domain.model import Proposal
 
@@ -77,10 +77,10 @@ class ProposalRepository(AbstractRepository[Proposal]):
         return [self._track(p) for p in self.session.scalars(query)]
 
     def claim(self, proposal: Proposal) -> bool:
-        """Mark it answered only if it is still open in the database: two answers at once start one session."""
+        """Mark it answered only if it still waits for an answer in the database: two answers start one session."""
         claimed = self.session.execute(
             update(Proposal)
-            .where(proposal_table.c.id == proposal.id, proposal_table.c.status == OPEN)
+            .where(proposal_table.c.id == proposal.id, proposal_table.c.status.in_(ANSWERABLE))
             .values(status=ANSWERED)
             .execution_options(synchronize_session="fetch")
         )

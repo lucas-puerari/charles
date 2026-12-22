@@ -64,6 +64,12 @@ class ResolveIn(BaseModel):
     by: Literal["agent", "user"] = "agent"  # "charles" is Charles' own (``SettleProposals``), never the API
 
 
+class WaitIn(BaseModel):
+    """What is left belongs to someone else: who must do what."""
+
+    on: str = Field(min_length=1, max_length=domain.ON_MAX)
+
+
 class ActionOut(BaseModel):
     """The action Charles carries out when the option is picked alone."""
 

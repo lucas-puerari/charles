@@ -11,8 +11,10 @@ An option may carry an action instead (``approve`` a merge request at a head): p
 itself and closes the proposal, with no session.
 
 States: ``open`` (waiting for the user) -> ``answered`` (a run works on the answer) -> ``open`` again when that run
-ends, until ``resolved``. ``key`` is what it is about, canonical: at most one active (not resolved) proposal per
-key (the ``ux_proposal_active_key`` index keeps it so, even for two runs proposing at once).
+ends, or ``waiting`` when what is left belongs to someone else (a merge, a release: the run says what), until
+``resolved``. A waiting one asks nothing of the user: a later run picks it up once that happened.
+``key`` is what it is about, canonical: at most one active (not resolved) proposal per key (the
+``ux_proposal_active_key`` index keeps it so, even for two runs proposing at once).
 """
 
 from collections.abc import Mapping
@@ -34,8 +36,11 @@ LABEL_MAX, DETAIL_MAX = 300, 1000
 MESSAGE_MAX = 4000
 TITLE_MAX, REASON_MAX, URL_MAX = 500, 4000, 1000
 PROJECT_MAX = 300
-OPEN, ANSWERED, RESOLVED = "open", "answered", "resolved"
-ACTIVE = (OPEN, ANSWERED)
+OPEN, ANSWERED, WAITING, RESOLVED = "open", "answered", "waiting", "resolved"
+ACTIVE = (OPEN, ANSWERED, WAITING)
+# What the user may still answer: a waiting one too (a version published, a change of mind).
+ANSWERABLE = (OPEN, WAITING)
+ON_MAX = 500
 _LINK = re.compile(r"^https?://\S+$")
 RUN = "run"
 # What a close says when nobody wrote why: the user's Decline, or anyone else's close.
@@ -356,6 +361,8 @@ class Proposal(BaseAggregateRoot):
             if run is None or run[0] != self.task_id:
                 raise InvalidOperationError("This proposal was answered and a session is working on it")
             self.status = OPEN  # the session working on the answer asks again, with new options
+        elif self.status == WAITING:
+            self.status = OPEN  # a new question while waiting: it is the user's turn again
         self.title, self.reason, self.options, self.recommended = title, reason, list(options), recommended
         if run is not None:
             self.task_id, self.project_dir = run
@@ -370,7 +377,7 @@ class Proposal(BaseAggregateRoot):
             InvalidOperationError: Not waiting for an answer (already answered, maybe from another tab).
             DomainValidationError: Neither an option nor text, or an option out of range.
         """
-        if self.status != OPEN:
+        if self.status not in ANSWERABLE:
             raise InvalidOperationError("This proposal is not waiting for an answer")
         words = (text or "").strip()
         if option is not None and not 0 <= option < len(self.options):
@@ -414,6 +421,21 @@ class Proposal(BaseAggregateRoot):
         if self.status == ANSWERED:
             self.status = OPEN
         self.updated_at = at
+
+    def wait(self, on: str, at: datetime) -> None:
+        """What is left belongs to someone else (``on``: who must do what): out of the user's way until it happens.
+
+        Raises:
+            InvalidOperationError: Already resolved.
+            DomainValidationError: ``on`` says nothing.
+        """
+        if self.status == RESOLVED:
+            raise InvalidOperationError("This proposal is resolved")
+        what = one_line(on)[:ON_MAX]
+        if not what:
+            raise DomainValidationError("Say who must do what (--on)")
+        self.say("agent", f"Waiting on: {what}", at, waiting=True)
+        self.status, self.updated_at = WAITING, at
 
     def resolve(self, *, summary: str | None, by: str, at: datetime) -> None:
         """Close it: the agent handled it, the user declined it, or Charles saw its item leave the inbox.

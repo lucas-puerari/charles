@@ -45,9 +45,12 @@ def _instructions(row: Proposal, name: str, language: str, thread: ThreadWording
         f"Picking an option is {name}'s go-ahead for the work it names, even where your rules would not let you do "
         "it on your own (a new branch or merge request, in this repository or another, a commit, a reply): do it. "
         "It allows nothing the option does not name.\n"
-        f"Never hand the same choice back: if something still stops you (a tool, an access, a package not "
-        f"published), say what and who can unblock it, and offer options that account for it with {again}.\n"
         f'Once it is handled, run `charles proposal resolve {row.id} --summary "<what you did, one line>"`.\n'
+        f"Never hand the same choice back. If you did your part and what is left belongs to someone else (a merge, "
+        f'a release, a review), run `charles proposal wait {row.id} --on "<who must do what, with its link>"`: '
+        f"it leaves {name}'s queue, and a later run finishes it once that happened. If something else stops you "
+        f"(a tool, an access), say what and who can unblock it, and offer options that account for it with {again}. "
+        f"Never write an option that hands {name} or anyone else work you can do yourself.\n"
         f"If the answer is a question, or you need more from {name} before acting, change nothing: end with "
         f"your reply in {language}, short (it is shown in Charles), and do not resolve. To offer new options "
         f"instead, run {again} again."

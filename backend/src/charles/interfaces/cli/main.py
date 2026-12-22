@@ -192,7 +192,7 @@ def _decided(row: dict[str, Any]) -> str:
 
 
 def cmd_proposal(settings: Settings, args: argparse.Namespace) -> int:
-    """Close a proposal once its thread is handled, or list the active ones (the decisions taken, ``--closed``)."""
+    """List proposals (active, or the decisions taken with ``--closed``), park one on someone else, or close one."""
     client = Client(settings)
     if args.action == "list":
         if args.closed:
@@ -206,6 +206,10 @@ def cmd_proposal(settings: Settings, args: argparse.Namespace) -> int:
             as_json=args.json,
             render=lambda rows: [print(f"{p['id']} {p['status']:<8} {p['ref']} {p['title']}") for p in rows],
         )
+        return 0
+    if args.action == "wait":
+        data = client.request("POST", f"/api/proposals/{args.id}/wait", {"on": args.on})
+        print(f"proposal {data['id']} {data['status']}")
         return 0
     data = client.request("POST", f"/api/proposals/{args.id}/resolve", {"summary": args.summary, "by": "agent"})
     print(f"proposal {data['id']} {data['status']}")
@@ -295,6 +299,12 @@ def _add_proposal_commands(sub: Any) -> None:  # ruff: ignore[any-type]
     listing.add_argument("--project", help="with --closed: only this project (group/project)")
     listing.add_argument("--json", action="store_true")
     listing.set_defaults(func=cmd_proposal)
+    wait = proposal_sub.add_parser(
+        "wait", help="what is left belongs to someone else (a merge, a release): out of the user's way until then"
+    )
+    wait.add_argument("id", type=int)
+    wait.add_argument("--on", required=True, help="who must do what, one line (e.g. 'merge of group/app!156')")
+    wait.set_defaults(func=cmd_proposal)
     done = proposal_sub.add_parser("resolve")
     done.add_argument("id", type=int)
     done.add_argument("--summary", help="what you did, one line")

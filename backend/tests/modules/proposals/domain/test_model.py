@@ -121,3 +121,26 @@ def test_every_close_leaves_its_trace_and_the_decision_reads_it():
     long = proposal()
     long.resolve(summary="x" * 500, by="agent", at=T0)
     assert long.decision() == "closed by agent: " + "x" * 299 + "…"
+
+
+def test_a_proposal_waits_on_someone_else_out_of_the_users_way():
+    row = proposal(status="answered", task_id=9)
+    with pytest.raises(DomainValidationError, match="who must do what"):
+        row.wait("  ", at=T0)
+    row.wait("  merge of g/app!156\n by a maintainer ", at=T0)
+    assert row.status == "waiting"
+    assert row.messages[-1] == {
+        "role": "agent",
+        "text": "Waiting on: merge of g/app!156 by a maintainer",
+        "at": T0.isoformat(),
+        "waiting": True,
+    }
+    row.run_ended(9, "Opened g/app!156", ok=True, at=T0)
+    assert row.status == "waiting"  # the run that parked it ends: it keeps waiting
+    assert row.is_active
+    assert row.answer_message(text="core 0.5.0 is out", option=None) == "core 0.5.0 is out"  # you may still write
+    row.revise(title="t2", reason="r2", options=row.options, recommended=None, run=None, url=None, at=T0)
+    assert row.status == "open"  # a new question: your turn again
+    row.resolve(summary="done", by="agent", at=T0)
+    with pytest.raises(InvalidOperationError, match="resolved"):
+        row.wait("x", at=T0)

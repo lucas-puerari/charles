@@ -16,11 +16,13 @@ from charles.interfaces.rest.proposals.schemas.proposal import AnswerIn
 from charles.interfaces.rest.proposals.schemas.proposal import ProposalIn
 from charles.interfaces.rest.proposals.schemas.proposal import ProposalOut
 from charles.interfaces.rest.proposals.schemas.proposal import ResolveIn
+from charles.interfaces.rest.proposals.schemas.proposal import WaitIn
 from charles.interfaces.rest.proposals.schemas.proposal import proposal_out
 from charles.modules.proposals import views
 from charles.modules.proposals.domain.commands import AnswerProposal
 from charles.modules.proposals.domain.commands import Propose
 from charles.modules.proposals.domain.commands import ResolveProposal
+from charles.modules.proposals.domain.commands import WaitProposal
 from charles.modules.proposals.domain.model import PROJECT_MAX
 from charles.modules.proposals.domain.model import Proposal
 from charles.modules.tasks import views as task_views
@@ -89,6 +91,13 @@ def answer_proposal(proposal_id: int, body: AnswerIn, bus: MessageBusDep, databa
     with database.session() as session:
         context = answer_context(session, proposal_id)
     bus.handle(AnswerProposal(proposal_id=proposal_id, text=body.text, option=option, context=context))
+    return _read(database, proposal_id)
+
+
+@router.post("/{proposal_id}/wait")
+def wait_proposal(proposal_id: int, body: WaitIn, bus: MessageBusDep, database: DatabaseDep) -> ProposalOut:
+    """Park it on what someone else must do (``charles proposal wait``): it leaves Needs you until then."""
+    bus.handle(WaitProposal(proposal_id=proposal_id, on=body.on))
     return _read(database, proposal_id)
 
 

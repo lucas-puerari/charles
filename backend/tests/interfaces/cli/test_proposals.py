@@ -61,6 +61,8 @@ def test_cli(settings, monkeypatch, capsys):
     assert sent[-1][1] == "/api/proposals?closed=true"
     assert cli.main(["proposal", "list", "--closed", "--ref", "g/app!7", "--project", "g/app"]) == 0
     assert sent[-1][1] == "/api/proposals?closed=true&ref=g%2Fapp%217&project=g%2Fapp"
+    assert cli.main(["proposal", "wait", "3", "--on", "merge of g/lib!3"]) == 0
+    assert sent[-1] == ("POST", "/api/proposals/3/wait", {"on": "merge of g/lib!3"})
     assert cli.main(["proposal", "resolve", "3", "--summary", "Fixed in abc"]) == 0
     assert sent[-1] == ("POST", "/api/proposals/3/resolve", {"summary": "Fixed in abc", "by": "agent"})
     out = capsys.readouterr().out

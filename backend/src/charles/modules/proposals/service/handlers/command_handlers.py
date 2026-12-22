@@ -23,8 +23,9 @@ from charles.modules.proposals.domain.commands import AnswerProposal
 from charles.modules.proposals.domain.commands import Propose
 from charles.modules.proposals.domain.commands import ResolveProposal
 from charles.modules.proposals.domain.commands import SettleProposals
+from charles.modules.proposals.domain.commands import WaitProposal
 from charles.modules.proposals.domain.events import ProposalAnswered
-from charles.modules.proposals.domain.model import OPEN
+from charles.modules.proposals.domain.model import ANSWERABLE
 from charles.modules.proposals.domain.model import REASON_MAX
 from charles.modules.proposals.domain.model import RUN
 from charles.modules.proposals.domain.model import OriginRun
@@ -288,9 +289,17 @@ def resolve_proposal(cmd: ResolveProposal, proposals_uow: ProposalsUnitOfWork) -
         proposals_uow.commit()
 
 
+@command_handler(WaitProposal)
+def wait_proposal(cmd: WaitProposal, proposals_uow: ProposalsUnitOfWork) -> None:
+    """Park a proposal on what someone else must do: ``NotFoundError``, ``InvalidOperationError`` when resolved."""
+    with proposals_uow:
+        _get(proposals_uow.repository, cmd.proposal_id).wait(cmd.on, at=now())
+        proposals_uow.commit()
+
+
 @command_handler(SettleProposals)
 def settle_proposals(_cmd: SettleProposals, proposals_uow: ProposalsUnitOfWork) -> int:
-    """Close the proposals waiting for you whose inbox items all left it (MR merged or closed, task done).
+    """Close the open or waiting proposals whose inbox items all left it (MR merged or closed, task done).
 
     A proposal with no item (a run's own) stays: only you or the agent close it. One an agent is working on
     stays too; it is settled once that run ends, unless the run was orphaned with its process still alive: that
@@ -299,7 +308,7 @@ def settle_proposals(_cmd: SettleProposals, proposals_uow: ProposalsUnitOfWork) 
     """
     with proposals_uow:
         repository = proposals_uow.repository
-        rows = [r for r in repository.active() if r.status == OPEN]
+        rows = [r for r in repository.active() if r.status in ANSWERABLE]
         states = repository.item_states(r.ref for r in rows)
         closed = 0
         for row in rows:

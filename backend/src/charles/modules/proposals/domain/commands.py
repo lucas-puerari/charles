@@ -53,5 +53,13 @@ class ResolveProposal(Command):
 
 
 @dataclass(frozen=True)
+class WaitProposal(Command):
+    """What is left belongs to someone else (``on``: who must do what): out of the user's way until it happens."""
+
+    proposal_id: int
+    on: str = field(repr=False)
+
+
+@dataclass(frozen=True)
 class SettleProposals(Command):
     """Close the proposals waiting for the user whose inbox items all left it; returns how many closed."""

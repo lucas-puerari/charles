@@ -20,6 +20,7 @@ from charles.modules.agents.domain.model import Agent
 from charles.modules.inbox.domain.model import AttentionItem
 from charles.modules.profile.domain.commands import SaveProfile
 from charles.modules.proposals import views
+from charles.modules.proposals.domain.commands import WaitProposal
 from charles.modules.proposals.domain.model import Proposal
 from charles.modules.proposals.domain.model import Subject
 from charles.modules.proposals.repository import ProposalRepository
@@ -168,6 +169,7 @@ class TestAnswer:
             assert f"charles proposal resolve {pid}" in run.prompt
             assert "Picking an option is" in run.prompt  # the pick is the go-ahead: no asking for it again
             assert "Never hand the same choice back" in run.prompt
+            assert f"charles proposal wait {pid} --on" in run.prompt  # a wait on others leaves your queue
             assert "Options:" not in run.prompt  # the resumed session already has the context
         with pytest.raises(InvalidOperationError, match="not waiting"):
             answer(database, pid, text="again")
@@ -367,13 +369,23 @@ class TestSettle:
         with database.session() as db:
             db.get(Proposal, working).status = "answered"  # a session is on it: settled after it ends
         own = propose(database, url=None, run_id=lone)
-        assert settle(database) == 1
+        parked = propose(database, url=URL.replace("/7#", "/11#"))
+        item_row(database, fingerprint="g", state="done", payload={"ref": "g/app!11"})
+        bootstrap(database).handle(WaitProposal(proposal_id=parked, on="merge of g/lib!3"))
+        assert get(database, parked).status == "waiting"
+        assert settle(database) == 2  # a waiting one closes with its item too
         with database.session() as db:
             row = db.get(Proposal, merged)
             assert row.status == "resolved"
             assert row.messages[-1]["role"] == "charles"
             assert "g/app!7 left the inbox" in row.messages[-1]["text"]
-            assert [db.get(Proposal, i).status for i in (*ids, own)] == ["open", "open", "answered", "open"]
+            assert [db.get(Proposal, i).status for i in (*ids, own, parked)] == [
+                "open",
+                "open",
+                "answered",
+                "open",
+                "resolved",
+            ]
         assert not workdir.exists()  # the worktree kept for a resume is freed
         assert settle(database) == 0
 
