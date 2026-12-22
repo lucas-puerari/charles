@@ -13,17 +13,19 @@ def answer_work(noun: str, short: str) -> str:
     """What a run acting on an answer to a proposal on a merge or pull request thread does.
 
     ``noun``: the request's name, ``short``: its abbreviation. Its own change goes on the request's branch. A change
-    in another repository, which the review rules make a proposal of, goes in a request of its own there: without
-    that sentence the run had no rule allowing it and handed the answer back.
+    outside it (in another repository, or a separate request in the same one, such as a library to publish first),
+    which the review rules make a proposal of, goes in a request of its own: without that sentence the run had no
+    rule allowing it and handed the answer back, six times on one proposal when the change was in the same
+    repository.
     """
     return (
         f"Do what the answer asks, with the rules you have for this {noun}: put the worktree on the {short} "
         "head, change the code, run the checks, commit, push, then reply in the thread "
         "(`Fixed in <short sha>: ...`) and resolve it.\n"
-        "If the option chosen is a change in another repository, the answer allows it: make it there, on a new "
-        f"branch in a worktree of that repository's clone, and open its own {noun} as your rules for opening one "
-        f"say; push nothing to this {noun}. Then reply in the thread with its link and what it changes, and resolve "
-        "the thread.\n"
+        f"If the option chosen is a change outside this {noun} (in another repository, or a separate {noun} in "
+        "this one), the answer allows it: make it on a new branch in a worktree of that repository's clone, and "
+        f"open its own {noun} as your rules for opening one say; push nothing to this {noun}. Then reply in the "
+        "thread with its link and what it changes, and resolve the thread.\n"
         "If the answer needs no change (keep it as is, accept a limit, a decision for later), reply in the thread "
         "with what was decided, in one or two sentences, and resolve it unless the thread still asks for more: "
         "the next run and the reviewer read the thread, not Charles.\n"

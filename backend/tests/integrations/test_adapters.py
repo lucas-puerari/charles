@@ -62,6 +62,7 @@ def test_an_answer_may_ask_for_a_change_in_another_repository():
         assert wording.noun == noun
         assert f"put the worktree on the {short} head" in wording.work
         assert f"open its own {noun}" in wording.work
+        assert f"or a separate {noun} in this one" in wording.work  # same repository too (a library first)
         assert f"push nothing to this {noun}" in wording.work
         assert "reply in the thread with what was decided" in wording.work  # the next run reads the thread
 
