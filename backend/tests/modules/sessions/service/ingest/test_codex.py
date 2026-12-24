@@ -311,3 +311,14 @@ def test_live_sessions_follow_running_processes(database, settings, monkeypatch)
     assert codex.sessions_only({}) == {}
     assert codex.scan_live(settings.codex_dir, bootstrap(database)) == 1  # the server is not a second session
     assert (session(database).pid, session(database, OTHER).online) == (61, False)
+
+
+def test_a_rollout_that_fails_is_logged_and_skipped(database, settings, monkeypatch, caplog):
+    rollout(settings.codex_dir, BASE)
+
+    def boom(*_args):
+        raise ValueError("boom")
+
+    monkeypatch.setattr(codex, "ingest_file", boom)
+    assert codex.scan(database, settings.codex_dir, bootstrap(database)) == 0
+    assert "cannot ingest" in caplog.text

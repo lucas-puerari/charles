@@ -1,5 +1,6 @@
 from collections import deque
 import json
+import os
 import pathlib
 
 from sqlalchemy import select
@@ -263,6 +264,40 @@ class TestScan:
         claude_code.scan(database, settings.claude_dir, bootstrap(database))
         with database.session() as db:
             assert db.scalar(select(AgentSession)).requests == 1  # not 3: the first two lines are gone
+
+    def test_a_transcript_moved_to_another_folder_is_reread(self, database, settings):
+        projects = settings.claude_dir / "projects"
+        here, there = projects / "p" / "s.jsonl", projects / "q" / "s.jsonl"
+        there.parent.mkdir(parents=True)
+        write_lines(here, [assistant("m1", T1)])
+        claude_code.scan(database, settings.claude_dir, bootstrap(database))
+        for source, target, message in ((here, there, "m2"), (there, here, "m3")):  # and back, to a known path
+            source.rename(target)
+            write_lines(target, [assistant(message, T2)], mode="a")
+            claude_code.scan(database, settings.claude_dir, bootstrap(database))
+            assert archived(database, "claude", "s") == target.read_bytes()
+        with database.session() as db:
+            row = db.scalar(select(AgentSession))
+            assert (row.requests, row.source_path) == (3, str(here))  # each request counted once
+            assert sum(d.requests for d in db.scalars(select(SessionUsageDaily))) == 3
+
+    def test_a_file_that_fails_does_not_stop_the_others(self, database, settings, monkeypatch, caplog):
+        folder = settings.claude_dir / "projects" / "p"
+        for name in ("bad", "good"):
+            write_lines(folder / f"{name}.jsonl", [assistant(name, T1)])
+        os.utime(folder / "bad.jsonl", (1, 1))  # the oldest is read first
+        ingest = claude_code.ingest_file
+
+        def fail_on_bad(database, path, bus, prices=None):
+            if path.stem == "bad":
+                raise ValueError("boom")
+            return ingest(database, path, bus, prices)
+
+        monkeypatch.setattr(claude_code, "ingest_file", fail_on_bad)
+        assert claude_code.scan(database, settings.claude_dir, bootstrap(database)) == 1
+        assert "bad.jsonl" in caplog.text
+        with database.session() as db:
+            assert [s.external_id for s in db.scalars(select(AgentSession))] == ["good"]
 
     def test_a_cursor_without_fingerprint_carries_on(self, database, settings):
         path = settings.claude_dir / "projects" / "p" / "s.jsonl"

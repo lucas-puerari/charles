@@ -246,6 +246,16 @@ def get_cursor(session: Session, source: str, key: str) -> IngestCursor:
     return session.get(IngestCursor, (source, key)) or IngestCursor(source=source, key=key)
 
 
+def moved(session: Session, cli: str, external_id: str, path: str) -> bool:
+    """The session was last read from another file than ``path``: its CLI moved the transcript to another folder.
+
+    What Charles holds of the session (usage, archive) came from that file, and a cursor is per file: the one of
+    ``path`` (none, or an old one when the transcript moved back) does not say what is already counted.
+    """
+    known = session.scalar(select(S.source_path).where(S.cli == cli, S.external_id == external_id))
+    return known is not None and known != path
+
+
 @dataclass(frozen=True)
 class ArchivedTranscript:
     """What the archive holds of a session: how far it reaches, its size raw and stored, and its chunks in order."""

@@ -377,6 +377,9 @@ def _ingest_until_done(
     except OSError as exc:
         log.warning("cannot read %s: %s", path, exc)
         return 0
+    except Exception:  # the files after this one are still read
+        log.exception("cannot ingest %s", path)
+        return 0
     return 1
 
 

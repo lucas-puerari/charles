@@ -136,10 +136,11 @@ def ingest_file(database: Database, path: Path, bus: MessageBus) -> bool:
     stat = path.stat()
     with database.session() as db:
         cur = views.get_cursor(db, SOURCE, str(path))
+        moved = views.moved(db, CLI, session_id(path), str(path))
     offset = cur.offset
-    restart = stat.st_size < offset or rewritten(path, offset, cur.state or {})
+    restart = moved or stat.st_size < offset or rewritten(path, offset, cur.state or {})
     if restart:
-        log.info("pi transcript shrank or was rewritten, re-reading from start: %s", path)
+        log.info("pi transcript moved, shrank or was rewritten, re-reading from start: %s", path)
         offset = 0
     raw, new_offset = read_complete_lines(path, offset, CHUNK_BYTES)
     lines = raw.splitlines()
@@ -200,6 +201,9 @@ def _ingest_until_done(database: Database, path: Path, bus: MessageBus) -> int:
         _read_to_end(database, path, bus)
     except OSError as exc:
         log.warning("cannot read %s: %s", path, exc)
+        return 0
+    except Exception:  # the files after this one are still read
+        log.exception("cannot ingest %s", path)
         return 0
     return 1
 
