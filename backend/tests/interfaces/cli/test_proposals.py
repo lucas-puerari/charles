@@ -21,6 +21,9 @@ def test_cli(settings, monkeypatch, capsys):
         sent.append((method, path, payload))
         if path == "/api/proposals" and method == "GET":
             return [{"id": 3, "status": "open", "ref": "g/app!7", "title": "Rollout"}]
+        if path.startswith("/api/proposals?closed=true"):
+            messages = [{"role": "user", "text": "Option 2:\n Alias"}, {"role": "user", "text": "Declined."}]
+            return [{"id": 2, "status": "resolved", "ref": "g/app!7", "title": "Old rollout", "messages": messages}]
         return {"id": 3, "status": "resolved" if "resolve" in path else "open"}
 
     monkeypatch.setattr(Client, "request", request)
@@ -41,7 +44,9 @@ def test_cli(settings, monkeypatch, capsys):
     ]
     assert cli.main(args) == 0
     options = [{"label": "Rename to Config::load", "detail": None}, {"label": "B", "detail": "slower, but safe"}]
-    assert sent[-1][2] == body(title="Rollout", reason="why", options=options, recommended=2, run_id=12)
+    assert sent[-1][2] == body(title="Rollout", reason="why", options=options, recommended=2, run_id=12, again=None)
+    assert cli.main([*args, "--again", "a new reviewer comment"]) == 0
+    assert sent[-1][2]["again"] == "a new reviewer comment"
     assert cli.main([a for a in args if a != URL]) == 0  # inside a run, no URL: the run's own decision
     assert sent[-1][2]["url"] is None
     monkeypatch.setenv(launcher.RUN_ENV, "")
@@ -52,12 +57,19 @@ def test_cli(settings, monkeypatch, capsys):
     assert len(sent) == calls
     assert cli.main(["proposal", "list"]) == 0
     assert cli.main(["proposal", "list", "--json"]) == 0
+    assert cli.main(["proposal", "list", "--closed"]) == 0
+    assert sent[-1][1] == "/api/proposals?closed=true"
+    assert cli.main(["proposal", "list", "--closed", "--ref", "g/app!7", "--project", "g/app"]) == 0
+    assert sent[-1][1] == "/api/proposals?closed=true&ref=g%2Fapp%217&project=g%2Fapp"
+    assert cli.main(["proposal", "wait", "3", "--on", "merge of g/lib!3"]) == 0
+    assert sent[-1] == ("POST", "/api/proposals/3/wait", {"on": "merge of g/lib!3"})
     assert cli.main(["proposal", "resolve", "3", "--summary", "Fixed in abc"]) == 0
     assert sent[-1] == ("POST", "/api/proposals/3/resolve", {"summary": "Fixed in abc", "by": "agent"})
     out = capsys.readouterr().out
     assert "proposal 3 (open)" in out
     assert "3 open     g/app!7 Rollout" in out
     assert "proposal 3 resolved" in out
+    assert "2 g/app!7 Old rollout\n  user: Option 2: Alias\n  user: Declined.\n" in out
 
 
 def test_draft(settings, monkeypatch, capsys):

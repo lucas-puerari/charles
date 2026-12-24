@@ -119,6 +119,9 @@ function initialTab(items: ItemOut[]): InboxTab {
 }
 
 /** The inbox: tabs by kind of work, each one list in sections by next action, a details panel, filters and selection. */
+/** Why a decision closes when you mark its item Done. */
+const DONE_WITH_ITEM = "Closed with its item: you marked it Done.";
+
 export function InboxList({
   items,
   snoozed,
@@ -192,12 +195,13 @@ export function InboxList({
   const targets = (item: ItemOut) => (selected.has(item.id) ? [...selected] : [item.id]);
 
   const done = (ids: number[]) => {
-    // Done on an MR also closes what agents left to you on it: otherwise it would wait unseen.
+    // Done on an MR also closes what agents left to you on it: otherwise it would wait unseen. Its chat says why,
+    // so the next agent reads it as closed with the item, not as options you turned down.
     const refs = new Set(ids.map((id) => {
       const item = byId.get(id);
       return item ? refOf(item) : null;
     }));
-    const dismissed = proposals.filter((p) => p.status === "open" && refs.has(p.ref)).map((p) => api.dismissProposal(p.id));
+    const dismissed = proposals.filter((p) => p.status === "open" && refs.has(p.ref)).map((p) => api.dismissProposal(p.id, DONE_WITH_ITEM));
     run(Promise.all([...expand(ids).map((id) => api.itemDone(id)), ...dismissed]));
     setSelected(new Set());
     if (detail !== null && ids.includes(detail)) setDetail(null);
@@ -377,6 +381,8 @@ export function InboxList({
                         linked={linkedItems(item, all)}
                         also={members.get(item.id)?.slice(1)}
                         decisions={proposalsOf(item).filter((p) => p.status === "open").length}
+                        working={proposalsOf(item).filter((p) => p.status === "answered").length}
+                        waiting={proposalsOf(item).filter((p) => p.status === "waiting").length}
                         {...handlers}
                       />
                     ))}

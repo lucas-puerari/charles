@@ -12,6 +12,7 @@ from charles.integrations.base import Integration
 from charles.integrations.base import ProviderError
 from charles.integrations.base import Thread
 from charles.integrations.base import ThreadWording
+from charles.integrations.code_review import answer_work
 from charles.integrations.code_review import code_review_actions
 from charles.integrations.gitlab import actions
 from charles.integrations.gitlab import client
@@ -44,12 +45,7 @@ class GitLabAdapter(Adapter):
 
     cli = "glab"
 
-    thread_wording = ThreadWording(
-        "merge request",
-        "Do what the answer asks, with the rules you have for this merge request: put the worktree on the MR "
-        "head, change the code, run the checks, commit, push, then reply in the thread "
-        "(`Fixed in <short sha>: ...`) and resolve it.\n",
-    )
+    thread_wording = ThreadWording("merge request", answer_work("merge request", "MR"))
 
     def client(self, config: dict[str, Any]) -> Integration:
         """Polls merge requests, issues and to-dos."""

@@ -238,6 +238,44 @@ describe("InboxDetail", () => {
     expect(panel().getByText("Needs you")).toBeInTheDocument();
   });
 
+  it("lists the decisions already taken on it, with your answer and how each closed", async () => {
+    const calls = mockFetch((url) =>
+      url.includes("closed=true")
+        ? [
+            proposal({
+              id: 7,
+              title: "Keep the demos out of the rollout",
+              status: "resolved",
+              resolved_at: "2026-11-17T09:00:00Z",
+              messages: [
+                { role: "user", text: "Option 2:\nPixxel and SSC stay", at: "2026-11-17T08:00:00Z" },
+                { role: "agent", text: "Documented it in the thread.", at: "2026-11-17T08:30:00Z" },
+                { role: "user", text: "Declined.", at: "2026-11-17T09:00:00Z", closed: true },
+              ],
+            }),
+            proposal({
+              id: 6,
+              title: "Settled by itself",
+              url: null,
+              status: "resolved",
+              resolved_at: null,
+              messages: [{ role: "charles", text: "Closed: the MR left the inbox.", at: "2026-11-17T07:00:00Z", closed: true }],
+            }),
+          ]
+        : [],
+    );
+    renderDetail(checksItem({ payload: { ...checksItem().payload, ref: "g/app!60" } }));
+    const decided = within(await panel().findByRole("listitem", { name: "Decided: Keep the demos out of the rollout" }));
+    expect(decided.getByRole("link", { name: /Keep the demos out of the rollout/ })).toHaveAttribute("href", "https://gl/g/app/-/merge_requests/60#note_1");
+    expect(decided.getByText("You answered: Option 2: Pixxel and SSC stay")).toBeInTheDocument();
+    expect(decided.getByText(/^You closed it .*: Declined\.$/)).toBeInTheDocument();
+    expect(calls.some((c) => c.url.endsWith("/api/proposals?closed=true&ref=g%2Fapp!60"))).toBe(true);
+    const settled = within(panel().getByRole("listitem", { name: "Decided: Settled by itself" }));
+    expect(settled.queryByRole("link")).toBeNull();
+    expect(settled.queryByText(/You answered/)).toBeNull();
+    expect(settled.getByText("Charles closed it: Closed: the MR left the inbox.")).toBeInTheDocument();
+  });
+
   it("closes", async () => {
     mockFetch();
     const h = renderDetail(checksItem());

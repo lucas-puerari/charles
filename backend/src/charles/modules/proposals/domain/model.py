@@ -11,8 +11,10 @@ An option may carry an action instead (``approve`` a merge request at a head): p
 itself and closes the proposal, with no session.
 
 States: ``open`` (waiting for the user) -> ``answered`` (a run works on the answer) -> ``open`` again when that run
-ends, until ``resolved``. ``key`` is what it is about, canonical: at most one active (not resolved) proposal per
-key (the ``ux_proposal_active_key`` index keeps it so, even for two runs proposing at once).
+ends, or ``waiting`` when what is left belongs to someone else (a merge, a release: the run says what), until
+``resolved``. A waiting one asks nothing of the user: a later run picks it up once that happened.
+``key`` is what it is about, canonical: at most one active (not resolved) proposal per key (the
+``ux_proposal_active_key`` index keeps it so, even for two runs proposing at once).
 """
 
 from collections.abc import Mapping
@@ -34,10 +36,15 @@ LABEL_MAX, DETAIL_MAX = 300, 1000
 MESSAGE_MAX = 4000
 TITLE_MAX, REASON_MAX, URL_MAX = 500, 4000, 1000
 PROJECT_MAX = 300
-OPEN, ANSWERED, RESOLVED = "open", "answered", "resolved"
-ACTIVE = (OPEN, ANSWERED)
+OPEN, ANSWERED, WAITING, RESOLVED = "open", "answered", "waiting", "resolved"
+ACTIVE = (OPEN, ANSWERED, WAITING)
+# What the user may still answer: a waiting one too (a version published, a change of mind).
+ANSWERABLE = (OPEN, WAITING)
+ON_MAX = 500
 _LINK = re.compile(r"^https?://\S+$")
 RUN = "run"
+# What a close says when nobody wrote why: the user's Decline, or anyone else's close.
+DECLINED, CLOSED = "Declined.", "Closed."
 # An option Charles carries out itself when picked alone (no words): approving a GitLab merge request at a head.
 APPROVE = "approve"
 _MR_REF = re.compile(r"^[\w.-]+(/[\w.-]+)+![1-9]\d*$")
@@ -61,6 +68,12 @@ class Thread:
 def one_line(value: str) -> str:
     """``value`` on one line, spaces collapsed."""
     return " ".join(value.split())
+
+
+def _brief(text: str, limit: int = 300) -> str:
+    """``text`` on one line, cut to ``limit`` characters."""
+    flat = one_line(text)
+    return flat if len(flat) <= limit else flat[: limit - 1] + "…"
 
 
 def clean_action(raw: Mapping[str, Any] | None) -> dict[str, str] | None:
@@ -307,6 +320,20 @@ class Proposal(BaseAggregateRoot):
         """Is ``run_id`` the run working on this active proposal (proposing again without a thread asks here)?"""
         return self.is_active and self.task_id == run_id
 
+    def decision(self) -> str:
+        """What was decided, on one line: the user's last answer, then who closed it and how.
+
+        For an agent about to ask again: the answer it would ask for is already here.
+        """
+        answers = [m for m in self.messages if m.get("role") == "user" and not m.get("closed")]
+        closing = next((m for m in reversed(self.messages) if m.get("closed")), None)
+        parts = []
+        if answers:
+            parts.append(f"answer: {_brief(answers[-1]['text'])}")
+        if closing is not None:
+            parts.append(f"closed by {closing['role']}: {_brief(closing['text'])}")
+        return "; ".join(parts) or "closed with no answer"
+
     @property
     def answer_title(self) -> str:
         """The title of the run that acts on the answer."""
@@ -334,6 +361,8 @@ class Proposal(BaseAggregateRoot):
             if run is None or run[0] != self.task_id:
                 raise InvalidOperationError("This proposal was answered and a session is working on it")
             self.status = OPEN  # the session working on the answer asks again, with new options
+        elif self.status == WAITING:
+            self.status = OPEN  # a new question while waiting: it is the user's turn again
         self.title, self.reason, self.options, self.recommended = title, reason, list(options), recommended
         if run is not None:
             self.task_id, self.project_dir = run
@@ -348,7 +377,7 @@ class Proposal(BaseAggregateRoot):
             InvalidOperationError: Not waiting for an answer (already answered, maybe from another tab).
             DomainValidationError: Neither an option nor text, or an option out of range.
         """
-        if self.status != OPEN:
+        if self.status not in ANSWERABLE:
             raise InvalidOperationError("This proposal is not waiting for an answer")
         words = (text or "").strip()
         if option is not None and not 0 <= option < len(self.options):
@@ -393,12 +422,31 @@ class Proposal(BaseAggregateRoot):
             self.status = OPEN
         self.updated_at = at
 
+    def wait(self, on: str, at: datetime) -> None:
+        """What is left belongs to someone else (``on``: who must do what): out of the user's way until it happens.
+
+        Raises:
+            InvalidOperationError: Already resolved.
+            DomainValidationError: ``on`` says nothing.
+        """
+        if self.status == RESOLVED:
+            raise InvalidOperationError("This proposal is resolved")
+        what = one_line(on)[:ON_MAX]
+        if not what:
+            raise DomainValidationError("Say who must do what (--on)")
+        self.say("agent", f"Waiting on: {what}", at, waiting=True)
+        self.status, self.updated_at = WAITING, at
+
     def resolve(self, *, summary: str | None, by: str, at: datetime) -> None:
-        """Close it: the agent handled it, the user dismissed it, or Charles saw its item leave the inbox."""
+        """Close it: the agent handled it, the user declined it, or Charles saw its item leave the inbox.
+
+        The chat always ends with who closed it (``closed: true``), with ``summary`` or a default: a decline with
+        no words is a decision too, and the next run must see it (see :meth:`decision`).
+        """
         if self.status == RESOLVED:
             return
-        if summary and summary.strip():
-            self.say(by, summary.strip(), at)
+        text = (summary or "").strip() or (DECLINED if by == "user" else CLOSED)
+        self.say(by, text, at, closed=True)
         self.status, self.resolved_at = RESOLVED, at
         self.updated_at = at
         if self.id is not None:

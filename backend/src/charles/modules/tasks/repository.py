@@ -14,7 +14,7 @@ from charles.modules.tasks.domain.model import Task
 
 RUN_ACTIVE = ("queued", "running")
 # The statuses of a proposal still waiting for the user or for the run acting on the answer.
-PROPOSAL_ACTIVE = ("open", "answered")
+PROPOSAL_ACTIVE = ("open", "answered", "waiting")
 
 
 class TaskRepository(AbstractRepository[Task]):
@@ -62,7 +62,7 @@ class TaskRepository(AbstractRepository[Task]):
         """Does an active proposal still need this worktree, to resume the session that lives there?
 
         Only when the session can be resumed: otherwise the answer starts a new session in a new worktree.
-        Reads the ``proposal`` table: open or answered proposals that follow a run working in ``workdir``.
+        Reads the ``proposal`` table: active proposals (open, answered, waiting) that follow a run in ``workdir``.
         """
         rows = self.session.scalars(
             select(task_table.c.worktree_path)

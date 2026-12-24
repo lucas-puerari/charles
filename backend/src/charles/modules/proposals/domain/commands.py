@@ -17,7 +17,8 @@ class Propose(Command):
 
     ``url``: a GitLab merge request thread, or any link to show; without a thread, ``run`` is required (the
     proposing run, read by the caller).
-    ``recommended`` is an index into ``options``. Returns the proposal's id.
+    ``recommended`` is an index into ``options``. ``again``: what changed since the decision already taken on
+    the same thread, required to ask it again. Returns the proposal's id.
     """
 
     url: str | None
@@ -26,6 +27,7 @@ class Propose(Command):
     options: Sequence[str | Mapping[str, Any]] = field(repr=False)
     recommended: int | None = None
     run: ProposingRun | None = None
+    again: str | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
@@ -48,6 +50,14 @@ class ResolveProposal(Command):
     proposal_id: int
     summary: str | None = field(repr=False)
     by: str
+
+
+@dataclass(frozen=True)
+class WaitProposal(Command):
+    """What is left belongs to someone else (``on``: who must do what): out of the user's way until it happens."""
+
+    proposal_id: int
+    on: str = field(repr=False)
 
 
 @dataclass(frozen=True)

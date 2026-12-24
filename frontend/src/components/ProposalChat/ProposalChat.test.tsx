@@ -84,6 +84,21 @@ describe("ProposalChat", () => {
     expect(chat().queryByRole("link")).toBeNull();
   });
 
+  it("while it waits on someone else, says on what, and lets you write but not pick an option again", async () => {
+    const calls = mockFetch(() => proposal({ status: "answered" }));
+    wrap(<ProposalChat proposal={proposal({ status: "waiting", messages: [
+        { role: "user", text: "Option 1", at: "2026-11-17T08:10:00Z" },
+        { role: "agent", text: "Waiting on: merge of g/lib!156\n by a maintainer", at: "2026-11-17T08:12:00Z", waiting: true },
+        { role: "agent", text: "Opened g/lib!156.", at: "2026-11-17T08:13:00Z", run_id: 3 },
+      ] })} />);
+    expect(chat().getByRole("status", { name: "Waiting on others" })).toHaveTextContent("waiting on merge of g/lib!156 by a maintainer");
+    expect(chat().getByText("The options")).toBeInTheDocument();
+    expect(chat().getByRole("radio", { name: /Hard cutover/ })).toBeDisabled();
+    fireEvent.change(chat().getByLabelText("Your answer or a question"), { target: { value: "lib 0.5.0 is out" } });
+    fireEvent.click(send());
+    await waitFor(() => expect(calls).toContainEqual(expect.objectContaining({ url: "/api/proposals/5/answer", body: { text: "lib 0.5.0 is out" } })));
+  });
+
   it("sends nothing until an option is picked or something is written", async () => {
     const calls = mockFetch(() => proposal({ status: "answered" }));
     wrap(<ProposalChat proposal={proposal()} />);

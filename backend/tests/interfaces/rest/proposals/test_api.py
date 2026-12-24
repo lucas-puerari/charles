@@ -57,7 +57,19 @@ def test_api_flow(client, database, repo):
     assert client.post(f"/api/proposals/{p['id']}/answer", json={"text": "again"}).status_code == 409
     resolved = client.post(f"/api/proposals/{p['id']}/resolve", json={"by": "user"}).json()
     assert resolved["status"] == "resolved"
+    assert resolved["resolved_at"] is not None
     assert client.get("/api/proposals").json() == []
+    closed = client.get("/api/proposals", params={"closed": True, "ref": "g/app!7"}).json()
+    assert [(r["id"], r["messages"][-1]["text"]) for r in closed] == [(p["id"], "Declined.")]
+    assert client.get("/api/proposals", params={"closed": True, "project": "other/x"}).json() == []
+    assert client.post(f"/api/proposals/{p['id']}/wait", json={"on": "x"}).status_code == 409  # resolved
+    assert client.post("/api/proposals/999/wait", json={"on": "x"}).status_code == 404
+    refused = client.post("/api/proposals", json=body())
+    assert refused.status_code == 409
+    assert "Already decided on this thread" in refused.text
+    asked = client.post("/api/proposals", json=body(again="new reviewer comment"))
+    assert asked.status_code == 201
+    assert "because: new reviewer comment" in asked.json()["reason"]
     assert client.post("/api/proposals/999/resolve", json={}).status_code == 404
 
 
@@ -119,3 +131,15 @@ def test_an_option_that_approves(client, database, monkeypatch):
     done = client.post(f"/api/proposals/{p['id']}/answer", json={"option": 1}).json()
     assert (done["status"], done["run"]) == ("resolved", None)
     assert approvals == [("gitlab.example", "g/app!7", SHA)]
+
+
+def test_a_waiting_proposal_can_still_be_answered(client, database, repo):
+    p = client.post("/api/proposals", json=body()).json()
+    assert client.post(f"/api/proposals/{p['id']}/wait", json={"on": ""}).status_code == 422
+    waiting = client.post(f"/api/proposals/{p['id']}/wait", json={"on": "merge of g/lib!3"}).json()
+    assert waiting["status"] == "waiting"
+    assert waiting["messages"][-1]["waiting"] is True
+    assert [r["id"] for r in client.get("/api/proposals").json()] == [p["id"]]  # still active
+    (repo / ".git" / "config").write_text('[remote "origin"]\n\turl = https://gitlab.example/g/app.git\n')
+    answered = client.post(f"/api/proposals/{p['id']}/answer", json={"text": "lib 0.5.0 is out"}).json()
+    assert answered["status"] == "answered"
