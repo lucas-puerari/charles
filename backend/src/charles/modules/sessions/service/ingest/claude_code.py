@@ -226,10 +226,11 @@ def ingest_file(database: Database, path: Path, bus: MessageBus, prices: Mapping
     stat = path.stat()
     with database.session() as db:
         cur = views.get_cursor(db, SOURCE, str(path))
+        moved = views.moved(db, CLI, path.stem, str(path))
     offset, state = cur.offset, dict(cur.state or {})
-    restart = stat.st_size < offset or rewritten(path, offset, state)
+    restart = moved or stat.st_size < offset or rewritten(path, offset, state)
     if restart:
-        log.info("transcript shrank or was rewritten, re-reading from start: %s", path)
+        log.info("transcript moved, shrank or was rewritten, re-reading from start: %s", path)
         offset, state = 0, {}
     raw, new_offset = read_complete_lines(path, offset, CHUNK_BYTES)
     lines = raw.splitlines()
@@ -267,13 +268,18 @@ def transcript_paths(claude_dir: Path) -> list[Path]:
 
 
 def scan(database: Database, claude_dir: Path, bus: MessageBus, prices: Mapping[str, Price] | None = None) -> int:
-    """One pass over every transcript (``prices``: see :func:`fold`). Returns the number of files that changed."""
+    """One pass over every transcript (``prices``: see :func:`fold`). Returns the number of files that changed.
+
+    A file that fails is logged and skipped: the ones after it are still read.
+    """
     changed = 0
     for path in transcript_paths(claude_dir):
         try:
             changed += _ingest_until_done(database, path, bus, prices)
         except OSError as exc:
             log.warning("cannot read %s: %s", path, exc)
+        except Exception:
+            log.exception("cannot ingest %s", path)
     return changed
 
 

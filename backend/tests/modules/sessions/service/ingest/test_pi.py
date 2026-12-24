@@ -181,3 +181,25 @@ def test_the_transcript_is_archived_byte_for_byte(database, settings):
     path = transcript(settings.pi_dir, BASE)
     pi.scan(database, settings.pi_dir, bootstrap(database))
     assert archived(database, "pi", SID) == path.read_bytes()
+
+
+def test_a_transcript_moved_to_another_folder_is_read_again(database, settings):
+    old = transcript(settings.pi_dir, BASE)
+    pi.scan(database, settings.pi_dir, bootstrap(database))
+    before = session(database).requests
+    old.unlink()
+    path = transcript(settings.pi_dir, [*BASE, assistant("2026-11-17T17:42:00Z", "stop")], cwd="/work/other")
+    pi.scan(database, settings.pi_dir, bootstrap(database))
+    assert session(database).requests == before + 1
+    assert archived(database, "pi", SID) == path.read_bytes()
+
+
+def test_a_transcript_that_fails_is_logged_and_skipped(database, settings, monkeypatch, caplog):
+    transcript(settings.pi_dir, BASE)
+
+    def boom(_db, _path, _bus):
+        raise ValueError("boom")
+
+    monkeypatch.setattr(pi, "ingest_file", boom)
+    assert pi.scan(database, settings.pi_dir, bootstrap(database)) == 0
+    assert "cannot ingest" in caplog.text
