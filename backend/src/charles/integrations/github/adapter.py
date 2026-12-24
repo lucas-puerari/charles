@@ -12,6 +12,7 @@ from charles.integrations.base import Integration
 from charles.integrations.base import ProviderError
 from charles.integrations.base import Thread
 from charles.integrations.base import ThreadWording
+from charles.integrations.code_review import answer_work
 from charles.integrations.code_review import code_review_actions
 from charles.integrations.github import actions
 from charles.integrations.github import client
@@ -43,12 +44,7 @@ class GitHubAdapter(Adapter):
 
     cli = "gh"
 
-    thread_wording = ThreadWording(
-        "pull request",
-        "Do what the answer asks, with the rules you have for this pull request: put the worktree on the PR "
-        "head, change the code, run the checks, commit, push, then reply in the thread "
-        "(`Fixed in <short sha>: ...`) and resolve it.\n",
-    )
+    thread_wording = ThreadWording("pull request", answer_work("pull request", "PR"))
 
     def client(self, config: dict[str, Any]) -> Integration:
         """Polls pull requests, issues and notifications."""

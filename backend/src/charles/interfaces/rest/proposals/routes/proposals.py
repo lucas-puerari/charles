@@ -1,6 +1,9 @@
 """Proposals: decisions an agent left to the user, answered from the console (see ``charles.modules.proposals``)."""
 
+from typing import Annotated
+
 from fastapi import APIRouter
+from fastapi import Query
 from fastapi import status
 from sqlalchemy.orm import Session
 
@@ -13,11 +16,14 @@ from charles.interfaces.rest.proposals.schemas.proposal import AnswerIn
 from charles.interfaces.rest.proposals.schemas.proposal import ProposalIn
 from charles.interfaces.rest.proposals.schemas.proposal import ProposalOut
 from charles.interfaces.rest.proposals.schemas.proposal import ResolveIn
+from charles.interfaces.rest.proposals.schemas.proposal import WaitIn
 from charles.interfaces.rest.proposals.schemas.proposal import proposal_out
 from charles.modules.proposals import views
 from charles.modules.proposals.domain.commands import AnswerProposal
 from charles.modules.proposals.domain.commands import Propose
 from charles.modules.proposals.domain.commands import ResolveProposal
+from charles.modules.proposals.domain.commands import WaitProposal
+from charles.modules.proposals.domain.model import PROJECT_MAX
 from charles.modules.proposals.domain.model import Proposal
 from charles.modules.tasks import views as task_views
 from charles.modules.tasks.domain.model import Task
@@ -41,10 +47,20 @@ def _read(database: Database, proposal_id: int) -> ProposalOut:
 
 
 @router.get("")
-def list_proposals(database: DatabaseDep) -> list[ProposalOut]:
-    """Proposals waiting for the user or for the session acting on the answer."""
+def list_proposals(
+    database: DatabaseDep,
+    *,
+    closed: bool = False,
+    ref: Annotated[str | None, Query(max_length=PROJECT_MAX)] = None,
+    project: Annotated[str | None, Query(max_length=PROJECT_MAX)] = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> list[ProposalOut]:
+    """Proposals waiting for the user or for the session acting on the answer, oldest first.
+
+    ``closed``: the decisions already taken instead, newest first, on the item ``ref`` or in ``project`` if given.
+    """
     with database.session() as session:
-        rows = views.active(session)
+        rows = views.closed(session, ref=ref, project=project, limit=limit) if closed else views.active(session)
         found = views.anchors(session, {r.ref for r in rows})
         return [proposal_out(row, _run(session, row), found.get(row.ref)) for row in rows]
 
@@ -62,6 +78,7 @@ def create_proposal(body: ProposalIn, bus: MessageBusDep, database: DatabaseDep)
             options=[o if isinstance(o, str) else o.model_dump(exclude_none=True) for o in body.options],
             recommended=body.recommended - 1 if body.recommended is not None else None,
             run=run,
+            again=body.again,
         )
     )
     return _read(database, proposal_id)
@@ -74,6 +91,13 @@ def answer_proposal(proposal_id: int, body: AnswerIn, bus: MessageBusDep, databa
     with database.session() as session:
         context = answer_context(session, proposal_id)
     bus.handle(AnswerProposal(proposal_id=proposal_id, text=body.text, option=option, context=context))
+    return _read(database, proposal_id)
+
+
+@router.post("/{proposal_id}/wait")
+def wait_proposal(proposal_id: int, body: WaitIn, bus: MessageBusDep, database: DatabaseDep) -> ProposalOut:
+    """Park it on what someone else must do (``charles proposal wait``): it leaves Needs you until then."""
+    bus.handle(WaitProposal(proposal_id=proposal_id, on=body.on))
     return _read(database, proposal_id)
 
 

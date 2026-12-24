@@ -23,8 +23,10 @@ from charles.modules.proposals.domain.commands import AnswerProposal
 from charles.modules.proposals.domain.commands import Propose
 from charles.modules.proposals.domain.commands import ResolveProposal
 from charles.modules.proposals.domain.commands import SettleProposals
+from charles.modules.proposals.domain.commands import WaitProposal
 from charles.modules.proposals.domain.events import ProposalAnswered
-from charles.modules.proposals.domain.model import OPEN
+from charles.modules.proposals.domain.model import ANSWERABLE
+from charles.modules.proposals.domain.model import REASON_MAX
 from charles.modules.proposals.domain.model import RUN
 from charles.modules.proposals.domain.model import OriginRun
 from charles.modules.proposals.domain.model import Proposal
@@ -33,6 +35,7 @@ from charles.modules.proposals.domain.model import Subject
 from charles.modules.proposals.domain.model import Thread
 from charles.modules.proposals.domain.model import clean_options
 from charles.modules.proposals.domain.model import clean_wording
+from charles.modules.proposals.domain.model import one_line
 from charles.modules.proposals.domain.prompt import GENERIC_THREAD
 from charles.modules.proposals.domain.prompt import ThreadWording
 from charles.modules.proposals.domain.prompt import answer_prompt
@@ -77,6 +80,32 @@ def _subject(url: str | None, title: str, run: ProposingRun | None) -> Subject:
     )
 
 
+def _asked_again(repository: ProposalRepository, subject: Subject, reason: str, again: str | None) -> str:
+    """The reason of a new proposal on a thread whose decision was already taken, saying what changed since.
+
+    Asking again needs ``again``: without it the agent gets the decision instead, and acts on it. A run's own
+    proposals are left out: their subject is the run (an approval at a new head is a new question).
+
+    Raises:
+        InvalidOperationError: A decision was already taken on this thread, and ``again`` says nothing.
+    """
+    if subject.kind == RUN:
+        return reason
+    prior = repository.last_resolved_on(subject.key)
+    if prior is None:
+        return reason
+    changed = one_line(again or "")
+    if not changed:
+        raise InvalidOperationError(
+            f"Already decided on this thread in proposal {prior.id} ({prior.title}): {prior.decision()}. "
+            "Act on that decision. Ask again only if something changed since (a new reviewer comment, a new "
+            'fact): run the same command with --again "<what changed>".'
+        )
+    return f"**Asked again** after proposal {prior.id} ({prior.decision()}), because: {changed}\n\n{reason}"[
+        :REASON_MAX
+    ]
+
+
 @command_handler(Propose)
 def propose(cmd: Propose, proposals_uow: ProposalsUnitOfWork) -> int | None:
     """Create the proposal, or update the active one on the same subject (a new run proposing again).
@@ -102,6 +131,7 @@ def propose(cmd: Propose, proposals_uow: ProposalsUnitOfWork) -> int | None:
             subject = _subject(cmd.url, title, run)
             row = repository.active_on(subject.key)
         if row is None and subject is not None:
+            reason = _asked_again(repository, subject, reason, cmd.again)
             created = Proposal.open(
                 subject,
                 title=title,
@@ -259,9 +289,17 @@ def resolve_proposal(cmd: ResolveProposal, proposals_uow: ProposalsUnitOfWork) -
         proposals_uow.commit()
 
 
+@command_handler(WaitProposal)
+def wait_proposal(cmd: WaitProposal, proposals_uow: ProposalsUnitOfWork) -> None:
+    """Park a proposal on what someone else must do: ``NotFoundError``, ``InvalidOperationError`` when resolved."""
+    with proposals_uow:
+        _get(proposals_uow.repository, cmd.proposal_id).wait(cmd.on, at=now())
+        proposals_uow.commit()
+
+
 @command_handler(SettleProposals)
 def settle_proposals(_cmd: SettleProposals, proposals_uow: ProposalsUnitOfWork) -> int:
-    """Close the proposals waiting for you whose inbox items all left it (MR merged or closed, task done).
+    """Close the open or waiting proposals whose inbox items all left it (MR merged or closed, task done).
 
     A proposal with no item (a run's own) stays: only you or the agent close it. One an agent is working on
     stays too; it is settled once that run ends, unless the run was orphaned with its process still alive: that
@@ -270,7 +308,7 @@ def settle_proposals(_cmd: SettleProposals, proposals_uow: ProposalsUnitOfWork) 
     """
     with proposals_uow:
         repository = proposals_uow.repository
-        rows = [r for r in repository.active() if r.status == OPEN]
+        rows = [r for r in repository.active() if r.status in ANSWERABLE]
         states = repository.item_states(r.ref for r in rows)
         closed = 0
         for row in rows:

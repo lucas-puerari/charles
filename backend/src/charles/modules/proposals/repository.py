@@ -12,8 +12,9 @@ from charles.core.repository import AbstractRepository
 from charles.database.orm.tables.inbox import attention_item_table
 from charles.database.orm.tables.proposal import proposal_table
 from charles.modules.proposals.domain.model import ACTIVE
+from charles.modules.proposals.domain.model import ANSWERABLE
 from charles.modules.proposals.domain.model import ANSWERED
-from charles.modules.proposals.domain.model import OPEN
+from charles.modules.proposals.domain.model import RESOLVED
 from charles.modules.proposals.domain.model import Proposal
 
 
@@ -60,16 +61,26 @@ class ProposalRepository(AbstractRepository[Proposal]):
         row = self.session.scalar(query)
         return None if row is None else self._track(row)
 
+    def last_resolved_on(self, key: str) -> Proposal | None:
+        """The proposal on ``key`` closed last, if any: a decision already taken on that subject."""
+        query = (
+            select(Proposal)
+            .where(proposal_table.c.key == key, proposal_table.c.status == RESOLVED)
+            .order_by(proposal_table.c.resolved_at.desc(), proposal_table.c.id.desc())
+            .limit(1)
+        )
+        return self.session.scalar(query)
+
     def active(self) -> list[Proposal]:
         """The active proposals (tracked), oldest first."""
         query = select(Proposal).where(proposal_table.c.status.in_(ACTIVE)).order_by(proposal_table.c.created_at)
         return [self._track(p) for p in self.session.scalars(query)]
 
     def claim(self, proposal: Proposal) -> bool:
-        """Mark it answered only if it is still open in the database: two answers at once start one session."""
+        """Mark it answered only if it still waits for an answer in the database: two answers start one session."""
         claimed = self.session.execute(
             update(Proposal)
-            .where(proposal_table.c.id == proposal.id, proposal_table.c.status == OPEN)
+            .where(proposal_table.c.id == proposal.id, proposal_table.c.status.in_(ANSWERABLE))
             .values(status=ANSWERED)
             .execution_options(synchronize_session="fetch")
         )

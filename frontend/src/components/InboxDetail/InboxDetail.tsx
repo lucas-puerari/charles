@@ -29,6 +29,7 @@ import {
   labelsOf,
   pipelineUrl,
   priorityOf,
+  refOf,
   shortRef,
   sourceLabel,
   threadOf,
@@ -39,6 +40,7 @@ import { BrandIcon } from "@/components/BrandIcon";
 import type { RowHandlers } from "@/components/FastActions";
 import { PrimaryAction, SecondaryButtons, StatusPicker } from "@/components/FastActions";
 import { DependsOn, authorOf, ciOf, displayTitle, pageOf, threadsOf, whyLabel } from "@/components/InboxRow";
+import { DecidedList } from "@/components/DecidedList";
 import { ProposalChat } from "@/components/ProposalChat";
 
 const RUN_LABEL: Record<RunOut["status"], string> = {
@@ -120,6 +122,8 @@ export function InboxDetail({
   const pipeline = pipelineUrl(item);
   const p = item.payload;
   const branch = branchState(item);
+  // Decisions already taken on it: what agents asked and how it ended, so a question asked again shows as such.
+  const itemRef = refOf(item);
 
   return (
     <SidePanel
@@ -187,6 +191,7 @@ export function InboxDetail({
           ))}
         </CardSection>
       )}
+      {itemRef && <DecidedList itemRef={itemRef} />}
       {threadOf(item).length > 0 && (
         <CardSection title="Thread">
           <CommentThread comments={threadOf(item)} />

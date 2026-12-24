@@ -20,6 +20,8 @@ import { api, type ProposalOut } from "@/lib/api";
 import { sessionsUrl } from "@/lib/urls";
 import { MessageComposer } from "@/ui-kit";
 
+import { waitingOn } from "./state";
+
 /**
  * A decision an agent left to you, read as a chat: why (the agent's first message) and the replies so far, then
  * the options it proposes (the recommended one marked, each with what it means) and Decline, right above the
@@ -73,6 +75,8 @@ export function ProposalChat({
     },
   });
   const working = proposal.status === "answered";
+  // Waiting on someone else: the options were answered already; you may still write (a version out, a new plan).
+  const on = waitingOn(proposal);
   const limited = !working && proposal.messages.at(-1)?.usage_limit === true;
   // In a panel, a long chat would push the options out of sight: open on them, the chat above.
   const optionsRef = useRef<HTMLDivElement>(null);
@@ -118,7 +122,7 @@ export function ProposalChat({
         {/* The options come last, next to the answer box: they are what you answer with, as of the last reply. */}
         <Stack spacing={0.75} role="radiogroup" aria-label="Options" ref={optionsRef} sx={{ scrollMarginBottom: 120 }}>
           <Typography variant="caption" sx={{ color: "text.secondary" }}>
-            {working ? "The options" : "Pick one, or write your own answer"}
+            {working || on ? "The options" : "Pick one, or write your own answer"}
           </Typography>
           {proposal.options.map((opt, index) => {
             const number = index + 1;
@@ -130,7 +134,7 @@ export function ProposalChat({
                 aria-checked={picked}
                 variant="outlined"
                 color={picked ? "primary" : "inherit"}
-                disabled={working}
+                disabled={working || on !== null}
                 onClick={() => setChoice(picked ? null : number)}
                 sx={choiceSx(picked)}
               >
@@ -186,6 +190,11 @@ export function ProposalChat({
           </Stack>
         ) : (
           <Stack spacing={1}>
+            {on && (
+              <Alert severity="info" role="status" aria-label="Waiting on others">
+                Nothing to decide: waiting on {on}. Write only to add something (a version published, a change of plan): an agent picks it up.
+              </Alert>
+            )}
             {limited && (
               <Alert severity="warning" role="status">
                 Your answer was not acted on: the agent&apos;s CLI hit its usage limit. Send it again once the limit resets, or move the agent to another CLI in{" "}

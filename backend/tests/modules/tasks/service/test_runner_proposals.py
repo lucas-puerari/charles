@@ -38,7 +38,8 @@ def repo(tmp_path, database):
 
 class TestRunner:
     def test_resumed_run_puts_its_answer_in_the_chat_and_keeps_the_worktree(self, database, repo, monkeypatch):
-        script = "import os,sys; print(sys.argv[1:], os.getcwd(), os.environ['CHARLES_RUN_ID'])"
+        # The prompt (last argument) is left out: a long one would push the rest out of the kept output.
+        script = "import os,sys; print(sys.argv[1:-1], os.getcwd(), os.environ['CHARLES_RUN_ID'])"
         monkeypatch.setitem(launcher.RUN_TEMPLATES, "fake", [sys.executable, "-c", script, launcher.PROMPT])
         monkeypatch.setitem(
             launcher.RESUME_TEMPLATES,
