@@ -30,7 +30,8 @@ def used_by(session: Session, prompt_id: int) -> list[str]:
 
 def body_of(session: Session, name: str) -> str | None:
     """The text of the prompt called ``name``, if any."""
-    return session.scalar(select(prompt_table.c.body).where(prompt_table.c.name == name))
+    body: str | None = session.scalar(select(prompt_table.c.body).where(prompt_table.c.name == name))
+    return body
 
 
 def included_by(session: Session, name: str, prompt_id: int | None) -> list[str]:
